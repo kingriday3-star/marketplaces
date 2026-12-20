@@ -8,6 +8,8 @@
  * 2) Browser-native Android WebAPK installation info for customers (signed automatically by Chrome/Play Services).
  */
 
+import { getStoreBaseUrl } from './storeUrl';
+
 export interface ApkPackageInfo {
   packageName: string;
   versionName: string;
@@ -25,10 +27,7 @@ export const APK_INFO: ApkPackageInfo = {
   versionCode: 250,
   appName: 'Market places',
   developer: 'Market places Official',
-  targetUrl:
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://ais-pre-kzmx5l3uac4a3lv7cxr3sf-870223207021.europe-west2.run.app',
+  targetUrl: getStoreBaseUrl(),
   category: 'Shopping / E-Commerce',
   features: [
     'Instant Zero-Lag Order Sync via Server SSE',
@@ -67,8 +66,8 @@ export function downloadAndroidTwaConfig(customUrl?: string): Promise<boolean> {
       backgroundColor: '#FFFFFF',
       enableNotifications: true,
       startUrl: '/',
-      iconUrl: `${appOrigin}/logo.png`,
-      maskableIconUrl: `${appOrigin}/logo.png`,
+      iconUrl: `${appOrigin}/pwa-512x512.png`,
+      maskableIconUrl: `${appOrigin}/pwa-maskable-512x512.png`,
       splashScreenFadeOutDuration: 300,
       signingKey: {
         path: './android.keystore',
@@ -80,8 +79,14 @@ export function downloadAndroidTwaConfig(customUrl?: string): Promise<boolean> {
         {
           name: 'Quick Orders',
           shortName: 'Orders',
-          url: '/?tab=orders',
-          chosenIconUrl: `${appOrigin}/logo.png`
+          url: '/orders',
+          chosenIconUrl: `${appOrigin}/pwa-192x192.png`
+        },
+        {
+          name: 'Shopping Cart',
+          shortName: 'Cart',
+          url: '/cart',
+          chosenIconUrl: `${appOrigin}/pwa-192x192.png`
         }
       ],
       generatorApp: 'bubblewrap-cli'
@@ -93,7 +98,9 @@ export function downloadAndroidTwaConfig(customUrl?: string): Promise<boolean> {
         target: {
           namespace: 'android_app',
           package_name: APK_INFO.packageName,
-          sha256_cert_fingerprints: ['REPLACE_WITH_YOUR_RELEASE_KEYSTORE_SHA256']
+          sha256_cert_fingerprints: [
+            'PASTE_GOOGLE_PLAY_APP_SIGNING_SHA256_FINGERPRINT_HERE'
+          ]
         }
       }
     ];
@@ -144,6 +151,13 @@ export function downloadAndroidTwaConfig(customUrl?: string): Promise<boolean> {
         ...APK_INFO,
         targetUrl: appOrigin,
         exportedAt: new Date().toISOString(),
+        playConsoleUrls: {
+          webManifestUrl: `${appOrigin}/manifest.webmanifest`,
+          assetLinksUrl: `${appOrigin}/.well-known/assetlinks.json`,
+          privacyPolicyUrl: `${appOrigin}/privacy-policy`,
+          termsOfServiceUrl: `${appOrigin}/terms`,
+          accountDeletionUrl: `${appOrigin}/delete-account`
+        },
         buildCommand: 'npx @bubblewrap/cli init --manifest=' + `${appOrigin}/manifest.webmanifest && npx @bubblewrap/cli build`,
         twaManifest,
         assetLinksJson,

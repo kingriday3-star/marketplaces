@@ -10,7 +10,11 @@ import {
   ChevronRight,
   Globe,
   Download,
-  X
+  X,
+  Camera,
+  Image as ImageIcon,
+  Clock,
+  Lock
 } from 'lucide-react';
 import { toBengaliNumber, formatTaka } from '../utils/bengali';
 import {
@@ -100,8 +104,70 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isCameraSheetOpen, setIsCameraSheetOpen] = useState(false);
+  const [showSheetHistory, setShowSheetHistory] = useState(false);
+  const [cameraToast, setCameraToast] = useState<string | null>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const langContainerRef = useRef<HTMLDivElement>(null);
+  const cameraCaptureInputRef = useRef<HTMLInputElement>(null);
+  const albumPickerInputRef = useRef<HTMLInputElement>(null);
+
+  const savedSearchHistory = React.useMemo(() => {
+    if (!isCameraSheetOpen) return [];
+    try {
+      const raw = localStorage.getItem('marketplaces_recent_searches_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.slice(0, 8) as string[];
+      }
+    } catch {
+      // ignore
+    }
+    return ['স্মার্ট ওয়াচ', 'টি-শার্ট', 'এয়ারবাডস'];
+  }, [isCameraSheetOpen]);
+
+  const handlePhotoFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsCameraSheetOpen(false);
+    setShowSheetHistory(false);
+
+    // Match keywords from filename or infer top category keyword
+    const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').toLowerCase();
+    const keywordMap: Array<[RegExp, string]> = [
+      [/watch|smart|clock|ঘড়ি/i, 'স্মার্ট ওয়াচ'],
+      [/shirt|tshirt|polo|শার্ট|টি-শার্ট/i, 'শার্ট'],
+      [/shoe|sneaker|boot|জুতা/i, 'জুতা'],
+      [/bag|leather|backpack|ব্যাগ/i, 'ব্যাগ'],
+      [/earbud|headphone|audio|mic|এয়ারবাড|হেডফোন/i, 'এয়ারবাডস'],
+      [/dress|kurti|saree|women|কুর্তি|ড্রেস/i, 'কুর্তি'],
+      [/phone|case|mobile|ফোন/i, 'গ্যাজেট']
+    ];
+    let matchedTerm = '';
+    for (const [pattern, term] of keywordMap) {
+      if (pattern.test(cleanName)) {
+        matchedTerm = term;
+        break;
+      }
+    }
+    if (!matchedTerm && products.length > 0) {
+      matchedTerm = getCategoryName(products[0].category, language);
+    }
+
+    if (matchedTerm && onSearchChange) {
+      onSearchChange(matchedTerm);
+    }
+    if (onSearchClick) {
+      onSearchClick();
+    }
+    setCameraToast(
+      baseLang === 'bn'
+        ? `ছবি অনুযায়ী "${matchedTerm || 'সংশ্লিষ্ট পণ্য'}" খোঁজা হচ্ছে...`
+        : `Searching products matching "${matchedTerm || 'your photo'}"...`
+    );
+    setTimeout(() => setCameraToast(null), 3000);
+  };
 
   const activeLangObj = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
   const baseLang = resolveBaseLang(language);
@@ -131,15 +197,19 @@ export const Header: React.FC<HeaderProps> = ({
       .filter((p) => {
         const title = getProductTitle(p, language).toLowerCase();
         const origTitle = p.title.toLowerCase();
+        const titleEn = (p.titleEn || '').toLowerCase();
         const cat = p.category.toLowerCase();
         const catLocalized = getCategoryName(p.category, language).toLowerCase();
         const desc = p.description.toLowerCase();
+        const descEn = (p.descriptionEn || '').toLowerCase();
         return (
           title.includes(q) ||
           origTitle.includes(q) ||
+          titleEn.includes(q) ||
           cat.includes(q) ||
           catLocalized.includes(q) ||
-          desc.includes(q)
+          desc.includes(q) ||
+          descEn.includes(q)
         );
       })
       .slice(0, 5);
@@ -212,7 +282,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-600 dark:text-red-400'
             }`}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+            <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
             <span>{t(isOnline ? 'online' : 'offline', language)}</span>
           </div>
         </div>
@@ -265,12 +335,27 @@ export const Header: React.FC<HeaderProps> = ({
                   if (onSearchChange) onSearchChange('');
                   setShowSuggestions(false);
                 }}
-                className="p-1 rounded-full text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer"
+                className="p-1.5 rounded-full text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer"
                 title={t('clearSearch', language)}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowSuggestions(false);
+                setShowSheetHistory(false);
+                setIsCameraSheetOpen(true);
+              }}
+              className="p-1.5 ml-0.5 rounded-full text-slate-700 hover:text-[#fb7701] dark:text-slate-200 dark:hover:text-[#fb7701] transition-colors cursor-pointer shrink-0"
+              title={baseLang === 'bn' ? 'ছবি দিয়ে খুঁজুন' : 'Search by photo'}
+              aria-label={baseLang === 'bn' ? 'ছবি দিয়ে খুঁজুন' : 'Search by photo'}
+            >
+              <Camera className="w-4 h-4 stroke-[2.2]" />
+            </button>
           </div>
 
           {showSuggestions && searchQuery.trim() && (
@@ -548,6 +633,123 @@ export const Header: React.FC<HeaderProps> = ({
         onOpenLanguageSelector={onOpenLanguageSelector}
         isOnline={isOnline}
       />
+
+      {/* Hidden inputs for Take photo & Select from album */}
+      <input
+        ref={cameraCaptureInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handlePhotoFileSelected}
+        className="hidden"
+      />
+      <input
+        ref={albumPickerInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handlePhotoFileSelected}
+        className="hidden"
+      />
+
+      {/* Camera / Visual Search Bottom Action Sheet (Screenshot 6) */}
+      {isCameraSheetOpen && (
+        <div
+          className="fixed inset-0 z-[100005] bg-black/55 backdrop-blur-xs flex items-end justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+          onClick={() => setIsCameraSheetOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800 animate-in slide-in-from-bottom duration-200 text-slate-900 dark:text-slate-100"
+          >
+            {/* Encrypted Privacy Header */}
+            <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="w-8" />
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                <Lock className="w-3.5 h-3.5" />
+                <span>
+                  {baseLang === 'bn'
+                    ? 'সকল তথ্য নিরাপদ ও এনক্রিপ্টেড থাকবে'
+                    : 'All data will be encrypted'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCameraSheetOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 cursor-pointer"
+                aria-label={t('close', language)}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Action Rows */}
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <button
+                type="button"
+                onClick={() => cameraCaptureInputRef.current?.click()}
+                className="w-full py-4 px-5 flex items-center justify-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer min-h-[52px]"
+              >
+                <Camera className="w-5 h-5" />
+                <span>{baseLang === 'bn' ? 'ছবি তুলুন' : 'Take photo'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => albumPickerInputRef.current?.click()}
+                className="w-full py-4 px-5 flex items-center justify-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer min-h-[52px]"
+              >
+                <ImageIcon className="w-5 h-5" />
+                <span>{baseLang === 'bn' ? 'অ্যালবাম থেকে বাছাই করুন' : 'Select from album'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSheetHistory(!showSheetHistory)}
+                className="w-full py-4 px-5 flex items-center justify-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer min-h-[52px]"
+              >
+                <Clock className="w-5 h-5" />
+                <span>{baseLang === 'bn' ? 'সার্চ হিস্ট্রি' : 'Search history'}</span>
+              </button>
+            </div>
+
+            {showSheetHistory && savedSearchHistory.length > 0 && (
+              <div className="px-4 py-3 bg-slate-50 dark:bg-slate-850 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-center gap-2">
+                {savedSearchHistory.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => {
+                      setIsCameraSheetOpen(false);
+                      if (onSearchChange) onSearchChange(term);
+                      if (onSearchClick) onSearchClick();
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 hover:border-[#fb7701] cursor-pointer"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Cancel Button */}
+            <div className="border-t-4 border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsCameraSheetOpen(false)}
+                className="w-full py-4 text-sm font-extrabold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer min-h-[52px]"
+              >
+                {baseLang === 'bn' ? 'বাতিল করুন' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cameraToast && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[100006] bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl pointer-events-none">
+          {cameraToast}
+        </div>
+      )}
     </header>
   );
 };

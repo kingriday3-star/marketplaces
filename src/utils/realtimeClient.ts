@@ -7,6 +7,19 @@ import type {
   SupportAgentConfig,
   User
 } from '../types';
+import { getAuthToken } from './auth';
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(extra || {})
+  };
+  const token = getAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
 
 export interface BootstrapPayload {
   products: Product[];
@@ -88,7 +101,7 @@ export async function adjustWalletCredit(
   try {
     const res = await fetch('/api/wallet/adjust', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({ walletKey, amount, reason, adminEmail })
     });
     const data = await res.json();
@@ -128,7 +141,7 @@ export async function updateRefundClaim(
   try {
     const res = await fetch(`/api/refunds/${encodeURIComponent(claimId)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(payload)
     });
     const data = await res.json();
@@ -146,7 +159,7 @@ export async function updateSupportConfig(
   try {
     const res = await fetch('/api/support/config', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({ config, adminEmail })
     });
     const data = await res.json();
@@ -183,18 +196,42 @@ export async function sendSupportAiMessage(payload: {
   }
 }
 
-export async function pushOrderToServer(order: Order): Promise<Order | null> {
+export async function pushOrderToServer(
+  order: Order
+): Promise<{ ok: boolean; order?: Order; error?: string }> {
   try {
     const res = await fetch('/api/orders', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(order)
     });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.order || order;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data.error || 'Could not place order' };
+    }
+    return { ok: true, order: data.order || order };
   } catch {
-    return null;
+    return { ok: false, error: 'Network error placing order' };
+  }
+}
+
+export async function cancelOrderByCustomer(
+  orderId: string,
+  payload: { customerPhone?: string; customerId?: string; cancelReason?: string }
+): Promise<{ ok: boolean; order?: Order; error?: string }> {
+  try {
+    const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data.error || 'Could not cancel order' };
+    }
+    return { ok: true, order: data.order };
+  } catch {
+    return { ok: false, error: 'Network error cancelling order' };
   }
 }
 
@@ -205,7 +242,7 @@ export async function updateOrderOnServer(
   try {
     const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(payload)
     });
     if (!res.ok) return null;
@@ -219,7 +256,8 @@ export async function updateOrderOnServer(
 export async function deleteOrderOnServer(orderId: string): Promise<boolean> {
   try {
     const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: authHeaders()
     });
     return res.ok;
   } catch {
@@ -231,7 +269,7 @@ export async function saveProductOnServer(product: Product): Promise<Product[] |
   try {
     const res = await fetch('/api/products', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(product)
     });
     if (!res.ok) return null;
@@ -246,7 +284,7 @@ export async function updateProductOnServer(productId: string, updates: Partial<
   try {
     const res = await fetch(`/api/products/${encodeURIComponent(productId)}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(updates)
     });
     if (!res.ok) return null;
@@ -260,7 +298,8 @@ export async function updateProductOnServer(productId: string, updates: Partial<
 export async function deleteProductOnServer(productId: string): Promise<Product[] | null> {
   try {
     const res = await fetch(`/api/products/${encodeURIComponent(productId)}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: authHeaders()
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -274,7 +313,7 @@ export async function submitAgentOnServer(agent: AgentApplication): Promise<Agen
   try {
     const res = await fetch('/api/agents', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(agent)
     });
     if (!res.ok) return null;
@@ -292,7 +331,7 @@ export async function updateAgentOnServer(
   try {
     const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({ status })
     });
     if (!res.ok) return null;

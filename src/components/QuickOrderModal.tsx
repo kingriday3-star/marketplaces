@@ -11,6 +11,14 @@ import {
   resolveBaseLang
 } from '../utils/i18n';
 import {
+  calculateDeliveryCharge,
+  evaluateCoupon,
+  PUBLIC_COUPONS,
+  FREE_SHIPPING_THRESHOLD,
+  isValidBangladeshPhone,
+  normalizeBangladeshPhone
+} from '../utils/checkout';
+import {
   X,
   ArrowLeft,
   ShoppingBag,
@@ -23,16 +31,25 @@ import {
   Navigation,
   ExternalLink,
   LocateFixed,
-  AlertCircle
+  AlertCircle,
+  Tag,
+  Wallet,
+  Copy,
+  Check
 } from 'lucide-react';
 
 interface QuickOrderModalProps {
   product: Product;
   onClose: () => void;
-  onSuccess: (order: Order) => void;
+  onSuccess: (order: Order) => Promise<{ ok: boolean; error?: string } | void> | void;
   currentUser?: User | null;
   walletBalance?: number;
   walletKey?: string;
+  initialVariant?: { color: string; model: string } | null;
+  initialQuantity?: number;
+  isOnline?: boolean;
+  bkashNumber?: string;
+  nagadNumber?: string;
   language?: SupportedLanguage;
 }
 
@@ -43,19 +60,42 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   currentUser,
   walletBalance = 0,
   walletKey = 'guest-default',
+  initialVariant = null,
+  initialQuantity = 1,
+  isOnline = true,
+  bkashNumber = '01700-000000',
+  nagadNumber = '01700-000000',
   language = 'bn'
 }) => {
-  const [quantity, setQuantity] = useState(1);
+  const maxStock = typeof product.stockLeft === 'number' ? product.stockLeft : undefined;
+  const isOutOfStock = maxStock !== undefined && maxStock <= 0;
+
+  const [quantity, setQuantity] = useState(() => {
+    const base = Math.max(1, initialQuantity);
+    return maxStock !== undefined && maxStock > 0 ? Math.min(base, maxStock) : base;
+  });
   const [customerName, setCustomerName] = useState(currentUser?.name || '');
   const [customerPhone, setCustomerPhone] = useState(
     currentUser?.type === 'phone' ? currentUser.identifier : ''
   );
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [district, setDistrict] = useState(DISTRICTS[0]);
+  const [deliveryAddress, setDeliveryAddress] = useState(currentUser?.address || '');
+  const [district, setDistrict] = useState(
+    currentUser?.district && DISTRICTS.includes(currentUser.district)
+      ? currentUser.district
+      : DISTRICTS[0]
+  );
   const [notes, setNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<Order['paymentMethod']>('cod');
+  const [paymentSenderPhone, setPaymentSenderPhone] = useState('');
+  const [paymentTrxId, setPaymentTrxId] = useState('');
+  const [copiedPayNum, setCopiedPayNum] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [useWalletCredit, setUseWalletCredit] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
+  const [couponError, setCouponError] = useState('');
 
   // GPS Location Tracking State
   const [detectedLocation, setDetectedLocation] = useState<OrderLocation | null>(null);
@@ -69,12 +109,38 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   const isBn = baseLang === 'bn';
   const isAr = baseLang === 'ar';
 
-  // Delivery charge logic: 80 for Dhaka, 130 for outside Dhaka
-  const deliveryCharge = district.includes('ঢাকার ভিতরে') ? 80 : 130;
   const subtotal = product.price * quantity;
-  const rawTotal = subtotal + deliveryCharge;
+  const couponCheck = appliedCoupon ? evaluateCoupon(appliedCoupon, subtotal) : null;
+  const couponDiscount = couponCheck && couponCheck.valid ? couponCheck.discount : 0;
+  const deliveryCharge = calculateDeliveryCharge(district, subtotal, appliedCoupon);
+  const rawTotal = Math.max(0, subtotal - couponDiscount + deliveryCharge);
   const creditApplied = useWalletCredit && walletBalance > 0 ? Math.min(walletBalance, rawTotal) : 0;
   const totalAmount = Math.max(0, rawTotal - creditApplied);
+
+  const activeMerchantNumber = paymentMethod === 'bkash' ? bkashNumber : nagadNumber;
+
+  const handleCopyPayNumber = () => {
+    const cleanNum = activeMerchantNumber.replace(/[^\d+]/g, '');
+    navigator.clipboard?.writeText(cleanNum).catch(() => {});
+    setCopiedPayNum(true);
+    setTimeout(() => setCopiedPayNum(false), 1800);
+  };
+
+  const handleApplyCoupon = (rawCode?: string) => {
+    setCouponError('');
+    const target = (rawCode !== undefined ? rawCode : couponInput).trim().toUpperCase();
+    if (!target) {
+      setAppliedCoupon('');
+      return;
+    }
+    const res = evaluateCoupon(target, subtotal);
+    if (!res.valid) {
+      setCouponError(isBn ? res.messageBn : res.messageEn);
+      return;
+    }
+    setCouponInput(res.code);
+    setAppliedCoupon(res.code);
+  };
 
   // Handle GPS detection
   const handleDetectGPSLocation = () => {
@@ -141,10 +207,35 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
     );
   };
 
-  // Instantaneous zero-lag order submission
-  const handleSubmit = (e: React.FormEvent) => {
+  // Verified server-backed order submission
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+
+    if (isOutOfStock) {
+      setFormError(isBn ? 'দুঃখিত, এই পণ্যটির স্টক বর্তমানে শেষ।' : 'Sorry, this product is currently out of stock.');
+      return;
+    }
+
+    if (maxStock !== undefined && quantity > maxStock) {
+      setFormError(
+        isBn
+          ? `সর্বোচ্চ ${toBengaliNumber(maxStock, language)}টি পণ্য অর্ডার করা যাবে।`
+          : `Only ${maxStock} item(s) available in stock.`
+      );
+      return;
+    }
+
+    if (!isOnline) {
+      setFormError(
+        isBn
+          ? 'অর্ডার জমা দিতে ইন্টারনেট সংযোগ চালু করুন।'
+          : isAr
+          ? 'يرجى الاتصال بالإنترنت لإرسال الطلب.'
+          : 'Please connect to the internet to place your order.'
+      );
+      return;
+    }
 
     if (!customerName.trim()) {
       setFormError(
@@ -157,14 +248,14 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
       return;
     }
 
-    const cleanPhone = customerPhone.replace(/\D/g, '');
-    if (cleanPhone.length < 8) {
+    const normalizedPhone = normalizeBangladeshPhone(customerPhone);
+    if (!isValidBangladeshPhone(normalizedPhone)) {
       setFormError(
         isBn
-          ? 'সঠিক মোবাইল নম্বর প্রদান করুন (যেমন: 017xxxxxxxx)'
+          ? 'সঠিক বাংলাদেশী মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)'
           : isAr
-          ? 'يرجى إدخال رقم هاتف صحيح'
-          : 'Please enter a valid mobile phone number'
+          ? 'يرجى إدخال رقم هاتف بنغلاديشي صحيح (017XXXXXXXX)'
+          : 'Please enter a valid 11-digit Bangladesh mobile number (e.g. 017XXXXXXXX)'
       );
       return;
     }
@@ -180,7 +271,32 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
       return;
     }
 
+    let normalizedSenderPhone: string | undefined;
+    if (paymentMethod === 'bkash' || paymentMethod === 'nagad') {
+      normalizedSenderPhone = normalizeBangladeshPhone(paymentSenderPhone);
+      if (!isValidBangladeshPhone(normalizedSenderPhone)) {
+        setFormError(
+          isBn
+            ? `যে ${paymentMethod === 'bkash' ? 'বিকাশ' : 'নগদ'} নম্বর থেকে টাকা পাঠিয়েছেন সেই ১১ সংখ্যার নম্বর দিন।`
+            : `Please enter the valid 11-digit ${paymentMethod === 'bkash' ? 'bKash' : 'Nagad'} sender number.`
+        );
+        return;
+      }
+      if (paymentTrxId.trim().length < 4) {
+        setFormError(
+          isBn
+            ? 'সঠিক ট্রানজেকশন আইডি (TrxID) লিখুন।'
+            : 'Please enter a valid Transaction ID (TrxID).'
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
+
+    const variantSummary = initialVariant
+      ? `${initialVariant.color} · ${initialVariant.model}`
+      : undefined;
 
     const newOrder: Order = {
       id: `ORD-${Date.now().toString().slice(-6)}`,
@@ -188,14 +304,28 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
       productTitle: product.title,
       productPrice: product.price,
       quantity,
+      items: [
+        {
+          productId: product.id,
+          productTitle: product.title,
+          unitPrice: product.price,
+          quantity,
+          variantSummary
+        }
+      ],
       deliveryCharge,
       totalAmount,
       customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
+      customerPhone: normalizedPhone,
       deliveryAddress: deliveryAddress.trim(),
       district,
       notes: notes.trim(),
-      paymentMethod: 'cod',
+      paymentMethod,
+      paymentSenderPhone: normalizedSenderPhone,
+      paymentTrxId:
+        paymentMethod === 'bkash' || paymentMethod === 'nagad'
+          ? paymentTrxId.trim().toUpperCase()
+          : undefined,
       status: 'pending',
       trackingStep: 1,
       location: detectedLocation
@@ -206,22 +336,31 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
         : undefined,
       createdAt: new Date().toISOString(),
       customerId: currentUser?.id,
+      variantSummary,
+      couponCode: couponCheck?.valid ? couponCheck.code : undefined,
+      couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
       creditUsed: creditApplied > 0 ? creditApplied : undefined,
       walletKey: creditApplied > 0 ? walletKey : undefined
     };
 
-    // Zero artificial delay: deliver instantaneously to real-time sync + admin
-    onSuccess(newOrder);
-    setSubmitting(false);
+    try {
+      const result = await onSuccess(newOrder);
+      if (result && !result.ok) {
+        setFormError(result.error || (isBn ? 'অর্ডার জমা দেওয়া যায়নি। আবার চেষ্টা করুন।' : 'Could not submit order.'));
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-6 text-slate-900 dark:text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-900/70 sm:backdrop-blur-xs overflow-y-auto">
+      <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-xl bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-6 text-slate-900 dark:text-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60">
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
               title={t('back', language)}
@@ -235,6 +374,7 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             title={t('close', language)}
@@ -255,36 +395,71 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
             <h4 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base line-clamp-1">
               {getProductTitle(product, language)}
             </h4>
+            {initialVariant && (
+              <span className="inline-block text-[10px] font-bold bg-orange-100 dark:bg-orange-950/60 text-[#fb7701] px-2 py-0.5 rounded-full mt-0.5">
+                {initialVariant.color} · {initialVariant.model}
+              </span>
+            )}
             <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 line-clamp-2 leading-relaxed">
               {getProductDescription(product, language)}
             </p>
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {t('price', language)}:{' '}
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                {formatTaka(product.price, language)}
-              </span>
-            </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">
-              <span>{isBn ? 'পরিমাণ:' : isAr ? 'الكمية:' : 'Quantity:'}</span>
-              <div className="inline-flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="px-2.5 py-0.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold cursor-pointer"
-                >
-                  -
-                </button>
-                <span className="px-2.5 py-0.5 text-xs font-bold text-slate-900 dark:text-white">
-                  {toBengaliNumber(quantity, language)}
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
+              <span>
+                {t('price', language)}:{' '}
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  {formatTaka(product.price, language)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity(quantity + 1)}
-                  className="px-2.5 py-0.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold cursor-pointer"
-                >
-                  +
-                </button>
+              </span>
+              {subtotal >= FREE_SHIPPING_THRESHOLD && (
+                <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                  ✓ {t('freeDelivery', language)}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span>{isBn ? 'পরিমাণ:' : isAr ? 'الكمية:' : 'Quantity:'}</span>
+                <div className="inline-flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800">
+                  <button
+                    type="button"
+                    disabled={quantity <= 1}
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    className="px-2.5 py-0.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    -
+                  </button>
+                  <span className="px-2.5 py-0.5 text-xs font-bold text-slate-900 dark:text-white">
+                    {toBengaliNumber(quantity, language)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isOutOfStock || (maxStock !== undefined && quantity >= maxStock)}
+                    onClick={() =>
+                      setQuantity((q) => (maxStock !== undefined ? Math.min(maxStock, q + 1) : q + 1))
+                    }
+                    className="px-2.5 py-0.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
+              {maxStock !== undefined && (
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    isOutOfStock
+                      ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                      : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {isOutOfStock
+                    ? isBn
+                      ? 'স্টক শেষ'
+                      : 'Out of Stock'
+                    : isBn
+                    ? `স্টকে আছে: ${toBengaliNumber(maxStock, language)}টি`
+                    : `${maxStock} in stock`}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -321,7 +496,7 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
             <input
               type="tel"
               required
-              placeholder="017xxxxxxxx / +880..."
+              placeholder="017XXXXXXXX"
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
               className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
@@ -444,6 +619,149 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
             />
           </div>
 
+          {/* Payment Method Selector (COD / bKash / Nagad) */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+              <Wallet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{isBn ? 'পেমেন্ট পদ্ধতি নির্বাচন করুন' : 'Payment Method'}</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'cod', labelBn: 'ক্যাশ অন ডেলিভারি', labelEn: 'Cash on Delivery', accent: 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200' },
+                  { id: 'bkash', labelBn: 'বিকাশ (bKash)', labelEn: 'bKash', accent: 'border-[#E2136E] bg-pink-50 dark:bg-pink-950/40 text-[#E2136E] dark:text-pink-300' },
+                  { id: 'nagad', labelBn: 'নগদ (Nagad)', labelEn: 'Nagad', accent: 'border-[#F7941D] bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300' }
+                ] as const
+              ).map((opt) => {
+                const active = paymentMethod === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPaymentMethod(opt.id)}
+                    className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
+                      active
+                        ? `${opt.accent} ring-1 ring-current`
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                  >
+                    {isBn ? opt.labelBn : opt.labelEn}
+                  </button>
+                );
+              })}
+            </div>
+
+            {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800 p-2 rounded-lg">
+                  <div>
+                    <div className="text-[10px] text-slate-500 font-semibold">
+                      {paymentMethod === 'bkash'
+                        ? isBn
+                          ? 'আমাদের বিকাশ পার্সোনাল/মার্চেন্ট নম্বর:'
+                          : 'Store bKash Number:'
+                        : isBn
+                        ? 'আমাদের নগদ পার্সোনাল/মার্চেন্ট নম্বর:'
+                        : 'Store Nagad Number:'}
+                    </div>
+                    <div className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                      {activeMerchantNumber}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyPayNumber}
+                    className="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-white rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedPayNum ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedPayNum ? (isBn ? 'কপিড' : 'Copied') : isBn ? 'কপি' : 'Copy'}</span>
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {isBn
+                    ? `উপরের নম্বরে মোট ${formatTaka(totalAmount, language)} Send Money করে আপনার নম্বর ও TrxID নিচে দিন:`
+                    : `Send ${formatTaka(totalAmount, language)} to the number above, then enter your sender number & TrxID:`}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="tel"
+                    required
+                    value={paymentSenderPhone}
+                    onChange={(e) => setPaymentSenderPhone(e.target.value)}
+                    placeholder={isBn ? 'প্রেরকের নম্বর (017XXXXXXXX)' : 'Sender Phone (017XXXXXXXX)'}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none focus:border-emerald-500"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={paymentTrxId}
+                    onChange={(e) => setPaymentTrxId(e.target.value.toUpperCase())}
+                    placeholder="TrxID (e.g. 9G5K2L8P)"
+                    className="w-full px-3 py-2 text-xs font-mono uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Promo Coupon Box */}
+          <div className="p-3 rounded-xl bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/50 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+              <span className="flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-[#fb7701]" />
+                <span>{isBn ? 'প্রোমো কোড / কুপন' : 'Promo Code / Coupon'}</span>
+              </span>
+              {subtotal >= FREE_SHIPPING_THRESHOLD && (
+                <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                  {isBn ? 'ফ্রি ডেলিভারি আনলকড!' : 'Free Shipping Unlocked!'}
+                </span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => {
+                  setCouponInput(e.target.value.toUpperCase());
+                  setCouponError('');
+                }}
+                placeholder={isBn ? 'কোড লিখুন (যেমন: WELCOME10)' : 'Enter code (e.g. WELCOME10)'}
+                className="flex-1 px-3 py-1.5 text-xs font-bold uppercase bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#fb7701]"
+              />
+              <button
+                type="button"
+                onClick={() => handleApplyCoupon()}
+                className="px-3.5 py-1.5 bg-[#fb7701] hover:bg-[#ff5000] text-white text-xs font-black rounded-lg cursor-pointer shrink-0"
+              >
+                {appliedCoupon && couponInput === appliedCoupon
+                  ? isBn ? 'সক্রিয়' : 'Applied'
+                  : isBn ? 'প্রয়োগ' : 'Apply'}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PUBLIC_COUPONS.map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => handleApplyCoupon(c.code)}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                    appliedCoupon === c.code
+                      ? 'bg-[#fb7701] text-white border-[#fb7701]'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#fb7701]'
+                  }`}
+                >
+                  {c.code} · {isBn ? c.titleBn : c.titleEn}
+                </button>
+              ))}
+            </div>
+            {couponError && (
+              <p className="text-[11px] font-bold text-red-600 dark:text-red-400">{couponError}</p>
+            )}
+          </div>
+
           {/* Apply Credit Balance Toggle */}
           {walletBalance > 0 && (
             <label className="flex items-center justify-between p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 cursor-pointer text-xs">
@@ -471,11 +789,23 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
                 {formatTaka(subtotal, language)}
               </span>
             </div>
+            {couponDiscount > 0 && (
+              <div className="flex justify-between text-[#fb7701] font-bold">
+                <span>
+                  {isBn ? 'কুপন ছাড়' : 'Coupon Discount'} ({appliedCoupon})
+                </span>
+                <span>-{formatTaka(couponDiscount, language)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-slate-600 dark:text-slate-300">
               <span>{t('deliveryCharge', language)}</span>
-              <span className="font-medium text-slate-900 dark:text-white">
-                {formatTaka(deliveryCharge, language)}
-              </span>
+              {deliveryCharge === 0 ? (
+                <span className="font-black text-emerald-600 dark:text-emerald-400">FREE</span>
+              ) : (
+                <span className="font-medium text-slate-900 dark:text-white">
+                  {formatTaka(deliveryCharge, language)}
+                </span>
+              )}
             </div>
             {creditApplied > 0 && (
               <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-bold">
@@ -494,7 +824,13 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
           {/* Trust reassurance */}
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{t('cashOnDeliveryPromise', language)}</span>
+            <span>
+              {paymentMethod === 'cod'
+                ? t('cashOnDeliveryPromise', language)
+                : isBn
+                ? 'পেমেন্ট যাচাই হওয়া মাত্রই ডেলিভারি প্রক্রিয়া শুরু হবে।'
+                : 'Order ships immediately after payment verification.'}
+            </span>
           </div>
 
           {/* Buttons */}
@@ -508,11 +844,17 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || isOutOfStock}
               className="inline-flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-bold rounded-lg shadow-sm transition-all disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{t('confirmOrder', language)}</span>
+              <span>
+                {submitting
+                  ? isBn
+                    ? 'অর্ডার জমা হচ্ছে...'
+                    : 'Placing Order...'
+                  : t('confirmOrder', language)}
+              </span>
             </button>
           </div>
         </form>

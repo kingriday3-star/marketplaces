@@ -8,24 +8,26 @@ const STORAGE_USERS = 'marketplaces_users_v2';
 const STORAGE_CURRENT_SESSION = 'marketplaces_session_v2';
 
 export const ADMIN_DEFAULT_EMAIL = 'kingriday3@gmail.com';
-export const ADMIN_DEFAULT_PASS = 'Hridoy9400?';
+
+// Strict in-memory Bearer token (never persisted to localStorage or sessionStorage)
+let inMemoryAuthToken: string | null = null;
+
+export function getAuthToken(): string | null {
+  return inMemoryAuthToken;
+}
+
+export function setAuthToken(token: string | null) {
+  inMemoryAuthToken = token && token.trim() ? token.trim() : null;
+}
+
+export function hasAuthToken(): boolean {
+  return Boolean(inMemoryAuthToken);
+}
 
 export function isAuthorizedAdminEmail(identifier?: string | null): boolean {
   if (!identifier) return false;
   return identifier.trim().toLowerCase() === ADMIN_DEFAULT_EMAIL.toLowerCase();
 }
-
-const DEFAULT_USERS: StoredUserAccount[] = [
-  {
-    id: 'user-admin-root',
-    name: 'সুপার এডমিন',
-    identifier: ADMIN_DEFAULT_EMAIL,
-    type: 'email',
-    role: 'admin',
-    createdAt: new Date().toISOString(),
-    passwordHash: ADMIN_DEFAULT_PASS
-  }
-];
 
 export function getStoredUsers(): StoredUserAccount[] {
   try {
@@ -34,33 +36,32 @@ export function getStoredUsers(): StoredUserAccount[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
         let modified = false;
-        parsed.forEach((u: StoredUserAccount) => {
-          if (isAuthorizedAdminEmail(u.identifier)) {
-            u.role = 'admin';
-            if (u.passwordHash !== ADMIN_DEFAULT_PASS) {
-              u.passwordHash = ADMIN_DEFAULT_PASS;
-              modified = true;
-            }
-          } else if (u.role === 'admin') {
-            u.role = 'customer';
+        const sanitized = parsed.map((u: StoredUserAccount) => {
+          if (!isAuthorizedAdminEmail(u.identifier) && u.role === 'admin') {
             modified = true;
+            return { ...u, role: 'customer' as const };
           }
+          return u;
         });
         if (modified) {
-          saveStoredUsers(parsed);
+          saveStoredUsers(sanitized);
         }
-        return parsed;
+        return sanitized;
       }
     }
   } catch {
     // fallback
   }
-  return DEFAULT_USERS;
+  return [];
 }
 
 export function saveStoredUsers(users: StoredUserAccount[]) {
   try {
-    localStorage.setItem(STORAGE_USERS, JSON.stringify(users));
+    // Strip any raw passwordHash for admin before storing locally
+    const safeList = users.map((u) =>
+      isAuthorizedAdminEmail(u.identifier) ? { ...u, passwordHash: '' } : u
+    );
+    localStorage.setItem(STORAGE_USERS, JSON.stringify(safeList));
   } catch {
     // ignore
   }
@@ -84,6 +85,7 @@ export function setCurrentUser(user: User | null) {
       localStorage.setItem(STORAGE_CURRENT_SESSION, JSON.stringify(user));
     } else {
       localStorage.removeItem(STORAGE_CURRENT_SESSION);
+      setAuthToken(null);
     }
   } catch {
     // ignore
@@ -113,6 +115,44 @@ export interface SendOtpResult {
   expiresInSeconds?: number;
   gatewayNotConfigured?: boolean;
   error?: string;
+}
+
+export async function fetchAdminAuthStatus(): Promise<{
+  needsInitialSetup: boolean;
+  envConfigured: boolean;
+}> {
+  try {
+    const res = await fetch('/api/auth/admin-status', { cache: 'no-store' });
+    if (!res.ok) return { needsInitialSetup: false, envConfigured: false };
+    return await res.json();
+  } catch {
+    return { needsInitialSetup: false, envConfigured: false };
+  }
+}
+
+export async function setupInitialAdminPassword(
+  email: string,
+  password: string
+): Promise<{ user?: User; token?: string; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/admin-setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.user) {
+      return { error: data.error || 'Could not configure admin password.' };
+    }
+    if (data.token) {
+      setAuthToken(data.token);
+    }
+    const user = data.user as User;
+    setCurrentUser(user);
+    return { user, token: data.token };
+  } catch {
+    return { error: 'Network error during initial admin setup.' };
+  }
 }
 
 export async function fetchAuthEmailStatus(): Promise<{
@@ -193,10 +233,13 @@ export async function registerWithOtpServer(
       return { error: data.error || 'Registration failed' };
     }
 
+    if (data.token) {
+      setAuthToken(data.token);
+    }
     const user = data.user as User;
     const users = getStoredUsers();
     if (!users.some((u) => u.identifier.toLowerCase() === user.identifier.toLowerCase())) {
-      users.push({ ...user, passwordHash: password.trim() });
+      users.push({ ...user, passwordHash: '' });
       saveStoredUsers(users);
     }
     setCurrentUser(user);
@@ -209,7 +252,7 @@ export async function registerWithOtpServer(
 export async function authenticateWithServer(
   identifier: string,
   password: string
-): Promise<{ user?: User; error?: string }> {
+): Promise<{ user?: User; token?: string; needsInitialSetup?: boolean; error?: string }> {
   try {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
@@ -219,103 +262,19 @@ export async function authenticateWithServer(
     const data = await res.json();
     if (res.ok && data.user) {
       const user = data.user as User;
+      if (data.token) {
+        setAuthToken(data.token);
+      }
       setCurrentUser(user);
-      return { user };
+      return { user, token: data.token };
     }
-    if (res.status === 401) {
-      // Fallback check local cache in case user registered offline earlier
-      const localResult = authenticateUser(identifier, password);
-      if (localResult.user) return localResult;
-      return { error: data.error || 'Invalid login credentials' };
+    if (data.needsInitialSetup) {
+      return { needsInitialSetup: true, error: data.error };
     }
-    return { error: data.error || 'Login failed' };
+    return { error: data.error || 'Invalid login credentials' };
   } catch {
-    return authenticateUser(identifier, password);
+    return { error: 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না। ইন্টারনেট সংযোগ পরীক্ষা করুন।' };
   }
-}
-
-export function authenticateUser(identifier: string, password: string): { user?: User; error?: string } {
-  const cleanId = identifier.trim().toLowerCase();
-  const cleanPass = password.trim();
-
-  const users = getStoredUsers();
-
-  const isEmail = isEmailAddress(cleanId);
-  const normalizedPhone = !isEmail ? normalizePhoneNumber(cleanId) : '';
-
-  const found = users.find((u) => {
-    if (isEmail && u.type === 'email') {
-      return u.identifier.toLowerCase() === cleanId;
-    }
-    if (!isEmail && u.type === 'phone') {
-      const storedPhone = normalizePhoneNumber(u.identifier);
-      return storedPhone === normalizedPhone || storedPhone.endsWith(normalizedPhone) || normalizedPhone.endsWith(storedPhone);
-    }
-    return u.identifier.toLowerCase() === cleanId;
-  });
-
-  if (!found) {
-    return { error: 'এই জিমেইল বা মোবাইল নম্বরে কোনো একাউন্ট পাওয়া যায়নি। দয়া করে সাইনআপ করুন।' };
-  }
-
-  if (found.passwordHash !== cleanPass) {
-    return { error: 'পাসওয়ার্ডটি ভুল হয়েছে। পুনরায় চেষ্টা করুন।' };
-  }
-
-  const { passwordHash: _, ...publicUser } = found;
-  setCurrentUser(publicUser);
-  return { user: publicUser };
-}
-
-export function registerNewUser(
-  name: string,
-  identifier: string,
-  password: string
-): { user?: User; error?: string } {
-  const cleanName = name.trim();
-  const cleanId = identifier.trim().toLowerCase();
-  const cleanPass = password.trim();
-
-  if (!cleanName) {
-    return { error: 'অনুগ্রহ করে আপনার পুরো নাম লিখুন।' };
-  }
-
-  if (cleanPass.length < 6) {
-    return { error: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' };
-  }
-
-  const isEmail = isEmailAddress(cleanId);
-  const isPhone = !isEmail && cleanId.replace(/\D/g, '').length >= 11;
-
-  if (!isEmail && !isPhone) {
-    return { error: 'সঠিক জিমেইল (যেমন: name@gmail.com) অথবা সঠিক মোবাইল নম্বর দিন।' };
-  }
-
-  const users = getStoredUsers();
-
-  const existing = users.find((u) => u.identifier.toLowerCase() === cleanId);
-  if (existing) {
-    return { error: 'এই জিমেইল বা নম্বর দিয়ে ইতিমধ্যে একটি একাউন্ট খোলা রয়েছে। লগইন করুন।' };
-  }
-
-  const isAdmin = isAuthorizedAdminEmail(cleanId);
-
-  const newUser: StoredUserAccount = {
-    id: `user-${Date.now()}`,
-    name: cleanName,
-    identifier: cleanId,
-    type: isEmail ? 'email' : 'phone',
-    role: isAdmin ? 'admin' : 'customer',
-    createdAt: new Date().toISOString(),
-    passwordHash: cleanPass
-  };
-
-  users.push(newUser);
-  saveStoredUsers(users);
-
-  const { passwordHash: _, ...publicUser } = newUser;
-  setCurrentUser(publicUser);
-  return { user: publicUser };
 }
 
 export function updateUserProfile(updates: Partial<User>): User | null {
@@ -331,7 +290,9 @@ export function updateUserProfile(updates: Partial<User>): User | null {
   setCurrentUser(updated);
 
   const users = getStoredUsers();
-  const index = users.findIndex((u) => u.id === current.id || u.identifier.toLowerCase() === current.identifier.toLowerCase());
+  const index = users.findIndex(
+    (u) => u.id === current.id || u.identifier.toLowerCase() === current.identifier.toLowerCase()
+  );
   if (index !== -1) {
     users[index] = {
       ...users[index],
@@ -341,12 +302,40 @@ export function updateUserProfile(updates: Partial<User>): User | null {
     saveStoredUsers(users);
   }
 
-  // Sync profile update to server in background
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = getAuthToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   fetch('/api/auth/profile', {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ id: current.id, identifier: current.identifier, updates })
   }).catch(() => {});
 
   return updated;
+}
+
+export async function deleteAccountOnServer(
+  identifier: string,
+  password: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/account', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password })
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok) {
+      return { ok: false, error: data.error || 'Could not delete account' };
+    }
+    const cleanId = identifier.trim().toLowerCase();
+    const users = getStoredUsers().filter((u) => u.identifier.toLowerCase() !== cleanId);
+    saveStoredUsers(users);
+    setAuthToken(null);
+    setCurrentUser(null);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Network error while deleting account' };
+  }
 }

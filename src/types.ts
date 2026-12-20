@@ -24,6 +24,8 @@ export interface Product {
   sellerRole?: 'admin' | 'agent';
   approvalStatus?: 'approved' | 'pending' | 'rejected';
   updatedAt?: string;
+  colors?: string[];
+  sizes?: string[];
 }
 
 export interface OrderLocation {
@@ -34,12 +36,21 @@ export interface OrderLocation {
   accuracy?: number;
 }
 
+export interface OrderItem {
+  productId: string;
+  productTitle: string;
+  unitPrice: number;
+  quantity: number;
+  variantSummary?: string;
+}
+
 export interface Order {
   id: string;
   productId: string;
   productTitle: string;
   productPrice: number;
   quantity: number;
+  items?: OrderItem[];
   deliveryCharge: number;
   totalAmount: number;
   customerName: string;
@@ -48,6 +59,8 @@ export interface Order {
   district: string;
   notes?: string;
   paymentMethod: 'cod' | 'bkash' | 'nagad';
+  paymentTrxId?: string;
+  paymentSenderPhone?: string;
   status: 'pending' | 'confirmed' | 'delivered' | 'cancelled';
   cancelReason?: string;
   trackingStep?: 1 | 2 | 3 | 4; // 1: Placed, 2: Packed, 3: On The Way, 4: Delivered
@@ -57,6 +70,9 @@ export interface Order {
   sellerId?: string;
   creditUsed?: number;
   walletKey?: string;
+  variantSummary?: string;
+  couponCode?: string;
+  couponDiscount?: number;
 }
 
 export interface WalletTransaction {
@@ -100,6 +116,9 @@ export interface SupportAgentConfig {
   customInstructions: string;
   supportPhone: string;
   supportWhatsapp: string;
+  bkashNumber?: string;
+  nagadNumber?: string;
+  publicSiteUrl?: string;
   updatedAt: string;
 }
 
@@ -157,6 +176,10 @@ export interface AgentApplication {
 export interface CartItem {
   product: Product;
   quantity: number;
+  selectedVariant?: {
+    color: string;
+    model: string;
+  };
 }
 
 export type ViewMode = 'showcase' | 'grid';

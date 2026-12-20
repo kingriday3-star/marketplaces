@@ -19,7 +19,8 @@ import type {
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 const ADMIN_EMAIL = 'kingriday3@gmail.com';
-const ADMIN_DEFAULT_PASS = process.env.ADMIN_DEFAULT_PASS || 'Hridoy9400?';
+const ADMIN_PASS_ENV = (process.env.ADMIN_DEFAULT_PASS || '').trim();
+const SESSION_SECRET = (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'store.json');
@@ -64,6 +65,9 @@ function defaultSupportConfig(): SupportAgentConfig {
       'You are the official customer support AI agent for Market places online shopping marketplace. Be polite, concise, trustworthy, and helpful. Delivery SLA: Inside Dhaka 24-48 hours, Nationwide 64 districts 2-4 business days, Cash on Delivery (pay after checking parcel). Buyer Protection: 30-day & 7-day guaranteed full refund or free replacement for any damaged, wrong, or undelivered issue. Customers can claim promotional bonuses into their Protected Wallet Credit Balance and apply credits at checkout. Always respond in the exact language the customer writes in or their selected app language.',
     supportPhone: '01700000000',
     supportWhatsapp: '8801700000000',
+    bkashNumber: '01700000000',
+    nagadNumber: '01700000000',
+    publicSiteUrl: '',
     updatedAt: new Date().toISOString()
   };
 }
@@ -111,6 +115,128 @@ function hashSecret(val: string): string {
   return crypto.createHash('sha256').update(val).digest('hex');
 }
 
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  if (!storedHash || !password) return false;
+  if (storedHash.startsWith('scrypt:')) {
+    const parts = storedHash.split(':');
+    if (parts.length !== 3) return false;
+    const [, salt, originalHex] = parts;
+    try {
+      const derived = crypto.scryptSync(password, salt, 64);
+      const original = Buffer.from(originalHex, 'hex');
+      if (derived.length !== original.length) return false;
+      return crypto.timingSafeEqual(derived, original);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+interface AuthSessionPayload {
+  sub: string;
+  email: string;
+  role: 'admin' | 'agent' | 'customer';
+  exp: number;
+}
+
+function signAuthToken(user: { id: string; identifier: string; role: 'admin' | 'agent' | 'customer' }): string {
+  const payload: AuthSessionPayload = {
+    sub: user.id,
+    email: user.identifier.trim().toLowerCase(),
+    role: user.role,
+    exp: Date.now() + 7 * 24 * 60 * 60 * 1000
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function getAuthSession(req: Request): AuthSessionPayload | null {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const encoded = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  try {
+    const sigBuf = Buffer.from(sig, 'utf-8');
+    const expBuf = Buffer.from(expectedSig, 'utf-8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as AuthSessionPayload;
+    if (!parsed || !parsed.email || typeof parsed.exp !== 'number' || Date.now() > parsed.exp) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function requireAdmin(req: Request, res: Response): AuthSessionPayload | null {
+  const session = getAuthSession(req);
+  if (!session || session.role !== 'admin' || session.email.toLowerCase() !== ADMIN_EMAIL) {
+    res.status(401).json({ error: 'এডমিন সেশন অনুমোদিত নয়। অনুগ্রহ করে এডমিন প্যানেলে পুনরায় লগইন করুন।' });
+    return null;
+  }
+  return session;
+}
+
+function isValidBdPhone(phone: string): boolean {
+  const digits = normalizePhone(phone || '');
+  return /^01[3-9]\d{8}$/.test(digits);
+}
+
+function isSafeImageUrl(url?: string): boolean {
+  if (!url) return false;
+  return /^(https?:\/\/|\/|data:image\/)/i.test(url.trim());
+}
+
+function computeServerOrderPricing(
+  subtotal: number,
+  district: string,
+  couponCode?: string
+): { deliveryCharge: number; couponDiscount: number; normalizedCoupon?: string } {
+  const cleanSubtotal = Math.max(0, Math.round(Number(subtotal || 0)));
+  const cleanDistrict = (district || '').trim();
+  const baseFee = cleanDistrict.includes('ঢাকার ভিতরে')
+    ? 60
+    : cleanDistrict.includes('গাজীপুর') || cleanDistrict.includes('নারায়ণগঞ্জ')
+    ? 100
+    : 120;
+
+  const code = (couponCode || '').trim().toUpperCase();
+  let couponDiscount = 0;
+  let freeShipByCoupon = false;
+  let normalizedCoupon: string | undefined;
+
+  if (code === 'WELCOME10' && cleanSubtotal > 0) {
+    couponDiscount = Math.min(300, Math.round(cleanSubtotal * 0.1));
+    normalizedCoupon = code;
+  } else if (code === 'MEGA100' && cleanSubtotal >= 1000) {
+    couponDiscount = 100;
+    normalizedCoupon = code;
+  } else if (code === 'FREESHIP') {
+    freeShipByCoupon = true;
+    normalizedCoupon = code;
+  }
+
+  const deliveryCharge =
+    cleanSubtotal <= 0 || cleanSubtotal >= 1500 || freeShipByCoupon ? 0 : baseFee;
+
+  return { deliveryCharge, couponDiscount, normalizedCoupon };
+}
+
 function maskTarget(raw: string, type: 'email' | 'phone'): string {
   if (type === 'email') {
     const [local, domain] = raw.trim().split('@');
@@ -150,7 +276,7 @@ function defaultStore(): StoreState {
         role: 'admin',
         verified: true,
         createdAt: new Date().toISOString(),
-        passwordHash: ADMIN_DEFAULT_PASS
+        passwordHash: ADMIN_PASS_ENV ? hashPassword(ADMIN_PASS_ENV) : ''
       }
     ],
     wallets: {},
@@ -169,12 +295,18 @@ function loadStore(): StoreState {
       const parsed = JSON.parse(raw) as Partial<StoreState>;
       const fallback = defaultStore();
       const users = Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : fallback.users;
-      // Guarantee strict admin privilege only on ADMIN_EMAIL
+      // Guarantee strict admin privilege only on ADMIN_EMAIL and ensure scrypt-hashed admin credential
       const sanitizedUsers: StoredUser[] = users.map((u): StoredUser => {
         if (u.identifier.trim().toLowerCase() === ADMIN_EMAIL) {
-          return { ...u, role: 'admin', passwordHash: ADMIN_DEFAULT_PASS, verified: true };
+          const nextHash = ADMIN_PASS_ENV
+            ? hashPassword(ADMIN_PASS_ENV)
+            : u.passwordHash && u.passwordHash.startsWith('scrypt:')
+            ? u.passwordHash
+            : '';
+          return { ...u, role: 'admin', passwordHash: nextHash, verified: true };
         }
-        return { ...u, role: u.role === 'admin' ? 'customer' : u.role };
+        const safePass = u.passwordHash && u.passwordHash.startsWith('scrypt:') ? u.passwordHash : u.passwordHash ? hashPassword(u.passwordHash) : '';
+        return { ...u, role: u.role === 'admin' ? 'customer' : u.role, passwordHash: safePass };
       });
       if (!sanitizedUsers.some((u) => u.identifier.trim().toLowerCase() === ADMIN_EMAIL)) {
         sanitizedUsers.unshift(fallback.users[0]);
@@ -514,27 +646,136 @@ async function startServer() {
     });
   });
 
-  // --- ORDERS API (Instant zero-delay delivery) ---
+  // --- ORDERS API (Authoritative catalog pricing, BD validation, stock tracking, coupons & wallet) ---
+  const adjustStockForOrder = (order: Order, direction: 'decrement' | 'restore'): boolean => {
+    const lineItems =
+      Array.isArray(order.items) && order.items.length > 0
+        ? order.items.map((it) => ({ productId: it.productId, quantity: Math.max(1, Math.round(Number(it.quantity) || 1)) }))
+        : order.productId
+        ? [{ productId: order.productId, quantity: Math.max(1, Math.round(Number(order.quantity) || 1)) }]
+        : [];
+
+    if (lineItems.length === 0) return false;
+    let changed = false;
+
+    store.products = store.products.map((prod) => {
+      const totalQtyForProd = lineItems
+        .filter((li) => li.productId === prod.id)
+        .reduce((s, li) => s + li.quantity, 0);
+      if (totalQtyForProd <= 0 || typeof prod.stockLeft !== 'number') return prod;
+
+      changed = true;
+      const nextStock =
+        direction === 'decrement'
+          ? Math.max(0, prod.stockLeft - totalQtyForProd)
+          : prod.stockLeft + totalQtyForProd;
+
+      return {
+        ...prod,
+        stockLeft: nextStock,
+        stockStatus: nextStock <= 5 ? 'limited' : prod.stockStatus === 'preorder' ? 'preorder' : 'in_stock',
+        updatedAt: new Date().toISOString()
+      };
+    });
+
+    return changed;
+  };
+
   app.post('/api/orders', (req: Request, res: Response) => {
     const incoming = req.body as Order;
-    if (!incoming || !incoming.customerName || !incoming.customerPhone || !incoming.deliveryAddress) {
-      res.status(400).json({ error: 'Missing required order fields' });
+    if (!incoming || !incoming.customerName?.trim() || !incoming.customerPhone?.trim() || !incoming.deliveryAddress?.trim()) {
+      res.status(400).json({ error: 'নাম, মোবাইল নম্বর এবং ডেলিভারি ঠিকানা সঠিকভাবে দিন।' });
       return;
     }
+
+    if (!isValidBdPhone(incoming.customerPhone)) {
+      res.status(400).json({ error: 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017xxxxxxxx)।' });
+      return;
+    }
+
+    const paymentMethod: Order['paymentMethod'] =
+      incoming.paymentMethod === 'bkash' || incoming.paymentMethod === 'nagad' ? incoming.paymentMethod : 'cod';
+
+    if (paymentMethod === 'bkash' || paymentMethod === 'nagad') {
+      if (!incoming.paymentTrxId || incoming.paymentTrxId.trim().length < 4) {
+        res.status(400).json({ error: `${paymentMethod === 'bkash' ? 'বিকাশ' : 'নগদ'} Transaction ID (TrxID) প্রদান করুন।` });
+        return;
+      }
+      if (!incoming.paymentSenderPhone || !isValidBdPhone(incoming.paymentSenderPhone)) {
+        res.status(400).json({ error: 'যে নম্বর থেকে টাকা পাঠিয়েছেন সেই সঠিক মোবাইল নম্বর দিন।' });
+        return;
+      }
+    }
+
+    // Validate stock and compute authoritative subtotal from catalog
+    const lineItems =
+      Array.isArray(incoming.items) && incoming.items.length > 0
+        ? incoming.items
+        : [
+            {
+              productId: incoming.productId,
+              productTitle: incoming.productTitle,
+              unitPrice: Number(incoming.productPrice || 0),
+              quantity: Math.max(1, Math.round(Number(incoming.quantity) || 1)),
+              variantSummary: incoming.variantSummary
+            }
+          ];
+
+    let authoritativeSubtotal = 0;
+    let totalUnits = 0;
+    const requestedPerProduct = new Map<string, number>();
+
+    for (const item of lineItems) {
+      const qty = Math.max(1, Math.min(99, Math.round(Number(item.quantity) || 1)));
+      requestedPerProduct.set(item.productId, (requestedPerProduct.get(item.productId) || 0) + qty);
+      const catalogProd = store.products.find((p) => p.id === item.productId);
+      const unitPrice = catalogProd ? Number(catalogProd.price) : Math.max(0, Number(item.unitPrice || 0));
+      authoritativeSubtotal += unitPrice * qty;
+      totalUnits += qty;
+    }
+
+    for (const [prodId, reqQty] of requestedPerProduct.entries()) {
+      const catalogProd = store.products.find((p) => p.id === prodId);
+      if (catalogProd && typeof catalogProd.stockLeft === 'number' && catalogProd.stockLeft < reqQty) {
+        res.status(409).json({
+          error:
+            catalogProd.stockLeft <= 0
+              ? `দুঃখিত, "${catalogProd.title}" এর স্টক বর্তমানে শেষ হয়ে গেছে।`
+              : `দুঃখিত, "${catalogProd.title}" এর স্টক অবশিষ্ট আছে মাত্র ${catalogProd.stockLeft} টি।`
+        });
+        return;
+      }
+    }
+
+    const subtotal = Math.max(0, Math.round(authoritativeSubtotal));
+    const pricing = computeServerOrderPricing(subtotal, incoming.district, incoming.couponCode);
+    const serverDelivery =
+      subtotal > 0 ? pricing.deliveryCharge : Math.max(0, Number(incoming.deliveryCharge || 0));
+    const serverDiscount = pricing.couponDiscount;
+    const rawTotalBeforeCredit = Math.max(0, subtotal - serverDiscount + serverDelivery);
 
     const order: Order = {
       ...incoming,
       id: incoming.id || `ORD-${Date.now().toString().slice(-6)}`,
-      status: incoming.status || 'pending',
-      trackingStep: incoming.trackingStep || 1,
+      productPrice: subtotal,
+      quantity: Math.max(1, totalUnits),
+      items: lineItems,
+      paymentMethod,
+      paymentTrxId: paymentMethod !== 'cod' ? incoming.paymentTrxId?.trim().toUpperCase() : undefined,
+      paymentSenderPhone: paymentMethod !== 'cod' ? incoming.paymentSenderPhone?.trim() : undefined,
+      deliveryCharge: serverDelivery,
+      couponCode: pricing.normalizedCoupon,
+      couponDiscount: serverDiscount > 0 ? serverDiscount : undefined,
+      totalAmount: subtotal > 0 ? rawTotalBeforeCredit : Math.max(0, Number(incoming.totalAmount || 0)),
+      status: 'pending',
+      trackingStep: 1,
       createdAt: incoming.createdAt || new Date().toISOString()
     };
 
     if (!store.orders.some((o) => o.id === order.id)) {
-      // Atomic wallet credit redemption if customer applied credit balance
       if (order.creditUsed && order.creditUsed > 0 && order.walletKey) {
         const wallet = getOrCreateWallet(store, order.walletKey);
-        const applied = Math.min(wallet.balance, Math.max(0, Math.round(order.creditUsed)));
+        const applied = Math.min(wallet.balance, Math.max(0, Math.round(order.creditUsed)), order.totalAmount);
         if (applied > 0) {
           wallet.balance = Math.max(0, wallet.balance - applied);
           wallet.transactions.unshift({
@@ -547,27 +788,84 @@ async function startServer() {
           });
           wallet.updatedAt = new Date().toISOString();
           order.creditUsed = applied;
+          order.totalAmount = Math.max(0, order.totalAmount - applied);
           broadcastSSE('wallet:updated', wallet);
         } else {
           order.creditUsed = 0;
         }
       }
 
+      const stockChanged = adjustStockForOrder(order, 'decrement');
       store.orders = [order, ...store.orders];
       saveStore(store);
       broadcastSSE('order:created', order);
+      if (stockChanged) {
+        broadcastSSE('products:updated', store.products);
+      }
     }
 
     res.status(201).json({ ok: true, order });
   });
 
+  // Customer self-cancel for pending orders only
+  app.post('/api/orders/:id/cancel', (req: Request, res: Response) => {
+    const { id } = req.params;
+    const { customerPhone, customerId, cancelReason } = req.body as {
+      customerPhone?: string;
+      customerId?: string;
+      cancelReason?: string;
+    };
+
+    const target = store.orders.find((o) => o.id === id);
+    if (!target) {
+      res.status(404).json({ error: 'Order not found' });
+      return;
+    }
+
+    const session = getAuthSession(req);
+    const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
+    const phoneMatch =
+      customerPhone &&
+      normalizePhone(customerPhone).slice(-10) === normalizePhone(target.customerPhone).slice(-10);
+    const userMatch = customerId && target.customerId && customerId === target.customerId;
+
+    if (!isAdminSession && !phoneMatch && !userMatch) {
+      res.status(403).json({ error: 'অর্ডারটি বাতিল করার অনুমতি নেই।' });
+      return;
+    }
+
+    if (target.status !== 'pending') {
+      res.status(409).json({ error: 'প্যাকিং বা শিপমেন্ট শুরু হওয়ায় এই অর্ডারটি এখন সরাসরি বাতিল করা যাবে না।' });
+      return;
+    }
+
+    const cancelledOrder: Order = {
+      ...target,
+      status: 'cancelled',
+      trackingStep: undefined,
+      cancelReason: (cancelReason || 'ক্রেতা নিজেই অর্ডারটি বাতিল করেছেন।').trim()
+    };
+
+    store.orders = store.orders.map((o) => (o.id === id ? cancelledOrder : o));
+    const stockRestored = adjustStockForOrder(cancelledOrder, 'restore');
+    saveStore(store);
+    broadcastSSE('order:updated', cancelledOrder);
+    if (stockRestored) {
+      broadcastSSE('products:updated', store.products);
+    }
+    res.json({ ok: true, order: cancelledOrder });
+  });
+
   app.patch('/api/orders/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
     const { status, trackingStep, cancelReason } = req.body as Partial<Order>;
     let updatedOrder: Order | null = null;
+    let previousOrder: Order | null = null;
 
     store.orders = store.orders.map((o) => {
       if (o.id !== id) return o;
+      previousOrder = o;
       const nextStatus = status || o.status;
       const newStep = trackingStep || (nextStatus === 'delivered' ? 4 : nextStatus === 'confirmed' ? 2 : 1);
       updatedOrder = {
@@ -579,17 +877,30 @@ async function startServer() {
       return updatedOrder;
     });
 
-    if (!updatedOrder) {
+    if (!updatedOrder || !previousOrder) {
       res.status(404).json({ error: 'Order not found' });
       return;
     }
 
+    let stockChanged = false;
+    const prevRef = previousOrder as Order;
+    const nextRef = updatedOrder as Order;
+    if (prevRef.status !== 'cancelled' && nextRef.status === 'cancelled') {
+      stockChanged = adjustStockForOrder(nextRef, 'restore');
+    } else if (prevRef.status === 'cancelled' && nextRef.status !== 'cancelled') {
+      stockChanged = adjustStockForOrder(nextRef, 'decrement');
+    }
+
     saveStore(store);
     broadcastSSE('order:updated', updatedOrder);
+    if (stockChanged) {
+      broadcastSSE('products:updated', store.products);
+    }
     res.json({ ok: true, order: updatedOrder });
   });
 
   app.delete('/api/orders/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
     store.orders = store.orders.filter((o) => o.id !== id);
     saveStore(store);
@@ -600,16 +911,38 @@ async function startServer() {
   // --- PRODUCTS API ---
   app.post('/api/products', (req: Request, res: Response) => {
     const incoming = req.body as Product;
-    if (!incoming || !incoming.title) {
+    if (!incoming || !incoming.title?.trim()) {
       res.status(400).json({ error: 'Invalid product payload' });
       return;
     }
+
+    const session = getAuthSession(req);
+    const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
+    const isAgentPendingSubmission =
+      incoming.sellerRole === 'agent' && incoming.approvalStatus === 'pending' && Boolean(incoming.sellerId);
+
+    if (!isAdminSession && !isAgentPendingSubmission) {
+      res.status(401).json({ error: 'Admin authorization required to publish or edit products.' });
+      return;
+    }
+
+    const safeImage = isSafeImageUrl(incoming.image)
+      ? incoming.image.trim()
+      : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80';
+
     const product: Product = {
       ...incoming,
+      title: incoming.title.trim(),
+      image: safeImage,
+      approvalStatus: isAdminSession ? incoming.approvalStatus || 'approved' : 'pending',
       updatedAt: incoming.updatedAt || new Date().toISOString()
     };
     const idx = store.products.findIndex((p) => p.id === product.id);
     if (idx >= 0) {
+      if (!isAdminSession) {
+        res.status(403).json({ error: 'Only admin can edit existing products.' });
+        return;
+      }
       store.products[idx] = product;
     } else {
       store.products = [product, ...store.products];
@@ -620,8 +953,12 @@ async function startServer() {
   });
 
   app.put('/api/products/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
     const updates = req.body as Partial<Product>;
+    if (updates.image && !isSafeImageUrl(updates.image)) {
+      delete updates.image;
+    }
     store.products = store.products.map((p) =>
       p.id === id ? { ...p, ...updates, updatedAt: updates.updatedAt || new Date().toISOString() } : p
     );
@@ -631,6 +968,7 @@ async function startServer() {
   });
 
   app.delete('/api/products/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
     store.products = store.products.filter((p) => p.id !== id);
     saveStore(store);
@@ -641,13 +979,23 @@ async function startServer() {
   // --- AGENTS API ---
   app.post('/api/agents', (req: Request, res: Response) => {
     const appData = req.body as AgentApplication;
-    store.agents = [appData, ...store.agents];
+    if (!appData || !appData.userName?.trim() || !appData.shopName?.trim()) {
+      res.status(400).json({ error: 'Name and shop name are required' });
+      return;
+    }
+    const sanitized: AgentApplication = {
+      ...appData,
+      status: 'pending',
+      createdAt: appData.createdAt || new Date().toISOString()
+    };
+    store.agents = [sanitized, ...store.agents];
     saveStore(store);
     broadcastSSE('agents:updated', store.agents);
     res.status(201).json({ ok: true, agents: store.agents });
   });
 
   app.patch('/api/agents/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
     const { status } = req.body as { status: AgentApplication['status'] };
     store.agents = store.agents.map((a) => (a.id === id ? { ...a, status } : a));
@@ -891,14 +1239,77 @@ async function startServer() {
       role: isAdmin ? 'admin' : 'customer',
       verified: true,
       createdAt: new Date().toISOString(),
-      passwordHash: password.trim()
+      passwordHash: hashPassword(password.trim())
     };
 
     store.users.push(newUser);
     saveStore(store);
     otpRecords.delete(key);
 
-    res.status(201).json({ ok: true, user: toPublicUser(newUser) });
+    const token = signAuthToken(newUser);
+    res.status(201).json({ ok: true, user: toPublicUser(newUser), token });
+  });
+
+  app.get('/api/auth/admin-status', (_req: Request, res: Response) => {
+    const adminUser = store.users.find((u) => u.identifier.toLowerCase() === ADMIN_EMAIL);
+    const hasHash = Boolean(adminUser?.passwordHash && adminUser.passwordHash.startsWith('scrypt:'));
+    res.json({
+      ok: true,
+      envConfigured: Boolean(ADMIN_PASS_ENV),
+      needsInitialSetup: !ADMIN_PASS_ENV && !hasHash
+    });
+  });
+
+  app.post('/api/auth/admin-setup', (req: Request, res: Response) => {
+    const { email, password } = req.body as { email?: string; password?: string };
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanPass = (password || '').trim();
+
+    if (cleanEmail !== ADMIN_EMAIL) {
+      res.status(403).json({ error: 'অনুমোদিত সুপার এডমিন জিমেইল নয়।' });
+      return;
+    }
+
+    if (ADMIN_PASS_ENV) {
+      res.status(409).json({ error: 'সার্ভারে ইতিমধ্যে ADMIN_DEFAULT_PASS সেট করা আছে।' });
+      return;
+    }
+
+    const existingAdmin = store.users.find((u) => u.identifier.toLowerCase() === ADMIN_EMAIL);
+    if (existingAdmin?.passwordHash && existingAdmin.passwordHash.startsWith('scrypt:')) {
+      res.status(409).json({ error: 'এডমিন পাসওয়ার্ড ইতিমধ্যে সেট করা আছে। পাসওয়ার্ড দিয়ে লগইন করুন।' });
+      return;
+    }
+
+    if (cleanPass.length < 6) {
+      res.status(400).json({ error: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' });
+      return;
+    }
+
+    const newHash = hashPassword(cleanPass);
+    let updatedAdmin: StoredUser;
+    if (existingAdmin) {
+      existingAdmin.passwordHash = newHash;
+      existingAdmin.role = 'admin';
+      existingAdmin.verified = true;
+      updatedAdmin = existingAdmin;
+    } else {
+      updatedAdmin = {
+        id: 'user-admin-root',
+        name: 'সুপার এডমিন',
+        identifier: ADMIN_EMAIL,
+        type: 'email',
+        role: 'admin',
+        verified: true,
+        createdAt: new Date().toISOString(),
+        passwordHash: newHash
+      };
+      store.users.unshift(updatedAdmin);
+    }
+
+    saveStore(store);
+    const token = signAuthToken(updatedAdmin);
+    res.status(201).json({ ok: true, user: toPublicUser(updatedAdmin), token });
   });
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
@@ -923,16 +1334,72 @@ async function startServer() {
     });
 
     if (!found) {
-      res.status(401).json({ error: 'No account found with this Gmail or mobile number.' });
+      res.status(401).json({ error: 'এই জিমেইল বা মোবাইল নম্বরে কোনো একাউন্ট পাওয়া যায়নি।' });
       return;
     }
 
-    if (found.passwordHash !== cleanPass) {
-      res.status(401).json({ error: 'Incorrect password.' });
+    if (found.identifier.toLowerCase() === ADMIN_EMAIL) {
+      const hasEnvPass = Boolean(ADMIN_PASS_ENV);
+      const hasStoredHash = Boolean(found.passwordHash && found.passwordHash.startsWith('scrypt:'));
+      if (!hasEnvPass && !hasStoredHash) {
+        res.status(403).json({
+          needsInitialSetup: true,
+          error: 'প্রথমবার এডমিন পাসওয়ার্ড সেটআপ করুন।'
+        });
+        return;
+      }
+      const envMatches = hasEnvPass && cleanPass === ADMIN_PASS_ENV;
+      const hashMatches = hasStoredHash && verifyPassword(cleanPass, found.passwordHash);
+      if (!envMatches && !hashMatches) {
+        res.status(401).json({ error: 'ভুল এডমিন পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।' });
+        return;
+      }
+    } else if (!verifyPassword(cleanPass, found.passwordHash)) {
+      res.status(401).json({ error: 'পাসওয়ার্ডটি ভুল হয়েছে।' });
       return;
     }
 
-    res.json({ ok: true, user: toPublicUser(found) });
+    const token = signAuthToken(found);
+    res.json({ ok: true, user: toPublicUser(found), token });
+  });
+
+  app.delete('/api/auth/account', (req: Request, res: Response) => {
+    const { identifier, password } = req.body as { identifier?: string; password?: string };
+    if (!identifier || !password) {
+      res.status(400).json({ error: 'Gmail/Phone and password are required to confirm account deletion.' });
+      return;
+    }
+
+    const cleanId = identifier.trim().toLowerCase();
+    if (cleanId === ADMIN_EMAIL) {
+      res.status(403).json({ error: 'Super Admin account cannot be self-deleted.' });
+      return;
+    }
+
+    const isEmail = isEmailAddress(cleanId);
+    const normalizedPhone = !isEmail ? normalizePhone(cleanId) : '';
+    const idx = store.users.findIndex((u) => {
+      if (isEmail && u.type === 'email') return u.identifier.toLowerCase() === cleanId;
+      if (!isEmail && u.type === 'phone') {
+        const storedPhone = normalizePhone(u.identifier);
+        return storedPhone === normalizedPhone || storedPhone.endsWith(normalizedPhone) || normalizedPhone.endsWith(storedPhone);
+      }
+      return u.identifier.toLowerCase() === cleanId;
+    });
+
+    if (idx === -1) {
+      res.status(404).json({ error: 'No matching account found.' });
+      return;
+    }
+
+    if (!verifyPassword(password.trim(), store.users[idx].passwordHash)) {
+      res.status(401).json({ error: 'Incorrect password. Account deletion canceled.' });
+      return;
+    }
+
+    store.users.splice(idx, 1);
+    saveStore(store);
+    res.json({ ok: true, deleted: cleanId });
   });
 
   app.patch('/api/auth/profile', (req: Request, res: Response) => {
@@ -1009,16 +1476,12 @@ async function startServer() {
   });
 
   app.post('/api/wallet/adjust', (req: Request, res: Response) => {
-    const { walletKey, amount, reason, adminEmail } = req.body as {
+    if (!requireAdmin(req, res)) return;
+    const { walletKey, amount, reason } = req.body as {
       walletKey?: string;
       amount?: number;
       reason?: string;
-      adminEmail?: string;
     };
-    if ((adminEmail || '').trim().toLowerCase() !== ADMIN_EMAIL) {
-      res.status(403).json({ error: 'Admin authorization required.' });
-      return;
-    }
     const numericAmount = Number(amount || 0);
     if (!walletKey || !numericAmount) {
       res.status(400).json({ error: 'Wallet key and valid amount required.' });
@@ -1073,18 +1536,13 @@ async function startServer() {
   });
 
   app.patch('/api/refunds/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
-    const { status, adminNote, refundCreditAmount, adminEmail } = req.body as {
+    const { status, adminNote, refundCreditAmount } = req.body as {
       status?: RefundClaim['status'];
       adminNote?: string;
       refundCreditAmount?: number;
-      adminEmail?: string;
     };
-
-    if ((adminEmail || '').trim().toLowerCase() !== ADMIN_EMAIL) {
-      res.status(403).json({ error: 'Admin authorization required.' });
-      return;
-    }
 
     let updatedClaim: RefundClaim | null = null;
     store.refunds = store.refunds.map((c) => {
@@ -1131,22 +1589,37 @@ async function startServer() {
   });
 
   app.put('/api/support/config', (req: Request, res: Response) => {
-    const { config, adminEmail } = req.body as {
+    if (!requireAdmin(req, res)) return;
+    const { config } = req.body as {
       config?: Partial<SupportAgentConfig>;
-      adminEmail?: string;
     };
-    if ((adminEmail || '').trim().toLowerCase() !== ADMIN_EMAIL) {
-      res.status(403).json({ error: 'Admin authorization required.' });
-      return;
-    }
     if (!config) {
       res.status(400).json({ error: 'Support agent config payload required.' });
       return;
     }
 
+    let sanitizedPublicUrl = store.supportConfig.publicSiteUrl || '';
+    if (typeof config.publicSiteUrl === 'string') {
+      const trimmedUrl = config.publicSiteUrl.trim();
+      if (!trimmedUrl) {
+        sanitizedPublicUrl = '';
+      } else if (!/^(javascript|data|vbscript|file):/i.test(trimmedUrl)) {
+        try {
+          const withProto = /^https?:\/\//i.test(trimmedUrl) ? trimmedUrl : `https://${trimmedUrl}`;
+          const parsed = new URL(withProto);
+          if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname) {
+            sanitizedPublicUrl = parsed.origin;
+          }
+        } catch {
+          // ignore malformed domain
+        }
+      }
+    }
+
     store.supportConfig = {
       ...store.supportConfig,
       ...config,
+      publicSiteUrl: sanitizedPublicUrl,
       updatedAt: new Date().toISOString()
     };
     saveStore(store);
@@ -1258,6 +1731,190 @@ Keep replies concise, clear, empathetic, and structured with short bullet points
       console.error('Gemini Support AI error:', msg);
       res.status(500).json({ error: msg });
     }
+  });
+
+  // --- GOOGLE PLAY STORE & TWA PUBLIC COMPLIANCE ENDPOINTS ---
+  app.get('/.well-known/assetlinks.json', (_req: Request, res: Response) => {
+    const assetLinksPath = path.resolve(process.cwd(), 'public', '.well-known', 'assetlinks.json');
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    if (fs.existsSync(assetLinksPath)) {
+      res.sendFile(assetLinksPath);
+      return;
+    }
+    res.json([
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: 'com.marketplaces.shop',
+          sha256_cert_fingerprints: []
+        }
+      }
+    ]);
+  });
+
+  app.get('/privacy-policy', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Privacy Policy — Market places (com.marketplaces.shop)</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:24px;line-height:1.65}
+    .card{max-width:760px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:28px 32px;box-shadow:0 4px 20px rgba(15,23,42,.04)}
+    h1{color:#fb7701;margin:0 0 8px;font-size:24px}
+    h2{margin:24px 0 8px;font-size:17px;color:#0f172a}
+    p,li{color:#334155;font-size:14px}
+    .nav{margin-bottom:20px;font-size:13px}
+    .nav a{color:#fb7701;font-weight:700;text-decoration:none;margin-right:16px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="nav">
+      <a href="/">← Back to Market places Store</a>
+      <a href="/terms">Terms of Service</a>
+      <a href="/delete-account">Delete Account</a>
+    </div>
+    <h1>Privacy Policy — Market places</h1>
+    <p><strong>Package ID:</strong> com.marketplaces.shop &nbsp;|&nbsp; <strong>Effective:</strong> 2026</p>
+    <p>Market places respects your privacy and handles personal data transparently in compliance with Google Play Store User Data Policy.</p>
+    <h2>1. Information We Collect</h2>
+    <ul>
+      <li><strong>Account Information:</strong> Name, Gmail address or mobile phone number for account verification (6-digit live OTP) and order management.</li>
+      <li><strong>Order &amp; Delivery Data:</strong> Recipient name, phone number, district, street address, and optional GPS coordinates only when you tap "Detect Location" to help delivery couriers find your address.</li>
+    </ul>
+    <h2>2. How We Use Data</h2>
+    <ul>
+      <li>Processing Cash-on-Delivery (COD) and promotional coupon orders.</li>
+      <li>Real-time order tracking notifications, buyer protection refund claims, and customer support.</li>
+      <li>Preventing fraud and unauthorized access. We never sell personal data to third-party ad brokers.</li>
+    </ul>
+    <h2>3. Data Retention &amp; Deletion</h2>
+    <p>You can permanently delete your Market places account inside the app under <strong>Settings → Delete Account</strong> or via our web portal at <a href="/delete-account">/delete-account</a>.</p>
+    <h2>4. Contact Developer</h2>
+    <p>Data Protection Officer / Store Support: <strong>kingriday3@gmail.com</strong></p>
+  </div>
+</body>
+</html>`);
+  });
+
+  app.get('/terms', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Terms of Service — Market places</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:24px;line-height:1.65}
+    .card{max-width:760px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:28px 32px;box-shadow:0 4px 20px rgba(15,23,42,.04)}
+    h1{color:#fb7701;margin:0 0 8px;font-size:24px}
+    h2{margin:24px 0 8px;font-size:17px}
+    p,li{color:#334155;font-size:14px}
+    .nav{margin-bottom:20px;font-size:13px}
+    .nav a{color:#fb7701;font-weight:700;text-decoration:none;margin-right:16px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="nav">
+      <a href="/">← Back to Market places Store</a>
+      <a href="/privacy-policy">Privacy Policy</a>
+      <a href="/delete-account">Delete Account</a>
+    </div>
+    <h1>Terms of Service — Market places</h1>
+    <p>Welcome to <strong>Market places</strong> (com.marketplaces.shop). By browsing or placing an order, you agree to these terms:</p>
+    <h2>1. Orders &amp; Cash on Delivery</h2>
+    <ul>
+      <li>Orders inside Dhaka typically arrive within 24–48 hours (৳60 delivery fee); Gazipur/Narayanganj within 48 hours (৳100); nationwide districts within 2–4 business days (৳120). Orders of ৳1,500+ qualify for free delivery.</li>
+      <li>Customers may inspect package integrity upon delivery under Cash on Delivery rules.</li>
+    </ul>
+    <h2>2. Coupons, Wallet Credits &amp; Returns</h2>
+    <ul>
+      <li>Promotional coupons (WELCOME10, MEGA100, FREESHIP) apply according to minimum order rules.</li>
+      <li>Eligible damaged, wrong, or undelivered orders qualify for 50-day free returns and buyer protection wallet credits.</li>
+    </ul>
+    <h2>3. Seller Portal</h2>
+    <p>Multi-vendor seller listings require administrator verification and compliance with local commerce laws.</p>
+    <h2>4. Support Contact</h2>
+    <p>Official Support Email: <strong>kingriday3@gmail.com</strong></p>
+  </div>
+</body>
+</html>`);
+  });
+
+  app.get('/delete-account', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Delete Account — Market places</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:24px;line-height:1.6}
+    .card{max-width:520px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:28px;box-shadow:0 4px 20px rgba(15,23,42,.05)}
+    h1{color:#dc2626;margin:0 0 8px;font-size:22px}
+    label{display:block;font-size:13px;font-weight:700;margin:14px 0 6px}
+    input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px}
+    button{width:100%;margin-top:18px;padding:12px;border:0;border-radius:12px;background:#dc2626;color:#fff;font-weight:800;font-size:14px;cursor:pointer}
+    .msg{margin-top:14px;font-size:13px;font-weight:700;padding:10px 12px;border-radius:10px;display:none}
+    .ok{display:block;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+    .err{display:block;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+    .nav{margin-bottom:16px;font-size:13px}
+    .nav a{color:#fb7701;font-weight:700;text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="nav"><a href="/">← Back to Market places</a></div>
+    <h1>Request Account Deletion</h1>
+    <p style="font-size:13px;color:#475569">Enter your registered Market places Gmail/phone and password to permanently delete your account credentials from our servers.</p>
+    <form id="delForm">
+      <label for="identifier">Gmail or Mobile Number</label>
+      <input id="identifier" name="identifier" type="text" required placeholder="name@gmail.com or 017xxxxxxxx" />
+      <label for="password">Account Password</label>
+      <input id="password" name="password" type="password" required placeholder="••••••••" />
+      <button type="submit">Permanently Delete My Account</button>
+    </form>
+    <div id="statusMsg" class="msg"></div>
+  </div>
+  <script>
+    document.getElementById('delForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var el = document.getElementById('statusMsg');
+      el.className = 'msg';
+      el.textContent = '';
+      try {
+        var res = await fetch('/api/auth/account', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identifier: document.getElementById('identifier').value,
+            password: document.getElementById('password').value
+          })
+        });
+        var data = await res.json();
+        if (res.ok && data.ok) {
+          el.className = 'msg ok';
+          el.textContent = 'Your account has been permanently deleted.';
+        } else {
+          el.className = 'msg err';
+          el.textContent = data.error || 'Could not delete account.';
+        }
+      } catch (err) {
+        el.className = 'msg err';
+        el.textContent = 'Network error. Please try again.';
+      }
+    });
+  </script>
+</body>
+</html>`);
   });
 
   // Static / Vite dev setup

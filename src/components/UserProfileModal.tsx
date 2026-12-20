@@ -55,6 +55,10 @@ interface UserProfileModalProps {
   onLogout?: () => void;
   onOpenLogin?: () => void;
   onUserUpdated?: (updated: User) => void;
+  walletBalance?: number;
+  wishlistIds?: string[];
+  onToggleWishlist?: (product: Product) => void;
+  onOpenWishlist?: () => void;
   language?: SupportedLanguage;
 }
 
@@ -77,9 +81,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onLogout,
   onOpenLogin,
   onUserUpdated,
+  walletBalance = 0,
+  wishlistIds = [],
+  onToggleWishlist,
+  onOpenWishlist,
   language = 'bn'
 }) => {
-  const { isInstalled, isIframe, standaloneUrl, install } = usePWAInstall();
+  const { isInstalled, isIframe, install } = usePWAInstall();
   const [installing, setInstalling] = useState(false);
   const [installSuccessToast, setInstallSuccessToast] = useState(false);
   const [showGiftAlert, setShowGiftAlert] = useState(false);
@@ -128,7 +136,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     setInstalling(true);
     try {
       if (isIframe) {
-        window.open(`${standaloneUrl}?direct_install=true`, '_blank');
+        onOpenDownload?.();
         setInstalling(false);
         return;
       }
@@ -321,7 +329,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
             <div>
               <div className="text-base font-black text-slate-950 dark:text-white">
-                {activeLangObj.currency} {toBengaliNumber('0.00', language)}
+                {activeLangObj.currency} {toBengaliNumber(walletBalance.toFixed(2), language)}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                 {baseLang === 'bn' ? 'ক্রেডিট ব্যালেন্স' : baseLang === 'ar' ? 'رصيد الائتمان' : 'Credit balance'}
@@ -399,9 +407,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="bg-[#fb7701] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                {toBengaliNumber(99, language)}+
-              </span>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </div>
           </button>
@@ -468,7 +473,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 onClose();
                 onOpenAdminPanel();
               }}
-              className="w-full px-4 py-3.5 flex items-center justify-between bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 transition-colors cursor-pointer border-l-4 border-emerald-600"
+              className="w-full px-4 py-3.5 flex items-center justify-between bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[2.2]" />
@@ -522,12 +527,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
             <button
               type="button"
-              onClick={() =>
-                showToast(baseLang === 'bn' ? 'পছন্দের পণ্য উইশলিস্টে সেভ হয়েছে!' : 'Added to your wishlist!')
-              }
+              onClick={() => {
+                if (onOpenWishlist) {
+                  onClose();
+                  onOpenWishlist();
+                } else {
+                  showToast(baseLang === 'bn' ? 'উইশলিস্টে সেভ হয়েছে!' : 'Wishlist opened!');
+                }
+              }}
               className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
             >
-              <Heart className="w-6 h-6 text-slate-700 dark:text-slate-200 stroke-[2]" />
+              <Heart className={`w-6 h-6 stroke-[2] ${wishlistIds.length > 0 ? 'text-rose-500 fill-rose-500' : 'text-slate-700 dark:text-slate-200'}`} />
               <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 {baseLang === 'bn' ? 'উইশলিস্ট' : baseLang === 'ar' ? 'المفضلة' : 'Wishlist'}
               </span>
@@ -647,6 +657,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   onClose();
                   if (onOpenReviews) onOpenReviews(p);
                 }}
+                isWishlisted={wishlistIds.includes(product.id)}
+                onToggleWishlist={onToggleWishlist}
                 isAdmin={false}
               />
             ))}
@@ -656,8 +668,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
       {/* Edit Profile Sheet */}
       {isEditingProfile && currentUser && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 text-slate-900 dark:text-white shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-black/70 sm:backdrop-blur-xs animate-in fade-in duration-150 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border-0 sm:border border-slate-200 dark:border-slate-700 w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md rounded-none sm:rounded-3xl p-5 text-slate-900 dark:text-white shadow-none sm:shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-200">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-black text-sm flex items-center gap-2">
                 <Edit2 className="w-4 h-4 text-[#fb7701]" />
@@ -770,7 +782,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       {showGiftAlert && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 border border-amber-400 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl animate-in zoom-in-95">
-            <span className="text-5xl block animate-bounce">🎁</span>
+            <span className="text-5xl block">🎁</span>
             <h4 className="text-base font-black text-slate-950 dark:text-white">
               {baseLang === 'bn' ? 'উপহার ভাউচার অ্যাক্টিভ করা হয়েছে!' : 'Free Gift Voucher Claimed!'}
             </h4>

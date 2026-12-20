@@ -65,7 +65,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Admin AI Agent Config drawer state
+  // Admin AI Agent & Store Config drawer state
   const [showAdminConfig, setShowAdminConfig] = useState(false);
   const [cfgEnabled, setCfgEnabled] = useState(supportConfig.enabled);
   const [cfgName, setCfgName] = useState(supportConfig.agentName);
@@ -74,6 +74,9 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   const [cfgInstructions, setCfgInstructions] = useState(supportConfig.customInstructions);
   const [cfgPhone, setCfgPhone] = useState(supportConfig.supportPhone);
   const [cfgWhatsapp, setCfgWhatsapp] = useState(supportConfig.supportWhatsapp);
+  const [cfgBkash, setCfgBkash] = useState(supportConfig.bkashNumber || '01700-000000');
+  const [cfgNagad, setCfgNagad] = useState(supportConfig.nagadNumber || '01700-000000');
+  const [cfgPublicUrl, setCfgPublicUrl] = useState(supportConfig.publicSiteUrl || '');
   const [savingConfig, setSavingConfig] = useState(false);
   const [configSavedNotice, setConfigSavedNotice] = useState('');
 
@@ -87,6 +90,9 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     setCfgInstructions(supportConfig.customInstructions);
     setCfgPhone(supportConfig.supportPhone);
     setCfgWhatsapp(supportConfig.supportWhatsapp);
+    setCfgBkash(supportConfig.bkashNumber || '01700-000000');
+    setCfgNagad(supportConfig.nagadNumber || '01700-000000');
+    setCfgPublicUrl(supportConfig.publicSiteUrl || '');
   }, [supportConfig]);
 
   useEffect(() => {
@@ -193,7 +199,10 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
         greetingEn: cfgGreetingEn.trim(),
         customInstructions: cfgInstructions.trim(),
         supportPhone: cfgPhone.trim(),
-        supportWhatsapp: cfgWhatsapp.trim()
+        supportWhatsapp: cfgWhatsapp.trim(),
+        bkashNumber: cfgBkash.trim(),
+        nagadNumber: cfgNagad.trim(),
+        publicSiteUrl: cfgPublicUrl.trim()
       },
       currentUser.identifier
     );
@@ -234,8 +243,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
       ];
 
   return (
-    <div className="fixed inset-0 z-[100001] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs">
-      <div className="relative w-full max-w-2xl h-[90vh] max-h-[760px] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-[100001] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs">
+      <div className="relative w-full h-[100dvh] sm:h-[90vh] sm:max-w-2xl sm:max-h-[760px] bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in duration-200">
         {/* Top Support Center Header */}
         <div className="bg-slate-900 text-white p-4 flex items-center justify-between gap-2 shrink-0 border-b border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -428,6 +437,61 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                   onChange={(e) => setCfgPhone(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none"
                 />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isBn ? 'হোয়াটসঅ্যাপ নম্বর (অর্ডার মেমো)' : 'WhatsApp Order Number'}
+                </label>
+                <input
+                  type="text"
+                  value={cfgWhatsapp}
+                  onChange={(e) => setCfgWhatsapp(e.target.value)}
+                  placeholder="88017XXXXXXXX"
+                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isBn ? 'বিকাশ নম্বর (bKash Payment)' : 'bKash Merchant / Personal'}
+                </label>
+                <input
+                  type="text"
+                  value={cfgBkash}
+                  onChange={(e) => setCfgBkash(e.target.value)}
+                  placeholder="017XXXXXXXX"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isBn ? 'নগদ নম্বর (Nagad Payment)' : 'Nagad Merchant / Personal'}
+                </label>
+                <input
+                  type="text"
+                  value={cfgNagad}
+                  onChange={(e) => setCfgNagad(e.target.value)}
+                  placeholder="017XXXXXXXX"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {isBn
+                    ? 'কাস্টম স্টোর ডোমেইন / লিংক (যেমন: marketplace.com)'
+                    : 'Custom Store Domain / Clean URL (e.g. marketplace.com)'}
+                </label>
+                <input
+                  type="text"
+                  value={cfgPublicUrl}
+                  onChange={(e) => setCfgPublicUrl(e.target.value)}
+                  placeholder="marketplace.com"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none"
+                />
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                  {isBn
+                    ? 'আপনার নিজস্ব ডোমেইন কিনে সার্ভারে যুক্ত করলে এখানে লিখুন — তাহলে সব শেয়ার লিংক ও QR কোড ওই এক নামে যাবে। ফাঁকা রাখলে বর্তমান লাইভ লিংক চলবে।'
+                    : 'Enter your own connected domain here so all share links & QR codes use that single name. Leave blank to use the live server URL.'}
+                </p>
               </div>
             </div>
 

@@ -41,6 +41,11 @@ interface TemuYouViewProps {
   onClaimFreeGift?: () => Promise<boolean>;
   walletBalance?: number;
   freeGiftClaimed?: boolean;
+  wishlistCount?: number;
+  wishlistIds?: string[];
+  onToggleWishlist?: (product: Product) => void;
+  onOpenWishlist?: () => void;
+  onSelectPromoDeal?: (filterTab: 'deals' | 'best-selling' | '5-star') => void;
   language?: SupportedLanguage;
 }
 
@@ -64,9 +69,14 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
   onClaimFreeGift,
   walletBalance = 0,
   freeGiftClaimed = false,
+  wishlistCount = 0,
+  wishlistIds = [],
+  onToggleWishlist,
+  onOpenWishlist,
+  onSelectPromoDeal,
   language = 'bn'
 }) => {
-  const { isInstalled, isIframe, standaloneUrl, install } = usePWAInstall();
+  const { isInstalled, isIframe, install } = usePWAInstall();
   const [installing, setInstalling] = useState(false);
   const [installSuccessToast, setInstallSuccessToast] = useState(false);
   const [showGiftAlert, setShowGiftAlert] = useState(false);
@@ -85,7 +95,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
     setInstalling(true);
     try {
       if (isIframe) {
-        window.open(`${standaloneUrl}?direct_install=true`, '_blank');
+        onOpenDownload?.();
         setInstalling(false);
         return;
       }
@@ -392,9 +402,6 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="bg-[#fb7701] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-              {toBengaliNumber(99, language)}+
-            </span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
         </button>
@@ -483,10 +490,20 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
           <button
             type="button"
-            onClick={() => showToast(baseLang === 'bn' ? 'উইশলিস্টে সেভ হয়েছে!' : 'Added to wishlist!')}
+            onClick={() => {
+              if (onOpenWishlist) onOpenWishlist();
+              else showToast(baseLang === 'bn' ? 'উইশলিস্ট খুলুন!' : 'Open Wishlist!');
+            }}
             className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform relative"
           >
-            <Heart className="w-6 h-6 text-slate-800 dark:text-slate-200 stroke-[2]" />
+            <div className="relative">
+              <Heart className={`w-6 h-6 stroke-[2] ${wishlistCount > 0 ? 'text-rose-500 fill-rose-500' : 'text-slate-800 dark:text-slate-200'}`} />
+              {wishlistCount > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 bg-rose-500 text-white text-[9px] font-black px-1 rounded-full min-w-[16px] text-center">
+                  {toBengaliNumber(wishlistCount, language)}
+                </span>
+              )}
+            </div>
             <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
               {baseLang === 'bn' ? 'উইশলিস্ট' : baseLang === 'ar' ? 'المفضلة' : 'Wishlist'}
             </span>
@@ -524,7 +541,11 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
       {/* 4. Promotional Banners Slider */}
       <div className="mt-2.5 px-3 overflow-x-auto scrollbar-none flex items-center gap-2.5 pb-1">
-        <div className="w-64 shrink-0 bg-gradient-to-r from-red-600 to-orange-500 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onSelectPromoDeal?.('deals')}
+          className="w-64 shrink-0 bg-gradient-to-r from-red-600 to-orange-500 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between text-left cursor-pointer hover:brightness-105 transition-all"
+        >
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-1.5 py-0.5 rounded">
               {t('badgeHotDeals', language)}
@@ -533,9 +554,13 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             <span className="text-[10px] text-white/90">{t('badgeClickToGet', language)}</span>
           </div>
           <span className="text-3xl">🔥</span>
-        </div>
+        </button>
 
-        <div className="w-64 shrink-0 bg-gradient-to-r from-orange-500 to-amber-500 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onSelectPromoDeal?.('best-selling')}
+          className="w-64 shrink-0 bg-gradient-to-r from-orange-500 to-amber-500 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between text-left cursor-pointer hover:brightness-105 transition-all"
+        >
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-1.5 py-0.5 rounded">
               {t('badgeOffers', language)}
@@ -544,9 +569,13 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             <span className="text-[10px] text-white/90">{t('badgeShopNow', language)}</span>
           </div>
           <span className="text-3xl">🛍️</span>
-        </div>
+        </button>
 
-        <div className="w-56 shrink-0 bg-gradient-to-r from-rose-500 to-purple-600 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onSelectPromoDeal?.('5-star')}
+          className="w-56 shrink-0 bg-gradient-to-r from-rose-500 to-purple-600 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between text-left cursor-pointer hover:brightness-105 transition-all"
+        >
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-1.5 py-0.5 rounded">
               {t('badgeTrending', language)}
@@ -555,7 +584,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             <span className="text-[10px] text-white/90">{t('badgeExplore', language)}</span>
           </div>
           <span className="text-3xl">⭐</span>
-        </div>
+        </button>
       </div>
 
       {/* 5. Trust Guarantee Bar */}
@@ -588,6 +617,8 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
               onEditClick={() => {}}
               onDeleteClick={() => {}}
               onReviewClick={onOpenReviews}
+              isWishlisted={wishlistIds.includes(product.id)}
+              onToggleWishlist={onToggleWishlist}
               isAdmin={false}
             />
           ))}
@@ -598,7 +629,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       {showGiftAlert && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl border border-amber-300 animate-in zoom-in-95">
-            <span className="text-5xl block animate-bounce">🎁</span>
+            <span className="text-5xl block">🎁</span>
             <h4 className="text-base font-black text-slate-900 dark:text-white">
               {baseLang === 'bn' ? 'উপহার ভাউচার অ্যাক্টিভ করা হয়েছে!' : 'Free Gift Voucher Claimed!'}
             </h4>

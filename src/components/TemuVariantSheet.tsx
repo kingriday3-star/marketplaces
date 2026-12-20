@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Product } from '../types';
-import { X, ShoppingCart, Info } from 'lucide-react';
-import { SupportedLanguage, resolveBaseLang, t } from '../utils/i18n';
+import { X, ShoppingCart, Info, ShoppingBag } from 'lucide-react';
+import { SupportedLanguage, resolveBaseLang, getProductTitle, t } from '../utils/i18n';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { getVariantOptionsForProduct } from '../utils/checkout';
 
 interface TemuVariantSheetProps {
   isOpen: boolean;
@@ -12,18 +13,6 @@ interface TemuVariantSheetProps {
   language?: SupportedLanguage;
 }
 
-const DEFAULT_COLORS = ['🔥 Mixed Color 1', 'Classic Black', 'Navy Blue', 'Silver Gray'];
-const DEFAULT_MODELS = [
-  'Standard / Universal',
-  'S / Compact',
-  'M / Medium',
-  'L / Large',
-  'XL / Extra Large',
-  'Galaxy A15 / A25',
-  'Galaxy S24 / S25',
-  'iPhone 15 / 16 Pro'
-];
-
 export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
   isOpen,
   onClose,
@@ -31,8 +20,17 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
   onConfirm,
   language = 'bn'
 }) => {
-  const [selectedColor, setSelectedColor] = useState(DEFAULT_COLORS[0]);
-  const [selectedModel, setSelectedModel] = useState<string | null>(null);
+  const opts = getVariantOptionsForProduct(product);
+  const [selectedColor, setSelectedColor] = useState(opts.colors[0]);
+  const [selectedModel, setSelectedModel] = useState(opts.models[0]);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    const nextOpts = getVariantOptionsForProduct(product);
+    setSelectedColor(nextOpts.colors[0]);
+    setSelectedModel(nextOpts.models[0]);
+    setImgError(false);
+  }, [product?.id, isOpen]);
 
   if (!isOpen || !product) return null;
 
@@ -40,14 +38,14 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
   const isBn = baseLang === 'bn';
   const isAr = baseLang === 'ar';
 
-  const discountPercent = product.originalPrice
+  const discountPercent = product.originalPrice && product.originalPrice > product.price
     ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
     : 40;
 
   const handleSelectOption = () => {
     onConfirm({
-      color: selectedColor,
-      model: selectedModel || DEFAULT_MODELS[0]
+      color: selectedColor || opts.colors[0],
+      model: selectedModel || opts.models[0]
     });
     onClose();
   };
@@ -63,8 +61,18 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
         {/* Top Product Header Row */}
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-start gap-3">
-            <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0 border border-slate-200 dark:border-slate-700">
-              <img src={product.image} alt={product.title} className="w-full h-full object-cover" />
+            <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
+              {product.image && !imgError ? (
+                <img
+                  src={product.image}
+                  alt={getProductTitle(product, language)}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgError(true)}
+                />
+              ) : (
+                <ShoppingBag className="w-7 h-7 text-slate-400" />
+              )}
             </div>
 
             <div>
@@ -106,6 +114,7 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={onClose}
               className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
             >
@@ -118,10 +127,10 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
         <div className="flex-1 overflow-y-auto py-3 space-y-4 pr-1">
           <div>
             <h4 className="text-xs font-bold text-slate-900 dark:text-white mb-2">
-              {isBn ? 'কালার নির্বাচন করুন' : isAr ? 'اختر اللون' : 'Color'}
+              {isBn ? opts.colorLabelBn : opts.colorLabelEn}
             </h4>
             <div className="flex items-center gap-2 flex-wrap">
-              {DEFAULT_COLORS.map((col) => {
+              {opts.colors.map((col) => {
                 const isSelected = selectedColor === col;
                 return (
                   <button
@@ -143,10 +152,10 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
 
           <div>
             <h4 className="text-xs font-bold text-slate-900 dark:text-white mb-2">
-              {isBn ? 'সাইজ / ভ্যারিয়েন্ট' : isAr ? 'المقاس / الطراز' : 'Size / Variant'}
+              {isBn ? opts.variantLabelBn : opts.variantLabelEn}
             </h4>
             <div className="flex flex-wrap gap-2">
-              {DEFAULT_MODELS.map((mod) => {
+              {opts.models.map((mod) => {
                 const isSelected = selectedModel === mod;
                 return (
                   <button
@@ -170,16 +179,15 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
         {/* Bottom Action Button */}
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
           <button
+            type="button"
             onClick={handleSelectOption}
             className="w-full py-3.5 bg-gradient-to-r from-[#fb7701] to-[#ff5000] hover:from-[#fa6c00] hover:to-[#ea4500] text-white text-sm font-black rounded-full shadow-lg shadow-orange-500/30 cursor-pointer active:scale-95 transition-all text-center"
           >
-            {selectedModel
-              ? isBn
-                ? 'নিশ্চিত করে কার্টে যোগ করুন'
-                : isAr
-                ? 'تأكيد وإضافة للسلة'
-                : 'Confirm & Add to Cart'
-              : t('addToCartBtn', language)}
+            {isBn
+              ? 'নিশ্চিত করে কার্টে যোগ করুন'
+              : isAr
+              ? 'تأكيد وإضافة للسلة'
+              : 'Confirm & Add to Cart'}
           </button>
         </div>
       </div>

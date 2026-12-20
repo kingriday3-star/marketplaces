@@ -18,7 +18,6 @@ import {
   Store,
   Check,
   AlertCircle,
-  Users,
   ArrowLeft,
   Lock,
   KeyRound,
@@ -29,16 +28,21 @@ import {
   Download,
   Bot,
   RefreshCw,
-  Wallet
+  Wallet,
+  Search
 } from 'lucide-react';
 import {
   isAuthorizedAdminEmail,
   ADMIN_DEFAULT_EMAIL,
-  ADMIN_DEFAULT_PASS,
-  setCurrentUser
+  setCurrentUser,
+  authenticateWithServer,
+  fetchAdminAuthStatus,
+  setupInitialAdminPassword,
+  hasAuthToken
 } from '../utils/auth';
 import { playOrderAlertSound } from '../utils/orderAlert';
 import { exportOrdersToCSV } from '../utils/csvExport';
+import { AdminAnalyticsDashboard } from './AdminAnalyticsDashboard';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -92,7 +96,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds'>(initialTab);
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered' | 'cancelled'>('all');
-  const [isAudioEnabled, setIsAudioEnabled] = useState(true);
+  const [orderSearch, setOrderSearch] = useState('');
+  const [productSearch, setProductSearch] = useState('');
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<Order | null>(null);
   const [cancelReasonText, setCancelReasonText] = useState('পণ্যটির বর্তমান স্টক শেষ হয়ে গেছে।');
   const [cancelError, setCancelError] = useState('');
@@ -122,58 +129,95 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   }, [initialTab]);
 
-  // Security Gate State
-  const [authEmail, setAuthEmail] = useState('');
+  // Security Gate State (Server-verified Bearer session + first-run setup support)
+  const [authEmail, setAuthEmail] = useState(currentUser?.identifier || ADMIN_DEFAULT_EMAIL);
   const [authPassword, setAuthPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
+
+  const isVerifiedOwner = Boolean(
+    currentUser && isAuthorizedAdminEmail(currentUser.identifier) && hasAuthToken()
+  );
+
+  React.useEffect(() => {
+    if (!isOpen || isVerifiedOwner) return;
+    let mounted = true;
+    fetchAdminAuthStatus().then((status) => {
+      if (mounted) {
+        setNeedsInitialSetup(status.needsInitialSetup);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [isOpen, isVerifiedOwner]);
 
   if (!isOpen) return null;
 
-  const isVerifiedOwner = currentUser ? isAuthorizedAdminEmail(currentUser.identifier) : false;
-
-  const handleAdminAuthSubmit = (e: React.FormEvent) => {
+  const handleAdminAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
 
     const cleanEmail = authEmail.trim().toLowerCase();
-    const cleanPass = authPassword.trim();
+    const cleanPass = authPassword;
 
-    // STRICT CHECK: ONLY kingriday3@gmail.com
-    if (cleanEmail !== ADMIN_DEFAULT_EMAIL.toLowerCase()) {
+    if (!isAuthorizedAdminEmail(cleanEmail)) {
       setAuthError('অনুমতি নেই! প্রদত্ত জিমেইল আইডিটি এডমিন হিসেবে অনুমোদিত নয়।');
       return;
     }
 
-    if (cleanPass !== ADMIN_DEFAULT_PASS) {
-      setAuthError('ভুল এডমিন পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিয়ে পুনরায় চেষ্টা করুন।');
+    if (cleanPass.length < 6) {
+      setAuthError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      return;
+    }
+
+    if (needsInitialSetup) {
+      if (cleanPass !== confirmPassword) {
+        setAuthError('পাসওয়ার্ড দুটি মিলছে না। অনুগ্রহ করে একই পাসওয়ার্ড দিন।');
+        return;
+      }
+      setIsVerifying(true);
+      const setupRes = await setupInitialAdminPassword(cleanEmail, cleanPass);
+      setIsVerifying(false);
+      if (setupRes.error || !setupRes.user) {
+        setAuthError(setupRes.error || 'এডমিন পাসওয়ার্ড সেটআপ করা যায়নি।');
+        return;
+      }
+      setCurrentUser(setupRes.user);
+      setAuthPassword('');
+      setConfirmPassword('');
+      setNeedsInitialSetup(false);
+      onAdminLoginSuccess?.(setupRes.user);
       return;
     }
 
     setIsVerifying(true);
-    setTimeout(() => {
-      setIsVerifying(false);
-      const verifiedAdminUser: User = {
-        id: 'user-admin-root',
-        name: 'সুপার এডমিন',
-        identifier: ADMIN_DEFAULT_EMAIL,
-        type: 'email',
-        role: 'admin',
-        createdAt: new Date().toISOString()
-      };
-      setCurrentUser(verifiedAdminUser);
-      if (onAdminLoginSuccess) {
-        onAdminLoginSuccess(verifiedAdminUser);
-      }
-    }, 400);
+    const res = await authenticateWithServer(cleanEmail, cleanPass);
+    setIsVerifying(false);
+
+    if (res.needsInitialSetup) {
+      setNeedsInitialSetup(true);
+      setAuthError('প্রথমবার এডমিন পাসওয়ার্ড সেট করুন।');
+      return;
+    }
+
+    if (res.error || !res.user) {
+      setAuthError(res.error || 'ভুল এডমিন পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিয়ে পুনরায় চেষ্টা করুন।');
+      return;
+    }
+
+    setCurrentUser(res.user);
+    setAuthPassword('');
+    onAdminLoginSuccess?.(res.user);
   };
 
-  // If user is not verified as kingriday3@gmail.com, show strict Owner Gate!
+  // Show strict server-backed Owner Verification Gate whenever Bearer session is missing
   if (!isVerifiedOwner) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto">
-        <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-4 p-6 sm:p-8 animate-in fade-in zoom-in-95 duration-200">
-          
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs overflow-y-auto">
+        <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 p-6 sm:p-8 animate-in fade-in duration-200">
           {/* Header with Back button */}
           <div className="flex items-center justify-between mb-4">
             <button
@@ -197,10 +241,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <ShieldCheck className="w-9 h-9" />
             </div>
             <h3 className="text-lg font-black text-slate-900 dark:text-white">
-              সুপার এডমিন ভেরিফিকেশন
+              {needsInitialSetup ? 'এডমিন পাসওয়ার্ড সেটআপ (প্রথমবার)' : 'সুপার এডমিন ভেরিফিকেশন'}
             </h3>
             <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed text-center">
-              <strong>নিরাপত্তা নীতি:</strong> এই এডমিন কন্ট্রোল প্যানেল শুধুমাত্র অনুমোদিত ওনার বা পরিচালকের জন্য সংরক্ষিত।
+              {needsInitialSetup ? (
+                <>
+                  <strong>প্রথম সেটআপ:</strong> আপনার অনুমোদিত এডমিন একাউন্টের জন্য একটি শক্তিশালী পাসওয়ার্ড সেট করুন।
+                </>
+              ) : (
+                <>
+                  <strong>নিরাপত্তা নীতি:</strong> এই এডমিন কন্ট্রোল প্যানেল শুধুমাত্র অনুমোদিত ওনার বা পরিচালকের জন্য সংরক্ষিত।
+                </>
+              )}
             </div>
           </div>
 
@@ -224,64 +276,103 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   value={authEmail}
                   onChange={(e) => setAuthEmail(e.target.value)}
                   placeholder="admin@gmail.com"
-                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 shadow-xs caret-emerald-600 dark:bg-white dark:text-slate-900"
+                  className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-base sm:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 shadow-xs caret-emerald-600"
                 />
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                এডমিন সিকিউরিটি পাসওয়ার্ড
+                {needsInitialSetup ? 'নতুন এডমিন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)' : 'এডমিন সিকিউরিটি পাসওয়ার্ড'}
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="password"
                   required
+                  minLength={6}
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
                   placeholder="আপনার গোপন এডমিন পাসওয়ার্ড দিন"
-                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 shadow-xs caret-emerald-600 dark:bg-white dark:text-slate-900"
+                  className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-base sm:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 shadow-xs caret-emerald-600"
                 />
               </div>
             </div>
 
+            {needsInitialSetup && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  পাসওয়ার্ড নিশ্চিত করুন
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="পুনরায় একই পাসওয়ার্ড লিখুন"
+                    className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-base sm:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 shadow-xs caret-emerald-600"
+                  />
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={isVerifying}
-              className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+              className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
             >
               <Lock className="w-4 h-4" />
-              <span>{isVerifying ? 'ভেরিফাই হচ্ছে...' : 'ভেরিফাই ও এডমিন প্যানেলে প্রবেশ করুন'}</span>
+              <span>
+                {isVerifying
+                  ? 'ভেরিফাই হচ্ছে...'
+                  : needsInitialSetup
+                  ? 'পাসওয়ার্ড সেট করুন ও প্রবেশ করুন'
+                  : 'ভেরিফাই ও এডমিন প্যানেলে প্রবেশ করুন'}
+              </span>
             </button>
           </form>
-
         </div>
       </div>
     );
   }
 
-  // Analytics
-  const totalRevenue = orders
-    .filter((o) => o.status === 'delivered')
-    .reduce((sum, o) => sum + o.totalAmount, 0);
-
-  const pendingRevenue = orders
-    .filter((o) => o.status !== 'delivered')
-    .reduce((sum, o) => sum + o.totalAmount, 0);
-
+  // Counts for tab badges
   const pendingAgentCount = agentApplications.filter((a) => a.status === 'pending').length;
   const pendingProductCount = products.filter((p) => p.approvalStatus === 'pending').length;
   const pendingRefundCount = refundClaims.filter((r) => r.status === 'pending').length;
 
   const filteredOrders = orders.filter((o) => {
-    if (orderFilter === 'all') return true;
-    return o.status === orderFilter;
+    if (orderFilter !== 'all' && o.status !== orderFilter) return false;
+    if (orderSearch.trim()) {
+      const q = orderSearch.trim().toLowerCase();
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.customerPhone.toLowerCase().includes(q) ||
+        o.productTitle.toLowerCase().includes(q) ||
+        (o.paymentTrxId && o.paymentTrxId.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
+
+  const filteredProducts = products.filter((p) => {
+    if (!productSearch.trim()) return true;
+    const q = productSearch.trim().toLowerCase();
+    return (
+      p.title.toLowerCase().includes(q) ||
+      (p.titleEn && p.titleEn.toLowerCase().includes(q)) ||
+      p.category.toLowerCase().includes(q) ||
+      (p.sellerName && p.sellerName.toLowerCase().includes(q))
+    );
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-5xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-4 max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/70 sm:backdrop-blur-xs overflow-hidden">
+      <div className="relative w-full h-[100dvh] sm:h-auto sm:max-w-5xl sm:max-h-[92vh] bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 flex flex-col animate-in fade-in duration-200">
         
         {/* Admin Header with Back Button */}
         <div className="bg-slate-900 text-white px-4 sm:px-6 py-4 flex items-center justify-between border-b border-slate-800">
@@ -415,74 +506,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           
           {/* TAB 1: Analytics Dashboard */}
           {activeTab === 'analytics' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl">
-                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">ডেলিভারড বিক্রয়</span>
-                  <h4 className="text-xl font-black text-emerald-900 dark:text-emerald-100 mt-1">
-                    {formatTaka(totalRevenue)}
-                  </h4>
-                </div>
-
-                <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl">
-                  <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">চলমান অর্ডার মান</span>
-                  <h4 className="text-xl font-black text-amber-900 dark:text-amber-100 mt-1">
-                    {formatTaka(pendingRevenue)}
-                  </h4>
-                </div>
-
-                <div className="p-4 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-2xl">
-                  <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">মোট কাস্টমার অর্ডার</span>
-                  <h4 className="text-xl font-black text-blue-900 dark:text-blue-100 mt-1">
-                    {toBengaliNumber(orders.length)} টি
-                  </h4>
-                </div>
-
-                <div className="p-4 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-2xl">
-                  <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300">সেলার এজেন্ট রিকোয়েস্ট</span>
-                  <h4 className="text-xl font-black text-purple-900 dark:text-purple-100 mt-1">
-                    {toBengaliNumber(agentApplications.length)} জন
-                  </h4>
-                </div>
-              </div>
-
-              {/* Quick Actions */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-center justify-between flex-wrap gap-3">
-                <div>
-                  <h5 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
-                    সুপার এডমিন কুইক অ্যাকশন
-                  </h5>
-                  <p className="text-xs text-slate-500">
-                    সরাসরি নিজের নতুন পণ্য যোগ করুন অথবা এজেন্টদের প্রোডাক্ট অনুমোদন দিন।
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    onClick={() => handleExportCSV(orders, 'all')}
-                    disabled={orders.length === 0}
-                    className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-                    title="বুককিপিং এর জন্য সকল কাস্টমার অর্ডার CSV ডাউনলোড করুন"
-                  >
-                    <FileSpreadsheet className="w-4 h-4" />
-                    <span>Export to CSV ({toBengaliNumber(orders.length)})</span>
-                  </button>
-                  <button
-                    onClick={onAddProduct}
-                    className="px-4 py-2 bg-[#fb7701] hover:bg-[#e65100] text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>নতুন পণ্য যোগ করুন</span>
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('agents')}
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Users className="w-4 h-4" />
-                    <span>এজেন্ট অনুমোদন</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+            <AdminAnalyticsDashboard
+              orders={orders}
+              products={products}
+              agentApplications={agentApplications}
+              refundClaims={refundClaims}
+              onExportCSV={handleExportCSV}
+              onAddProduct={onAddProduct}
+              onSwitchTab={setActiveTab}
+            />
           )}
 
           {/* TAB 2: Orders List with GPS Maps & Bookkeeping Export */}
@@ -511,8 +543,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </div>
 
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 rounded-lg text-[11px] font-bold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
-                    <span>লাইভ রিয়েল-টাইম পুশ সক্রিয়</span>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                    <span>লাইভ সিঙ্ক সক্রিয়</span>
                   </div>
                 </div>
 
@@ -547,9 +579,30 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     className="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-[#fb7701] font-bold text-xs rounded-lg border border-orange-200 dark:border-slate-750 flex items-center gap-1 cursor-pointer transition-colors"
                     title="নতুন অর্ডারের বেল সাউন্ড টেস্ট করুন"
                   >
-                    <span>🔔 সাউন্ড টেস্ট</span>
+                    <span>সাউন্ড টেস্ট</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Orders Search Bar */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="অর্ডার আইডি, গ্রাহকের নাম, ফোন, পণ্যের নাম বা TrxID দিয়ে খুঁজুন..."
+                  className="w-full pl-9 pr-8 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:border-[#fb7701]"
+                />
+                {orderSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setOrderSearch('')}
+                    className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
 
               {/* Export Success Notification Banner */}
@@ -621,11 +674,32 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           </div>
                         </div>
 
-                        <div className="text-right">
+                        <div className="text-right space-y-0.5">
                           <span className="text-base font-black text-[#fb7701] block">
                             {formatTaka(order.totalAmount)}
                           </span>
-                          <span className="text-[11px] text-slate-400">ক্যাশ অন ডেলিভারি</span>
+                          <span
+                            className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              order.paymentMethod === 'bkash'
+                                ? 'bg-pink-100 dark:bg-pink-950/60 text-[#E2136E] dark:text-pink-300'
+                                : order.paymentMethod === 'nagad'
+                                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {order.paymentMethod === 'bkash'
+                              ? 'বিকাশ (bKash)'
+                              : order.paymentMethod === 'nagad'
+                              ? 'নগদ (Nagad)'
+                              : 'ক্যাশ অন ডেলিভারি'}
+                          </span>
+                          {(order.paymentMethod === 'bkash' || order.paymentMethod === 'nagad') &&
+                            (order.paymentTrxId || order.paymentSenderPhone) && (
+                              <div className="text-[10px] font-mono text-slate-600 dark:text-slate-300">
+                                {order.paymentSenderPhone && <span>{order.paymentSenderPhone}</span>}
+                                {order.paymentTrxId && <span> · TrxID: {order.paymentTrxId}</span>}
+                              </div>
+                            )}
                         </div>
                       </div>
 
@@ -749,17 +823,36 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
                       <div className="flex items-center justify-between pt-1">
                         <span className="text-[10px] text-slate-400 font-mono">আইডি: {order.id}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm('আপনি কি নিশ্চিত যে এই অর্ডারটি মুছে ফেলতে চান?')) {
-                              onDeleteOrder(order.id);
-                            }
-                          }}
-                          className="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                        >
-                          মুছে ফেলুন
-                        </button>
+                        {deletingOrderId === order.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-bold text-red-600">নিশ্চিত?</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteOrder(order.id);
+                                setDeletingOrderId(null);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              হ্যাঁ, মুছুন
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingOrderId(null)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                            >
+                              না
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDeletingOrderId(order.id)}
+                            className="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                          >
+                            মুছে ফেলুন
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -771,9 +864,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           {/* TAB 3: Products Management */}
           {activeTab === 'products' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700 flex-wrap">
                 <span className="text-xs font-bold text-slate-500">
-                  মোট {toBengaliNumber(products.length)}টি পণ্য তালিকাভুক্ত আছে
+                  মোট {toBengaliNumber(filteredProducts.length)} / {toBengaliNumber(products.length)}টি পণ্য
                 </span>
                 <button
                   onClick={onAddProduct}
@@ -784,8 +877,29 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </button>
               </div>
 
+              {/* Products Search Bar */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="পণ্যের নাম, ক্যাটাগরি বা বিক্রেতার নাম দিয়ে খুঁজুন..."
+                  className="w-full pl-9 pr-8 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:border-[#fb7701]"
+                />
+                {productSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setProductSearch('')}
+                    className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {products.map((p) => (
+                {filteredProducts.map((p) => (
                   <div
                     key={p.id}
                     className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center gap-3 shadow-xs"
@@ -807,26 +921,61 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           {p.category}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 mt-1">
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                         <span className="text-[10px] bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-full text-slate-600 dark:text-slate-300 font-medium">
                           বিক্রেতা: {p.sellerName || 'Marketplaces'}
                         </span>
+                        {typeof p.stockLeft === 'number' && (
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                              p.stockLeft === 0
+                                ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                                : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                            }`}
+                          >
+                            স্টক: {toBengaliNumber(p.stockLeft)}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         onClick={() => onEditProduct(p)}
                         className="p-2 text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+                        title="এডিট"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
-                      <button
-                        onClick={() => onDeleteProduct(p.id)}
-                        className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {deletingProductId === p.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteProduct(p.id);
+                              setDeletingProductId(null);
+                            }}
+                            className="px-2 py-1 bg-red-600 text-white text-[10px] font-bold rounded-md cursor-pointer"
+                          >
+                            মুছুন
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingProductId(null)}
+                            className="px-2 py-1 bg-slate-200 dark:bg-slate-700 text-[10px] font-bold rounded-md cursor-pointer"
+                          >
+                            না
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setDeletingProductId(p.id)}
+                          className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg cursor-pointer"
+                          title="মুছে ফেলুন"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

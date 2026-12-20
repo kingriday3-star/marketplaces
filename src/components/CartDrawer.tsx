@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CartItem, Order } from '../types';
+import React, { useState, useEffect } from 'react';
+import { CartItem, Order, User } from '../types';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
 import {
   SupportedLanguage,
@@ -8,6 +8,15 @@ import {
   getDistrictLabel,
   resolveBaseLang
 } from '../utils/i18n';
+import {
+  calculateDeliveryCharge,
+  evaluateCoupon,
+  PUBLIC_COUPONS,
+  FREE_SHIPPING_THRESHOLD,
+  getCartItemKey,
+  isValidBangladeshPhone,
+  normalizeBangladeshPhone
+} from '../utils/checkout';
 import {
   X,
   ArrowLeft,
@@ -19,7 +28,11 @@ import {
   ShieldCheck,
   MapPin,
   ArrowRight,
-  AlertCircle
+  AlertCircle,
+  Tag,
+  Wallet,
+  Copy,
+  Check
 } from 'lucide-react';
 import { DISTRICTS } from '../data/initialProducts';
 
@@ -27,12 +40,18 @@ interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cartItems: CartItem[];
-  onUpdateQuantity: (productId: string, delta: number) => void;
-  onRemoveItem: (productId: string) => void;
-  onClearCart: () => void;
-  onCheckoutSuccess: (order: Order) => void;
+  checkoutItems?: CartItem[];
+  startInCheckout?: boolean;
+  onUpdateQuantity: (targetKey: string, delta: number) => void;
+  onRemoveItem: (targetKey: string) => void;
+  onClearCart: (orderedKeys?: string[]) => void;
+  onCheckoutSuccess: (order: Order) => Promise<{ ok: boolean; error?: string } | void> | void;
+  currentUser?: User | null;
   walletBalance?: number;
   walletKey?: string;
+  isOnline?: boolean;
+  bkashNumber?: string;
+  nagadNumber?: string;
   language?: SupportedLanguage;
 }
 
@@ -40,24 +59,66 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
   cartItems,
+  checkoutItems,
+  startInCheckout = false,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
   onCheckoutSuccess,
+  currentUser,
   walletBalance = 0,
   walletKey = 'guest-default',
+  isOnline = true,
+  bkashNumber = '01700-000000',
+  nagadNumber = '01700-000000',
   language = 'bn'
 }) => {
-  const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [selectedDistrict, setSelectedDistrict] = useState(DISTRICTS[0]);
+  const [isCheckingOut, setIsCheckingOut] = useState(startInCheckout);
+  const [customerName, setCustomerName] = useState(currentUser?.name || '');
+  const [customerPhone, setCustomerPhone] = useState(
+    currentUser?.type === 'phone' ? currentUser.identifier : ''
+  );
+  const [deliveryAddress, setDeliveryAddress] = useState(currentUser?.address || '');
+  const [selectedDistrict, setSelectedDistrict] = useState(
+    currentUser?.district && DISTRICTS.includes(currentUser.district)
+      ? currentUser.district
+      : DISTRICTS[0]
+  );
+  const [paymentMethod, setPaymentMethod] = useState<Order['paymentMethod']>('cod');
+  const [paymentSenderPhone, setPaymentSenderPhone] = useState('');
+  const [paymentTrxId, setPaymentTrxId] = useState('');
+  const [copiedPayNum, setCopiedPayNum] = useState(false);
+
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [gettingLocation, setGettingLocation] = useState(false);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [useWalletCredit, setUseWalletCredit] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
+  const [couponError, setCouponError] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsCheckingOut(startInCheckout);
+      setFormError('');
+    }
+  }, [isOpen, startInCheckout]);
+
+  useEffect(() => {
+    if (currentUser?.name && !customerName) {
+      setCustomerName(currentUser.name);
+    }
+    if (currentUser?.type === 'phone' && !customerPhone) {
+      setCustomerPhone(currentUser.identifier);
+    }
+    if (currentUser?.address && !deliveryAddress) {
+      setDeliveryAddress(currentUser.address);
+    }
+    if (currentUser?.district && DISTRICTS.includes(currentUser.district)) {
+      setSelectedDistrict(currentUser.district);
+    }
+  }, [currentUser, isOpen]);
 
   if (!isOpen) return null;
 
@@ -65,11 +126,46 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const isBn = baseLang === 'bn';
   const isAr = baseLang === 'ar';
 
-  const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const deliveryCharge = selectedDistrict.includes('ঢাকার ভিতরে') ? 60 : 120;
-  const rawTotal = subtotal > 0 ? subtotal + deliveryCharge : 0;
+  const activeCartItems =
+    checkoutItems && checkoutItems.length > 0 ? checkoutItems : cartItems;
+
+  const subtotal = activeCartItems.reduce(
+    (sum, item) => sum + item.product.price * item.quantity,
+    0
+  );
+  const couponCheck = appliedCoupon ? evaluateCoupon(appliedCoupon, subtotal) : null;
+  const couponDiscount = couponCheck && couponCheck.valid ? couponCheck.discount : 0;
+  const deliveryCharge = subtotal > 0 ? calculateDeliveryCharge(selectedDistrict, subtotal, appliedCoupon) : 0;
+  const rawTotal = subtotal > 0 ? Math.max(0, subtotal - couponDiscount + deliveryCharge) : 0;
   const creditApplied = useWalletCredit && walletBalance > 0 ? Math.min(walletBalance, rawTotal) : 0;
   const totalAmount = Math.max(0, rawTotal - creditApplied);
+  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const freeShippingProgress = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
+
+  const activeMerchantNumber = paymentMethod === 'bkash' ? bkashNumber : nagadNumber;
+
+  const handleCopyPayNumber = () => {
+    const cleanNum = activeMerchantNumber.replace(/[^\d+]/g, '');
+    navigator.clipboard?.writeText(cleanNum).catch(() => {});
+    setCopiedPayNum(true);
+    setTimeout(() => setCopiedPayNum(false), 1800);
+  };
+
+  const handleApplyCoupon = (rawCode?: string) => {
+    setCouponError('');
+    const target = (rawCode !== undefined ? rawCode : couponInput).trim().toUpperCase();
+    if (!target) {
+      setAppliedCoupon('');
+      return;
+    }
+    const res = evaluateCoupon(target, subtotal);
+    if (!res.valid) {
+      setCouponError(isBn ? res.messageBn : res.messageEn);
+      return;
+    }
+    setCouponInput(res.code);
+    setAppliedCoupon(res.code);
+  };
 
   const handleGetLocation = () => {
     setFormError('');
@@ -106,10 +202,46 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     );
   };
 
-  // Instantaneous zero-lag cart checkout
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+
+    if (activeCartItems.length === 0) {
+      setFormError(isBn ? 'আপনার কার্টে কোনো পণ্য নেই।' : 'Your cart is empty.');
+      return;
+    }
+
+    for (const item of activeCartItems) {
+      if (typeof item.product.stockLeft === 'number') {
+        if (item.product.stockLeft <= 0) {
+          setFormError(
+            isBn
+              ? `"${item.product.title}" এর স্টক বর্তমানে শেষ। কার্ট থেকে বাদ দিন।`
+              : `"${item.product.title}" is out of stock. Please remove it from cart.`
+          );
+          return;
+        }
+        if (item.quantity > item.product.stockLeft) {
+          setFormError(
+            isBn
+              ? `"${item.product.title}" এর মাত্র ${toBengaliNumber(item.product.stockLeft, language)}টি স্টকে আছে।`
+              : `Only ${item.product.stockLeft} left in stock for "${item.product.title}".`
+          );
+          return;
+        }
+      }
+    }
+
+    if (!isOnline) {
+      setFormError(
+        isBn
+          ? 'অর্ডার জমা দিতে ইন্টারনেট সংযোগ চালু করুন।'
+          : isAr
+          ? 'يرجى الاتصال بالإنترنت لإرسال الطلب.'
+          : 'Please connect to the internet to submit your order.'
+      );
+      return;
+    }
 
     if (!customerName.trim() || !customerPhone.trim() || !deliveryAddress.trim()) {
       setFormError(
@@ -122,33 +254,91 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
+    const normalizedPhone = normalizeBangladeshPhone(customerPhone);
+    if (!isValidBangladeshPhone(normalizedPhone)) {
+      setFormError(
+        isBn
+          ? 'সঠিক ১১ সংখ্যার বাংলাদেশী মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।'
+          : 'Please enter a valid 11-digit Bangladesh mobile number (e.g. 017XXXXXXXX).'
+      );
+      return;
+    }
+
+    let normalizedSenderPhone: string | undefined;
+    if (paymentMethod === 'bkash' || paymentMethod === 'nagad') {
+      normalizedSenderPhone = normalizeBangladeshPhone(paymentSenderPhone);
+      if (!isValidBangladeshPhone(normalizedSenderPhone)) {
+        setFormError(
+          isBn
+            ? `যে ${paymentMethod === 'bkash' ? 'বিকাশ' : 'নগদ'} নম্বর থেকে টাকা পাঠিয়েছেন সেই ১১ সংখ্যার নম্বর দিন।`
+            : `Please enter a valid 11-digit ${paymentMethod === 'bkash' ? 'bKash' : 'Nagad'} sender number.`
+        );
+        return;
+      }
+      if (paymentTrxId.trim().length < 4) {
+        setFormError(
+          isBn
+            ? 'সঠিক ট্রানজেকশন আইডি (TrxID) লিখুন।'
+            : 'Please enter a valid Transaction ID (TrxID).'
+        );
+        return;
+      }
+    }
+
     setOrderSubmitting(true);
 
-    const firstTitle = getProductTitle(cartItems[0].product, language);
-    const extraCount = cartItems.length - 1;
+    const firstTitle = getProductTitle(activeCartItems[0].product, language);
+    const extraCount = activeCartItems.length - 1;
     const summaryTitle =
-      cartItems.length === 1
-        ? cartItems[0].product.title
+      activeCartItems.length === 1
+        ? activeCartItems[0].product.title
         : isBn
         ? `${firstTitle} এবং আরও ${toBengaliNumber(extraCount, language)}টি পণ্য`
         : `${firstTitle} + ${extraCount} more`;
 
+    const variantSummary = activeCartItems
+      .map((item) => {
+        const vLabel = item.selectedVariant
+          ? ` (${item.selectedVariant.color}, ${item.selectedVariant.model})`
+          : '';
+        return `${item.product.title}${vLabel} x${item.quantity}`;
+      })
+      .join(' | ');
+
     const newOrder: Order = {
       id: `ORD-${Date.now().toString().slice(-6)}`,
-      productId: cartItems[0]?.product.id || 'cart-order',
+      productId: activeCartItems[0]?.product.id || 'cart-order',
       productTitle: summaryTitle,
       productPrice: subtotal,
-      quantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
+      quantity: activeCartItems.reduce((sum, i) => sum + i.quantity, 0),
+      items: activeCartItems.map((item) => ({
+        productId: item.product.id,
+        productTitle: item.product.title,
+        unitPrice: item.product.price,
+        quantity: item.quantity,
+        variantSummary: item.selectedVariant
+          ? `${item.selectedVariant.color} · ${item.selectedVariant.model}`
+          : undefined
+      })),
       deliveryCharge,
       totalAmount,
       customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
+      customerPhone: normalizedPhone,
       deliveryAddress: deliveryAddress.trim(),
       district: selectedDistrict,
-      paymentMethod: 'cod',
+      paymentMethod,
+      paymentSenderPhone: normalizedSenderPhone,
+      paymentTrxId:
+        paymentMethod === 'bkash' || paymentMethod === 'nagad'
+          ? paymentTrxId.trim().toUpperCase()
+          : undefined,
       status: 'pending',
       trackingStep: 1,
       createdAt: new Date().toISOString(),
+      customerId: currentUser?.id,
+      variantSummary: variantSummary || undefined,
+      couponCode: couponCheck?.valid ? couponCheck.code : undefined,
+      couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
       creditUsed: creditApplied > 0 ? creditApplied : undefined,
       walletKey: creditApplied > 0 ? walletKey : undefined,
       location: location
@@ -161,20 +351,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         : undefined
     };
 
-    onCheckoutSuccess(newOrder);
-    onClearCart();
-    setOrderSubmitting(false);
-    setIsCheckingOut(false);
-    onClose();
+    try {
+      const result = await onCheckoutSuccess(newOrder);
+      if (result && !result.ok) {
+        setFormError(result.error || (isBn ? 'অর্ডার জমা দেওয়া যায়নি।' : 'Order submission failed.'));
+        return;
+      }
+      const orderedKeys = activeCartItems.map((item) =>
+        getCartItemKey(item.product.id, item.selectedVariant)
+      );
+      onClearCart(orderedKeys);
+      setIsCheckingOut(false);
+      setAppliedCoupon('');
+      setCouponInput('');
+      setPaymentTrxId('');
+      onClose();
+    } finally {
+      setOrderSubmitting(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-xs transition-opacity animate-in fade-in">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-250 text-slate-900 dark:text-slate-100">
+      <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 h-[100dvh] shadow-2xl flex flex-col border-0 sm:border-l border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-250 text-slate-900 dark:text-slate-100">
         {/* Header */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/70">
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
               title={t('back', language)}
@@ -184,10 +388,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </button>
             <ShoppingBag className="w-5 h-5 text-[#fb7701] shrink-0" />
             <h3 className="font-bold text-base text-slate-900 dark:text-white">
-              {t('shoppingCart', language)} ({toBengaliNumber(cartItems.length, language)})
+              {t('shoppingCart', language)} ({toBengaliNumber(activeCartItems.length, language)})
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title={t('close', language)}
@@ -196,9 +401,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           </button>
         </div>
 
+        {/* Free Shipping Progress Strip */}
+        {activeCartItems.length > 0 && (
+          <div className="px-4 py-2.5 bg-emerald-50/70 dark:bg-emerald-950/30 border-b border-emerald-200/70 dark:border-emerald-900/50 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+              <span className="flex items-center gap-1">
+                <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                {remainingForFreeShipping === 0 || Boolean(couponCheck?.freeShipping)
+                  ? isBn
+                    ? 'আপনার ফ্রি ডেলিভারি আনলক হয়েছে!'
+                    : 'Free Shipping Unlocked!'
+                  : isBn
+                  ? `আরও ${formatTaka(remainingForFreeShipping, language)} শপিংয়ে ফ্রি ডেলিভারি!`
+                  : `Add ${formatTaka(remainingForFreeShipping, language)} more for Free Shipping`}
+              </span>
+              <span>{freeShippingProgress}%</span>
+            </div>
+            <div className="w-full h-1.5 bg-emerald-200/60 dark:bg-emerald-950 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 transition-all duration-300 rounded-full"
+                style={{ width: `${couponCheck?.freeShipping ? 100 : freeShippingProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {cartItems.length === 0 ? (
+          {activeCartItems.length === 0 ? (
             <div className="p-10 text-center space-y-3">
               <ShoppingBag className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
               <h4 className="font-bold text-sm text-slate-700 dark:text-slate-300">
@@ -216,6 +446,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   : 'Pick your favorite items and add them to cart.'}
               </p>
               <button
+                type="button"
                 onClick={onClose}
                 className="px-5 py-2 bg-[#fb7701] text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer"
               >
@@ -224,49 +455,63 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
           ) : !isCheckingOut ? (
             <div className="space-y-3">
-              {cartItems.map((item) => (
-                <div
-                  key={item.product.id}
-                  className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center gap-3 shadow-xs"
-                >
-                  <img
-                    src={item.product.image}
-                    alt={getProductTitle(item.product, language)}
-                    className="w-16 h-16 rounded-lg object-cover shrink-0 bg-slate-100"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <h5 className="font-bold text-xs text-slate-900 dark:text-white truncate">
-                      {getProductTitle(item.product, language)}
-                    </h5>
-                    <span className="text-xs font-bold text-[#fb7701] block mt-0.5">
-                      {formatTaka(item.product.price, language)}
-                    </span>
-                    <div className="flex items-center gap-2 mt-1.5">
-                      <button
-                        onClick={() => onUpdateQuantity(item.product.id, -1)}
-                        className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 text-xs cursor-pointer"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="text-xs font-bold font-mono px-1">
-                        {toBengaliNumber(item.quantity, language)}
-                      </span>
-                      <button
-                        onClick={() => onUpdateQuantity(item.product.id, 1)}
-                        className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 text-xs cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => onRemoveItem(item.product.id)}
-                    className="text-slate-400 hover:text-red-500 p-1.5 rounded-lg transition-colors cursor-pointer"
+              {activeCartItems.map((item) => {
+                const cartKey = getCartItemKey(item.product.id, item.selectedVariant);
+                const maxStock = typeof item.product.stockLeft === 'number' ? item.product.stockLeft : undefined;
+                return (
+                  <div
+                    key={cartKey}
+                    className="p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center gap-3 shadow-xs"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    <img
+                      src={item.product.image}
+                      alt={getProductTitle(item.product, language)}
+                      referrerPolicy="no-referrer"
+                      className="w-16 h-16 rounded-lg object-cover shrink-0 bg-slate-100"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <h5 className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                        {getProductTitle(item.product, language)}
+                      </h5>
+                      {item.selectedVariant && (
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
+                          {item.selectedVariant.color} · {item.selectedVariant.model}
+                        </span>
+                      )}
+                      <span className="text-xs font-bold text-[#fb7701] block mt-0.5">
+                        {formatTaka(item.product.price, language)}
+                      </span>
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateQuantity(cartKey, -1)}
+                          className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 text-xs cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="text-xs font-bold font-mono px-1">
+                          {toBengaliNumber(item.quantity, language)}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={maxStock !== undefined && item.quantity >= maxStock}
+                          onClick={() => onUpdateQuantity(cartKey, 1)}
+                          className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 text-xs cursor-pointer disabled:opacity-40"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveItem(cartKey)}
+                      className="text-slate-400 hover:text-red-500 p-1.5 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           ) : (
             /* Checkout Form */
@@ -280,7 +525,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
               <div className="p-3 bg-emerald-50 dark:bg-slate-800 border border-emerald-200 dark:border-slate-700 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
                 <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{t('cashOnDeliveryPromise', language)}</span>
+                <span>
+                  {isBn
+                    ? `${toBengaliNumber(activeCartItems.length, language)}টি আইটেম চেকআউটের জন্য নির্বাচিত`
+                    : `${activeCartItems.length} item(s) ready for checkout`}
+                </span>
               </div>
 
               <div>
@@ -306,7 +555,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   required
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="017xxxxxxxx"
+                  placeholder="017XXXXXXXX"
                   className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none focus:border-[#fb7701]"
                 />
               </div>
@@ -346,6 +595,135 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none focus:border-[#fb7701]"
                 />
+              </div>
+
+              {/* Payment Method Selector */}
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                  <Wallet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{isBn ? 'পেমেন্ট পদ্ধতি' : 'Payment Method'}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'cod', labelBn: 'ক্যাশ অন ডেলিভারি', labelEn: 'COD' },
+                      { id: 'bkash', labelBn: 'বিকাশ (bKash)', labelEn: 'bKash' },
+                      { id: 'nagad', labelBn: 'নগদ (Nagad)', labelEn: 'Nagad' }
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(opt.id)}
+                      className={`py-2 px-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                        paymentMethod === opt.id
+                          ? 'border-[#fb7701] bg-orange-50 dark:bg-orange-950/40 text-[#fb7701]'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {isBn ? opt.labelBn : opt.labelEn}
+                    </button>
+                  ))}
+                </div>
+                {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
+                  <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800 p-2 rounded-lg">
+                      <div>
+                        <div className="text-[10px] text-slate-500">
+                          {paymentMethod === 'bkash' ? 'bKash' : 'Nagad'} Number:
+                        </div>
+                        <div className="font-mono font-black text-slate-900 dark:text-white">
+                          {activeMerchantNumber}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyPayNumber}
+                        className="px-2 py-1 bg-slate-200 dark:bg-slate-700 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedPayNum ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedPayNum ? (isBn ? 'কপিড' : 'Copied') : isBn ? 'কপি' : 'Copy'}</span>
+                      </button>
+                    </div>
+                    <input
+                      type="tel"
+                      required
+                      value={paymentSenderPhone}
+                      onChange={(e) => setPaymentSenderPhone(e.target.value)}
+                      placeholder={isBn ? 'প্রেরকের নম্বর (017XXXXXXXX)' : 'Sender Phone'}
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={paymentTrxId}
+                      onChange={(e) => setPaymentTrxId(e.target.value.toUpperCase())}
+                      placeholder="TrxID (e.g. 9G5K2L8P)"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Promo Coupon Section */}
+              <div className="p-3 bg-orange-50/70 dark:bg-slate-800/70 rounded-xl border border-orange-200/80 dark:border-slate-700 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+                  <span className="flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-[#fb7701]" />
+                    <span>{isBn ? 'প্রোমো / ডিসকাউন্ট কুপন' : 'Promo Coupon'}</span>
+                  </span>
+                  {appliedCoupon && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon('');
+                        setCouponInput('');
+                        setCouponError('');
+                      }}
+                      className="text-[11px] text-rose-600 hover:underline cursor-pointer"
+                    >
+                      {isBn ? 'বাতিল' : 'Remove'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="WELCOME10 / MEGA100"
+                    className="flex-1 px-2.5 py-1.5 text-xs font-mono uppercase bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg outline-none focus:border-[#fb7701]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleApplyCoupon()}
+                    className="px-3 py-1.5 bg-[#fb7701] hover:bg-[#e65100] text-white text-xs font-bold rounded-lg cursor-pointer"
+                  >
+                    {isBn ? 'প্রয়োগ' : 'Apply'}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {PUBLIC_COUPONS.map((c) => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => handleApplyCoupon(c.code)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer transition-colors ${
+                        appliedCoupon === c.code
+                          ? 'bg-[#fb7701] text-white border-[#fb7701]'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#fb7701]'
+                      }`}
+                    >
+                      {c.code}
+                    </button>
+                  ))}
+                </div>
+
+                {couponError && (
+                  <p className="text-[11px] text-rose-600 font-bold">{couponError}</p>
+                )}
               </div>
 
               {/* GPS Auto location */}
@@ -391,9 +769,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span>{t('subtotal', language)}</span>
                   <span>{formatTaka(subtotal, language)}</span>
                 </div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>{isBn ? `কুপন ছাড় (${appliedCoupon})` : `Coupon (${appliedCoupon})`}</span>
+                    <span>-{formatTaka(couponDiscount, language)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t('deliveryCharge', language)}</span>
-                  <span>{formatTaka(deliveryCharge, language)}</span>
+                  <span>
+                    {deliveryCharge === 0
+                      ? isBn
+                        ? 'ফ্রি (৳০)'
+                        : 'FREE'
+                      : formatTaka(deliveryCharge, language)}
+                  </span>
                 </div>
                 {creditApplied > 0 && (
                   <div className="flex justify-between text-emerald-600 font-bold">
@@ -418,10 +808,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <button
                   type="submit"
                   disabled={orderSubmitting}
-                  className="flex-1 py-2.5 bg-[#fb7701] hover:bg-[#e65100] text-white text-xs font-bold rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 py-2.5 bg-[#fb7701] hover:bg-[#e65100] disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>{t('confirmOrder', language)}</span>
+                  <span>
+                    {orderSubmitting
+                      ? isBn
+                        ? 'অর্ডার জমা হচ্ছে...'
+                        : 'Submitting...'
+                      : t('confirmOrder', language)}
+                  </span>
                 </button>
               </div>
             </form>
@@ -429,7 +825,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         </div>
 
         {/* Footer with totals */}
-        {cartItems.length > 0 && !isCheckingOut && (
+        {activeCartItems.length > 0 && !isCheckingOut && (
           <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 space-y-2.5">
             <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
               <span>{t('subtotal', language)}</span>
@@ -437,7 +833,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
             <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
               <span>{t('deliveryCharge', language)}</span>
-              <span className="font-bold">{formatTaka(deliveryCharge, language)}</span>
+              <span className="font-bold">
+                {deliveryCharge === 0
+                  ? isBn
+                    ? 'ফ্রি (৳০)'
+                    : 'FREE'
+                  : formatTaka(deliveryCharge, language)}
+              </span>
             </div>
             <div className="flex justify-between text-sm font-black text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-700">
               <span>{t('totalAmount', language)}</span>
@@ -445,15 +847,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => setIsCheckingOut(true)}
               className="w-full py-3 bg-[#fb7701] hover:bg-[#e65100] text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>
                 {isBn
-                  ? 'ক্যাশ অন ডেলিভারিতে চেকআউট'
+                  ? 'চেকআউটে যান (COD / bKash / Nagad)'
                   : isAr
-                  ? 'إتمام الشراء (الدفع عند الاستلام)'
-                  : 'Proceed to Checkout (COD)'}
+                  ? 'إتمام الشراء'
+                  : 'Proceed to Checkout'}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>

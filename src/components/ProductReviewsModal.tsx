@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Product, Review, User } from '../types';
 import { getProductReviews, addProductReview, getProductRatingStats } from '../utils/reviews';
 import { toBengaliNumber, formatTaka } from '../utils/bengali';
@@ -31,9 +31,13 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [likedReviews, setLikedReviews] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    setReviews(getProductReviews(product.id));
+  }, [product.id]);
+
   if (!isOpen) return null;
 
-  const stats = getProductRatingStats(product.id);
+  const stats = getProductRatingStats(product.id, product.rating, product.reviewCount);
 
   const ratingDescriptions: Record<number, string> = {
     1: language === 'bn' ? '১ স্টার - একেবারেই ভালো নয়' : '1 Star - Very Poor',
@@ -76,8 +80,8 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-6 transition-colors">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-900/70 sm:backdrop-blur-xs overflow-y-auto">
+      <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-6 transition-colors">
         
         {/* Modal Top Header with Back button */}
         <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
@@ -91,7 +95,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
               <ArrowLeft className="w-4 h-4 stroke-[2.5]" />
             </button>
             <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/10 shrink-0 border border-white/20">
-              <img src={product.image} alt={getProductTitle(product, language)} className="w-full h-full object-cover" />
+              <img src={product.image} alt={getProductTitle(product, language)} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
             </div>
             <div>
               <h3 className="font-bold text-sm sm:text-base line-clamp-1">
@@ -99,10 +103,10 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
               </h3>
               <p className="text-xs text-slate-300 flex items-center gap-1.5">
                 <span className="text-amber-400 font-bold flex items-center">
-                  ★ {stats.average}
+                  ★ {toBengaliNumber(stats.average, language)}
                 </span>
                 <span>·</span>
-                <span>{toBengaliNumber(reviews.length)} টি গ্রাহক রিভিউ</span>
+                <span>{toBengaliNumber(stats.count, language)} টি গ্রাহক রিভিউ</span>
               </p>
             </div>
           </div>
@@ -122,7 +126,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
           <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="text-4xl font-extrabold text-amber-500">
-                {stats.average}
+                {toBengaliNumber(stats.average, language)}
               </div>
               <div>
                 <div className="flex items-center text-amber-400 gap-0.5">
@@ -136,7 +140,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
                   ))}
                 </div>
                 <div className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                  সর্বমোট {toBengaliNumber(reviews.length)} জন ক্রেতা রেটিং দিয়েছেন
+                  সর্বমোট {toBengaliNumber(stats.count, language)} জন ক্রেতা রেটিং দিয়েছেন
                 </div>
               </div>
             </div>

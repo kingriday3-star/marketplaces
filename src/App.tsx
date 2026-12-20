@@ -30,7 +30,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { CustomerOrdersModal } from './components/CustomerOrdersModal';
 import { ProductReviewsModal } from './components/ProductReviewsModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
-import { OfflineBlocker, testLiveInternetConnection } from './components/OfflineBlocker';
+import { OfflineBanner, testLiveInternetConnection } from './components/OfflineBlocker';
 import { AppBottomNav } from './components/AppBottomNav';
 import { UserProfileModal } from './components/UserProfileModal';
 import { TemuCategoriesView } from './components/TemuCategoriesView';
@@ -43,6 +43,8 @@ import { LanguageSelectorModal } from './components/LanguageSelectorModal';
 import { TrustProtectionModal, TrustProtectionTab } from './components/TrustProtectionModal';
 import { SupportCenterModal } from './components/SupportCenterModal';
 import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/auth';
+import { getCartItemKey } from './utils/checkout';
+import { parseDeepLinkFromLocation } from './utils/storeUrl';
 import { formatTaka, toBengaliNumber } from './utils/bengali';
 import { SupportedLanguage, getSavedLanguage, saveLanguage, t, getProductTitle, isRtlLanguage, getBadgeLabel } from './utils/i18n';
 import { useBackNavigation, ModalKey } from './utils/useBackNavigation';
@@ -54,6 +56,7 @@ import {
   claimPromoCredit,
   updateRefundClaim,
   pushOrderToServer,
+  cancelOrderByCustomer,
   updateOrderOnServer,
   deleteOrderOnServer,
   saveProductOnServer,
@@ -66,31 +69,28 @@ import {
 import {
   Zap,
   Star,
-  Flame,
   Clock,
   ChevronRight,
-  TrendingUp,
   ThumbsUp,
-  Sparkles,
   ShoppingBag,
-  Store,
   ShieldCheck,
   CheckCircle2,
-  Download,
-  Share2,
   Search,
   X,
-  Wifi,
-  WifiOff,
   ArrowLeft,
   BellRing,
-  Smartphone
+  Heart,
+  ArrowUpDown,
+  Flame
 } from 'lucide-react';
 
 const STORAGE_KEY_PRODUCTS = 'marketplaces_products_v2';
 const STORAGE_KEY_ORDERS = 'marketplaces_orders_v2';
 const STORAGE_KEY_AGENTS = 'marketplaces_agents_v2';
 const STORAGE_KEY_CART = 'marketplaces_cart_v2';
+const STORAGE_KEY_WISHLIST = 'marketplaces_wishlist_v1';
+const STORAGE_KEY_RECENT = 'marketplaces_recently_viewed_v1';
+const STORAGE_KEY_MY_ORDERS = 'marketplaces_my_order_ids_v1';
 const STORAGE_THEME = 'marketplaces_theme_v2';
 
 export default function App() {
@@ -210,10 +210,70 @@ export default function App() {
     } catch {}
   }, [cartItems]);
 
-  // Filters & Sub-Tabs matching Temu screenshot
+  // Wishlist, Recently Viewed & Local Order IDs
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_WISHLIST);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_RECENT);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  const [myOrderIds, setMyOrderIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_MY_ORDERS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_WISHLIST, JSON.stringify(wishlistIds));
+    } catch {}
+  }, [wishlistIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_RECENT, JSON.stringify(recentlyViewedIds));
+    } catch {}
+  }, [recentlyViewedIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_MY_ORDERS, JSON.stringify(myOrderIds));
+    } catch {}
+  }, [myOrderIds]);
+
+  const toggleWishlist = (product: Product) => {
+    setWishlistIds((prev) =>
+      prev.includes(product.id) ? prev.filter((id) => id !== product.id) : [product.id, ...prev]
+    );
+  };
+
+  // Filters, Sorting & Sub-Tabs
   const [selectedCategory, setSelectedCategory] = useState<string>('সব পণ্য');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeSubTab, setActiveSubTab] = useState<'all' | 'deals' | '5-star' | 'best-selling'>('all');
+  const [activeSubTab, setActiveSubTab] = useState<'all' | 'deals' | '5-star' | 'best-selling' | 'wishlist'>('all');
+  const [sortBy, setSortBy] = useState<'recommended' | 'price-asc' | 'price-desc' | 'rating' | 'discount'>('recommended');
+  const [reviewsVersion, setReviewsVersion] = useState(0);
 
   // Network Connectivity Status (Strict Online-Only enforcement)
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -267,12 +327,15 @@ export default function App() {
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [quickOrderProduct, setQuickOrderProduct] = useState<Product | null>(null);
+  const [quickOrderVariant, setQuickOrderVariant] = useState<{ color: string; model: string } | null>(null);
+  const [quickOrderQuantity, setQuickOrderQuantity] = useState(1);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [productModalState, setProductModalState] = useState<{ isOpen: boolean; product: Product | null }>({
     isOpen: false,
     product: null
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [checkoutSelection, setCheckoutSelection] = useState<{ items: CartItem[]; startInCheckout: boolean } | null>(null);
   const [isAgentPortalOpen, setIsAgentPortalOpen] = useState(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
   const [isCustomerOrdersOpen, setIsCustomerOrdersOpen] = useState(false);
@@ -520,21 +583,30 @@ export default function App() {
     popModal('search_modal');
   };
 
-  const openProductDetail = (prod: Product) => {
+  const openProductDetail = useCallback((prod: Product) => {
     closeAllOverlays();
+    setRecentlyViewedIds((prev) => [prod.id, ...prev.filter((id) => id !== prod.id)].slice(0, 10));
     setDetailProduct(prod);
     pushModal('product_detail');
-  };
+  }, [closeAllOverlays, pushModal]);
   const closeProductDetail = () => {
     popModal('product_detail');
   };
 
-  const openQuickOrder = (prod: Product) => {
+  const openQuickOrder = (
+    prod: Product,
+    variant?: { color: string; model: string },
+    quantity = 1
+  ) => {
     closeAllOverlays();
+    setQuickOrderVariant(variant || null);
+    setQuickOrderQuantity(Math.max(1, quantity));
     setQuickOrderProduct(prod);
     pushModal('quick_order');
   };
   const closeQuickOrder = () => {
+    setQuickOrderVariant(null);
+    setQuickOrderQuantity(1);
     popModal('quick_order');
   };
 
@@ -583,10 +655,18 @@ export default function App() {
 
   const openCart = () => {
     closeAllOverlays();
+    setCheckoutSelection(null);
+    setIsCartOpen(true);
+    pushModal('cart_drawer');
+  };
+  const openCartWithSelection = (items: CartItem[], startInCheckout = true) => {
+    closeAllOverlays();
+    setCheckoutSelection({ items, startInCheckout });
     setIsCartOpen(true);
     pushModal('cart_drawer');
   };
   const closeCart = () => {
+    setCheckoutSelection(null);
     popModal('cart_drawer');
   };
 
@@ -609,6 +689,43 @@ export default function App() {
     popModal('user_profile');
   };
 
+  // Support clean single-path deep links (/p/<id>, /orders, /cart, /install) & legacy query links
+  const [pendingDeepLinkProductId, setPendingDeepLinkProductId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const parsed = parseDeepLinkFromLocation(window.location.pathname, window.location.search);
+
+    if (parsed.productId) {
+      const target = products.find((p) => p.id === parsed.productId);
+      if (target) {
+        openProductDetail(target);
+      } else {
+        setPendingDeepLinkProductId(parsed.productId);
+      }
+    } else if (parsed.tab === 'orders') {
+      openCustomerOrders();
+    } else if (parsed.tab === 'cart') {
+      setActiveNavTab('cart');
+    }
+
+    if (parsed.shouldCleanUrl) {
+      window.history.replaceState({}, '', '/');
+    }
+    // Run only once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!pendingDeepLinkProductId) return;
+    const target = products.find((p) => p.id === pendingDeepLinkProductId);
+    if (target) {
+      openProductDetail(target);
+      setPendingDeepLinkProductId(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, pendingDeepLinkProductId]);
+
   // User Authentication - Strictly kingriday3@gmail.com for admin
   const [currentUser, setCurrentUserSession] = useState<User | null>(() => getCurrentUser());
   const isAdmin = currentUser ? isAuthorizedAdminEmail(currentUser.identifier) : false;
@@ -628,6 +745,8 @@ export default function App() {
       'Always respond politely, honor nationwide 24-72h COD delivery guarantee, 50-day refund policy, and never expose admin credentials.',
     supportPhone: '+880 1700-000000',
     supportWhatsapp: '+880 1700-000000',
+    bkashNumber: '01700-000000',
+    nagadNumber: '01700-000000',
     updatedAt: new Date().toISOString()
   });
 
@@ -805,25 +924,36 @@ export default function App() {
     }
   };
 
-  // Cart operations
-  const handleAddToCart = (product: Product) => {
+  // Cart operations (supports product variants and quantity seamlessly)
+  const handleAddToCart = (
+    product: Product,
+    selectedVariant?: { color: string; model: string },
+    quantity = 1
+  ) => {
+    const qtyToAdd = Math.max(1, quantity);
+    const targetKey = getCartItemKey(product.id, selectedVariant);
     setCartItems((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
+      const existing = prev.find(
+        (item) => getCartItemKey(item.product.id, item.selectedVariant) === targetKey
+      );
       if (existing) {
         return prev.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+          getCartItemKey(item.product.id, item.selectedVariant) === targetKey
+            ? { ...item, quantity: item.quantity + qtyToAdd }
+            : item
         );
       }
-      return [...prev, { product, quantity: 1 }];
+      return [...prev, { product, quantity: qtyToAdd, selectedVariant }];
     });
     openCart();
   };
 
-  const handleUpdateCartQuantity = (productId: string, delta: number) => {
+  const handleUpdateCartQuantity = (targetKey: string, delta: number) => {
     setCartItems((prev) => {
       return prev
         .map((item) => {
-          if (item.product.id === productId) {
+          const itemKey = getCartItemKey(item.product.id, item.selectedVariant);
+          if (itemKey === targetKey || item.product.id === targetKey) {
             const newQty = item.quantity + delta;
             return newQty > 0 ? { ...item, quantity: newQty } : null;
           }
@@ -833,35 +963,56 @@ export default function App() {
     });
   };
 
-  const handleRemoveCartItem = (productId: string) => {
-    setCartItems((prev) => prev.filter((item) => item.product.id !== productId));
+  const handleRemoveCartItem = (targetKey: string) => {
+    setCartItems((prev) =>
+      prev.filter((item) => {
+        const itemKey = getCartItemKey(item.product.id, item.selectedVariant);
+        return itemKey !== targetKey && item.product.id !== targetKey;
+      })
+    );
   };
 
-  const handleClearCart = () => {
+  const handleClearCart = (orderedKeys?: string[]) => {
+    if (orderedKeys && orderedKeys.length > 0) {
+      setCartItems((prev) =>
+        prev.filter((item) => !orderedKeys.includes(getCartItemKey(item.product.id, item.selectedVariant)))
+      );
+      return;
+    }
     setCartItems([]);
   };
 
-  // Orders - Instant Real-Time Zero-Lag Push to Server & Admin Panel
-  const handleOrderSuccess = (newOrder: Order) => {
+  // Orders - Server-Verified Pricing, Inventory Check & Real-Time SSE Push
+  const handleOrderSuccess = async (
+    newOrder: Order
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await pushOrderToServer(newOrder);
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: res.error || (language === 'bn' ? 'অর্ডার জমা দেওয়া যায়নি।' : 'Order failed.')
+      };
+    }
+
+    const savedOrder = res.order || newOrder;
+
+    setMyOrderIds((prev) => (prev.includes(savedOrder.id) ? prev : [savedOrder.id, ...prev]));
     setOrders((prev) => {
-      if (prev.some((o) => o.id === newOrder.id)) return prev;
-      return [newOrder, ...prev];
+      if (prev.some((o) => o.id === savedOrder.id)) return prev;
+      return [savedOrder, ...prev];
     });
 
-    // Zero-lag push to backend server (pushes SSE event immediately to admin's devices)
-    void pushOrderToServer(newOrder).then(() => {
-      if (newOrder.creditUsed && newOrder.creditUsed > 0) {
-        fetchWallet(walletKey).then((w) => {
-          if (w) setWallet(w);
-        });
-      }
-    });
+    if (savedOrder.creditUsed && savedOrder.creditUsed > 0) {
+      fetchWallet(walletKey).then((w) => {
+        if (w) setWallet(w);
+      });
+    }
 
     // Broadcast instantly to local browser tabs
-    broadcastNewOrder(newOrder);
+    broadcastNewOrder(savedOrder);
 
     // Show instant live notification banner
-    setRecentLiveOrder(newOrder);
+    setRecentLiveOrder(savedOrder);
     setShowLiveOrderBanner(true);
     setTimeout(() => setShowLiveOrderBanner(false), 8000);
 
@@ -871,7 +1022,24 @@ export default function App() {
     if (isCartOpen) {
       closeCart();
     }
-    openConfirmedOrder(newOrder);
+    openConfirmedOrder(savedOrder);
+    return { ok: true };
+  };
+
+  const handleCustomerCancelOrder = async (
+    orderId: string,
+    reason?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await cancelOrderByCustomer(orderId, {
+      customerId: currentUser?.id,
+      customerPhone: currentUser?.type === 'phone' ? currentUser.identifier : undefined,
+      cancelReason: reason
+    });
+    if (!res.ok || !res.order) {
+      return { ok: false, error: res.error };
+    }
+    setOrders((prev) => prev.map((o) => (o.id === res.order!.id ? res.order! : o)));
+    return { ok: true };
   };
 
   const handleUpdateOrderStatus = (
@@ -1014,13 +1182,16 @@ export default function App() {
     void updateProductOnServer(productId, { approvalStatus: 'rejected' });
   };
 
-  // Filtered Products for Catalog
-  const filteredProducts = useMemo(() => {
-    let list = products.filter((p) => {
-      // Normal users only see approved products or admin products
+  const approvedProducts = useMemo(() => {
+    return products.filter((p) => {
       if (isAdmin) return true;
       return p.approvalStatus === 'approved' || !p.approvalStatus;
     });
+  }, [products, isAdmin]);
+
+  // Filtered & Sorted Products for Catalog
+  const filteredProducts = useMemo(() => {
+    let list = [...approvedProducts];
 
     // Category filter
     if (selectedCategory !== 'সব পণ্য') {
@@ -1033,28 +1204,75 @@ export default function App() {
       list = list.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
+          (p.titleEn && p.titleEn.toLowerCase().includes(q)) ||
+          getProductTitle(p, language).toLowerCase().includes(q) ||
           p.description.toLowerCase().includes(q) ||
+          (p.descriptionEn && p.descriptionEn.toLowerCase().includes(q)) ||
           p.category.toLowerCase().includes(q) ||
           (p.badge && p.badge.toLowerCase().includes(q))
       );
     }
 
-    // Secondary sub-tab filter (All | Deals | 5-Star Rated | Best-Selling Items)
+    // Secondary sub-tab filter
     if (activeSubTab === 'deals') {
       list = list.filter((p) => p.lightningDeal || (p.badge && p.badge.includes('SALE')));
     } else if (activeSubTab === '5-star') {
       list = list.filter((p) => (p.rating || 5) >= 4.8);
     } else if (activeSubTab === 'best-selling') {
       list = list.filter((p) => p.soldCount || (p.badge && p.badge.includes('বিক্রয়')));
+    } else if (activeSubTab === 'wishlist') {
+      list = list.filter((p) => wishlistIds.includes(p.id));
+    }
+
+    // Sorting
+    if (sortBy === 'price-asc') {
+      list = [...list].sort((a, b) => a.price - b.price);
+    } else if (sortBy === 'price-desc') {
+      list = [...list].sort((a, b) => b.price - a.price);
+    } else if (sortBy === 'rating') {
+      list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    } else if (sortBy === 'discount') {
+      list = [...list].sort((a, b) => {
+        const discA = a.originalPrice && a.originalPrice > a.price ? (a.originalPrice - a.price) / a.originalPrice : 0;
+        const discB = b.originalPrice && b.originalPrice > b.price ? (b.originalPrice - b.price) / b.originalPrice : 0;
+        return discB - discA;
+      });
     }
 
     return list;
-  }, [products, selectedCategory, searchQuery, activeSubTab, isAdmin]);
+  }, [approvedProducts, selectedCategory, searchQuery, activeSubTab, sortBy, wishlistIds, language]);
 
-  // Lightning Deals List for Horizontal Carousel
+  const recentlyViewedProducts = useMemo(() => {
+    const map = new Map(approvedProducts.map((p) => [p.id, p]));
+    return recentlyViewedIds.map((id) => map.get(id)).filter(Boolean) as Product[];
+  }, [approvedProducts, recentlyViewedIds]);
+
+  // Lightning Deals List for Horizontal Carousel (approved only)
   const lightningDeals = useMemo(() => {
-    return products.filter((p) => p.lightningDeal || (p.badge && p.badge.includes('SALE'))).slice(0, 8);
-  }, [products]);
+    return approvedProducts
+      .filter((p) => p.lightningDeal || (p.badge && p.badge.includes('SALE')))
+      .slice(0, 8);
+  }, [approvedProducts]);
+
+  const clearanceSpotlight = useMemo(() => {
+    const discounted = [...approvedProducts]
+      .filter((p) => p.originalPrice && p.originalPrice > p.price)
+      .sort((a, b) => {
+        const da = a.originalPrice ? (a.originalPrice - a.price) / a.originalPrice : 0;
+        const db = b.originalPrice ? (b.originalPrice - b.price) / b.originalPrice : 0;
+        return db - da;
+      });
+    return discounted[0] || approvedProducts[0];
+  }, [approvedProducts]);
+
+  const lightningSpotlight = useMemo(() => {
+    return (
+      lightningDeals.find((d) => d.id !== clearanceSpotlight?.id) ||
+      lightningDeals[0] ||
+      approvedProducts[1] ||
+      approvedProducts[0]
+    );
+  }, [lightningDeals, clearanceSpotlight, approvedProducts]);
 
   // Current user's agent application
   const myAgentApplication = useMemo(() => {
@@ -1073,10 +1291,20 @@ export default function App() {
 
   return (
     <div className={`min-h-screen flex flex-col font-sans transition-colors duration-200 ${isDark ? 'dark bg-slate-950 text-slate-100' : 'bg-[#f7f7f7] text-slate-900'}`}>
-      
+      {!isOnline && (
+        <OfflineBanner
+          language={language}
+          onRetrySuccess={() => {
+            setIsOnline(true);
+            setShowOnlineToast(true);
+            setTimeout(() => setShowOnlineToast(false), 3500);
+          }}
+        />
+      )}
+
       {activeNavTab === 'home' && (
         <>
-          {/* 1. Authentic TEMU Header matching user screenshot */}
+          {/* 1. Authentic TEMU Header */}
           <Header
             currentUser={currentUser}
             onLoginClick={() => openAuth('login', 'gmail')}
@@ -1095,39 +1323,139 @@ export default function App() {
             onDownloadClick={openDownloadModal}
             cartCount={cartItems.reduce((sum, item) => sum + item.quantity, 0)}
             orderCount={orders.length}
-        onSelectCategory={setSelectedCategory}
-        activeCategory={selectedCategory}
-        theme={theme}
-        onThemeToggle={handleThemeToggle}
-        language={language}
-        onLanguageChange={handleLanguageChange}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        products={products}
-        onProductSelect={openQuickOrder}
-        isOnline={isOnline}
-        isMenuDrawerOpen={isMenuDrawerOpen}
-        onOpenMenuDrawer={openMenuDrawer}
-        onCloseMenuDrawer={closeMenuDrawer}
-        onSearchClick={openSearchModal}
-        onOpenLanguageSelector={openLanguageSelector}
-        onOpenPrivacy={() => openTrustTab('privacy')}
-        onOpenGuarantee={(tab) => openTrustTab(tab)}
-      />
+            onSelectCategory={setSelectedCategory}
+            activeCategory={selectedCategory}
+            theme={theme}
+            onThemeToggle={handleThemeToggle}
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            products={products}
+            onProductSelect={openProductDetail}
+            isOnline={isOnline}
+            isMenuDrawerOpen={isMenuDrawerOpen}
+            onOpenMenuDrawer={openMenuDrawer}
+            onCloseMenuDrawer={closeMenuDrawer}
+            onSearchClick={openSearchModal}
+            onOpenLanguageSelector={openLanguageSelector}
+            onOpenPrivacy={() => openTrustTab('privacy')}
+            onOpenGuarantee={(tab) => openTrustTab(tab)}
+          />
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4">
-        
+
+        {/* 1B. Dual Hero Deal Cards: Clearance deals + Lightning deals (Screenshot 6) */}
+        {clearanceSpotlight && lightningSpotlight && (
+          <section className="mb-3.5 grid grid-cols-2 gap-2.5 sm:gap-3.5">
+            {/* Left Warm Gold Card: Clearance deals */}
+            <div
+              onClick={() => {
+                setSelectedCategory('সব পণ্য');
+                setActiveSubTab('all');
+                setSortBy('discount');
+                document.getElementById('product-catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-[#fef3c7] via-[#fde68a] to-[#fffbeb] dark:from-amber-950/60 dark:via-amber-900/40 dark:to-slate-900 border border-amber-200 dark:border-amber-800/60 cursor-pointer hover:shadow-md transition-all flex flex-col"
+            >
+              <div className="flex items-center justify-center gap-1 text-xs sm:text-sm font-black text-[#991b1b] dark:text-amber-300 mb-2">
+                <Flame className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span className="truncate">
+                  {language === 'bn' ? 'ক্লিয়ারেন্স ডিলস' : 'Clearance deals'}
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+              </div>
+
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openProductDetail(clearanceSpotlight);
+                }}
+                className="relative aspect-square w-full rounded-xl overflow-hidden bg-white dark:bg-slate-800 border border-amber-200/70 dark:border-slate-700"
+              >
+                <img
+                  src={clearanceSpotlight.image}
+                  alt={getProductTitle(clearanceSpotlight, language)}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
+              <div className="mt-2 flex items-baseline justify-center gap-1.5 tabular-nums">
+                <span className="text-sm sm:text-base font-black text-[#b91c1c] dark:text-[#fb7701]">
+                  {formatTaka(clearanceSpotlight.price, language)}
+                </span>
+                {clearanceSpotlight.originalPrice && clearanceSpotlight.originalPrice > clearanceSpotlight.price && (
+                  <span className="text-[11px] text-slate-500 line-through font-bold">
+                    {formatTaka(clearanceSpotlight.originalPrice, language)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Right Warm Cream/Orange Card: Lightning deals */}
+            <div
+              onClick={() => {
+                setSelectedCategory('সব পণ্য');
+                setActiveSubTab('deals');
+                document.getElementById('product-catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-[#fef9c3] via-[#fef08a] to-[#fffbeb] dark:from-orange-950/60 dark:via-amber-900/30 dark:to-slate-900 border border-amber-200 dark:border-orange-800/60 cursor-pointer hover:shadow-md transition-all flex flex-col"
+            >
+              <div className="flex items-center justify-center gap-1 text-xs sm:text-sm font-black text-[#9a3412] dark:text-orange-300 mb-2">
+                <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span className="truncate">{t('lightningDeals', language)}</span>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+              </div>
+
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openProductDetail(lightningSpotlight);
+                }}
+                className="relative aspect-square w-full rounded-xl overflow-hidden bg-white dark:bg-slate-800 border border-amber-200/70 dark:border-slate-700"
+              >
+                <img
+                  src={lightningSpotlight.image}
+                  alt={getProductTitle(lightningSpotlight, language)}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
+              <div className="mt-2 flex items-baseline justify-center gap-1.5 tabular-nums">
+                <span className="text-sm sm:text-base font-black text-[#fb7701]">
+                  {formatTaka(lightningSpotlight.price, language)}
+                </span>
+                {lightningSpotlight.originalPrice && lightningSpotlight.originalPrice > lightningSpotlight.price && (
+                  <span className="text-[11px] text-slate-500 line-through font-bold">
+                    {formatTaka(lightningSpotlight.originalPrice, language)}
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* 2. Lightning deals section */}
         <section className="mb-4 bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory('সব পণ্য');
+                setActiveSubTab('deals');
+                document.getElementById('product-catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
+            >
               <Zap className="w-5 h-5 text-black dark:text-white fill-black dark:fill-white" />
-              <h3 className="text-base sm:text-lg font-black tracking-tight text-slate-950 dark:text-white flex items-center gap-1 cursor-pointer">
+              <h3 className="text-base sm:text-lg font-black tracking-tight text-slate-950 dark:text-white flex items-center gap-1">
                 <span>{t('lightningDeals', language)}</span>
                 <ChevronRight className="w-4 h-4 text-slate-400" />
               </h3>
-            </div>
+            </button>
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {t('limitedTimeOffers', language)}
             </span>
@@ -1146,6 +1474,7 @@ export default function App() {
                   <img
                     src={deal.image}
                     alt={getProductTitle(deal, language)}
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   {deal.stockLeft && (
@@ -1186,9 +1515,48 @@ export default function App() {
           </div>
         </section>
 
-        {/* 3. Secondary Sub-Filter Row */}
-        <section className="mb-3.5 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-6 sm:gap-8 overflow-x-auto scrollbar-none whitespace-nowrap text-xs sm:text-sm font-bold pb-2">
+        {/* Recently Viewed Horizontal Strip */}
+        {recentlyViewedProducts.length > 0 && (
+          <section className="mb-4 bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <div className="flex items-center justify-between mb-2.5">
+              <h3 className="text-sm sm:text-base font-black text-slate-950 dark:text-white flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-[#fb7701]" />
+                <span>{language === 'bn' ? 'সম্প্রতি দেখা পণ্য' : 'Recently Viewed'}</span>
+              </h3>
+            </div>
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+              {recentlyViewedProducts.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openProductDetail(item)}
+                  className="w-28 sm:w-32 shrink-0 bg-[#fafafa] dark:bg-slate-800/80 rounded-xl overflow-hidden border border-slate-200/70 dark:border-slate-700/80 text-left cursor-pointer hover:shadow-sm transition-all"
+                >
+                  <div className="aspect-square bg-slate-100 dark:bg-slate-700 overflow-hidden">
+                    <img
+                      src={item.image}
+                      alt={getProductTitle(item, language)}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="p-2">
+                    <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">
+                      {getProductTitle(item, language)}
+                    </div>
+                    <div className="text-xs font-black text-[#fb7701] mt-0.5">
+                      {formatTaka(item.price, language)}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 3. Secondary Sub-Filter Row + Wishlist + Sort */}
+        <section className="mb-3.5 border-b border-slate-200 dark:border-slate-800 pb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-5 sm:gap-7 overflow-x-auto scrollbar-none whitespace-nowrap text-xs sm:text-sm font-bold">
             <button
               onClick={() => setActiveSubTab('all')}
               className={`relative py-1 cursor-pointer transition-colors ${
@@ -1247,6 +1615,43 @@ export default function App() {
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-950 dark:bg-white rounded-full" />
               )}
             </button>
+
+            <button
+              onClick={() => setActiveSubTab('wishlist')}
+              className={`relative py-1 flex items-center gap-1 cursor-pointer transition-colors ${
+                activeSubTab === 'wishlist'
+                  ? 'text-rose-600 dark:text-rose-400 font-extrabold'
+                  : 'text-slate-800 hover:text-rose-600 dark:text-slate-200 dark:hover:text-rose-400 font-bold'
+              }`}
+            >
+              <Heart className={`w-3.5 h-3.5 ${wishlistIds.length > 0 ? 'fill-rose-500 text-rose-500' : ''}`} />
+              <span>{language === 'bn' ? 'উইশলিস্ট' : 'Wishlist'}</span>
+              {wishlistIds.length > 0 && (
+                <span className="text-[10px] font-black text-rose-600 dark:text-rose-400">
+                  ({toBengaliNumber(wishlistIds.length, language)})
+                </span>
+              )}
+              {activeSubTab === 'wishlist' && (
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-rose-500 rounded-full" />
+              )}
+            </button>
+          </div>
+
+          {/* Sort Select */}
+          <div className="flex items-center gap-1.5 text-xs">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              aria-label="Sort products"
+              className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-[#fb7701]"
+            >
+              <option value="recommended">{language === 'bn' ? 'জনপ্রিয়' : 'Recommended'}</option>
+              <option value="price-asc">{language === 'bn' ? 'কম থেকে বেশি দাম' : 'Price: Low to High'}</option>
+              <option value="price-desc">{language === 'bn' ? 'বেশি থেকে কম দাম' : 'Price: High to Low'}</option>
+              <option value="rating">{language === 'bn' ? 'সেরা রেটিং' : 'Top Rated'}</option>
+              <option value="discount">{language === 'bn' ? 'সর্বোচ্চ ছাড়' : 'Biggest Discount'}</option>
+            </select>
           </div>
         </section>
 
@@ -1294,15 +1699,17 @@ export default function App() {
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
               {filteredProducts.map((product) => (
                 <ProductGridCard
-                  key={product.id}
+                  key={`${product.id}-${reviewsVersion}`}
                   product={product}
                   language={language}
                   onProductClick={openProductDetail}
-                  onOrderClick={openQuickOrder}
+                  onOrderClick={(p) => openQuickOrder(p)}
                   onAddToCart={openVariantSheet}
                   onEditClick={(p) => openProductForm(p)}
                   onDeleteClick={handleDeleteProduct}
                   onReviewClick={openReviewModal}
+                  isWishlisted={wishlistIds.includes(product.id)}
+                  onToggleWishlist={toggleWishlist}
                   isAdmin={isAdmin}
                 />
               ))}
@@ -1321,33 +1728,37 @@ export default function App() {
     </>
   )}
 
-  {/* 2. Authentic Categories Page matching Screenshots 5 & 6 */}
+  {/* 2. Authentic Categories Page */}
   {activeNavTab === 'categories' && (
     <div className="flex-1 pb-20">
       <TemuCategoriesView
-        products={products}
+        products={approvedProducts}
         onSelectCategory={(category) => {
           setSelectedCategory(category);
           setActiveNavTab('home');
         }}
         onOpenSearch={openSearchModal}
+        onClaimFreeGift={() => {
+          void handleClaimFreeGift();
+          setActiveNavTab('you');
+        }}
         language={language}
       />
     </div>
   )}
 
-  {/* 3. Authentic You / Profile Page matching Screenshot 7 */}
+  {/* 3. Authentic You / Profile Page */}
   {activeNavTab === 'you' && (
     <div className="flex-1 pb-20">
       <TemuYouView
         currentUser={currentUser}
         orders={orders}
-        products={products}
+        products={approvedProducts}
         onOpenOrders={openCustomerOrders}
         onOpenSettings={openSettings}
         onOpenMessages={() => openMessages('inbox')}
         onOpenProductDetail={openProductDetail}
-        onQuickOrder={openQuickOrder}
+        onQuickOrder={(p) => openQuickOrder(p)}
         onAddToCart={openVariantSheet}
         onOpenReviews={openReviewModal}
         onOpenLogin={() => openAuth('login', 'gmail')}
@@ -1359,27 +1770,40 @@ export default function App() {
         onClaimFreeGift={handleClaimFreeGift}
         walletBalance={wallet?.balance || 0}
         freeGiftClaimed={Boolean(wallet?.claimedPromos?.includes('FREE_GIFT_50'))}
+        wishlistCount={wishlistIds.length}
+        wishlistIds={wishlistIds}
+        onToggleWishlist={toggleWishlist}
+        onOpenWishlist={() => {
+          setActiveNavTab('home');
+          setActiveSubTab('wishlist');
+        }}
+        onSelectPromoDeal={(tab) => {
+          setActiveNavTab('home');
+          setActiveSubTab(tab);
+        }}
         language={language}
       />
     </div>
   )}
 
-  {/* 4. Authentic Cart Page matching Screenshots 1 & 3 */}
+  {/* 4. Authentic Cart Page */}
   {activeNavTab === 'cart' && (
     <div className="flex-1 pb-20">
       <TemuCartView
         cartItems={cartItems}
-        products={products}
+        products={approvedProducts}
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
-        onClearCart={handleClearCart}
-        onCheckout={openCart}
+        onClearCart={() => handleClearCart()}
+        onCheckout={(selectedItems) => openCartWithSelection(selectedItems, true)}
         onBackToHome={() => setActiveNavTab('home')}
         onProductClick={openProductDetail}
-        onOrderClick={openQuickOrder}
+        onOrderClick={(p) => openQuickOrder(p)}
         onAddToCart={openVariantSheet}
         onOpenReviews={openReviewModal}
         onOpenTrustTab={openTrustTab}
+        wishlistIds={wishlistIds}
+        onToggleWishlist={toggleWishlist}
         language={language}
       />
     </div>
@@ -1389,7 +1813,7 @@ export default function App() {
   {activeNavTab === 'home' && cartItems.length > 0 && !isCartOpen && (
     <button
       onClick={() => setActiveNavTab('cart')}
-      className="fixed bottom-20 right-4 z-40 bg-[#fb7701] hover:bg-[#e65100] text-white p-3.5 rounded-full shadow-2xl flex items-center gap-2 animate-bounce cursor-pointer"
+      className="fixed bottom-20 right-4 z-40 bg-[#fb7701] hover:bg-[#e65100] text-white p-3.5 rounded-full shadow-2xl flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
       title={t('cart', language)}
     >
       <ShoppingBag className="w-6 h-6" />
@@ -1410,7 +1834,7 @@ export default function App() {
       <ShieldCheck className="w-4 h-4 text-white" />
       <span>{t('navAdmin', language)}</span>
       {orders.filter((o) => o.status === 'pending').length > 0 && (
-        <span className="bg-red-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
+        <span className="bg-red-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
           {toBengaliNumber(orders.filter((o) => o.status === 'pending').length, language)}
         </span>
       )}
@@ -1431,14 +1855,14 @@ export default function App() {
     }}
   />
 
-  {/* Temu Variant Selection Bottom Sheet matching Screenshot 2 */}
+  {/* Temu Variant Selection Bottom Sheet */}
   <TemuVariantSheet
     isOpen={!!variantSheetProduct}
     onClose={closeVariantSheet}
     product={variantSheetProduct}
-    onConfirm={() => {
+    onConfirm={(selectedOptions) => {
       if (variantSheetProduct) {
-        handleAddToCart(variantSheetProduct);
+        handleAddToCart(variantSheetProduct, selectedOptions);
         closeVariantSheet();
       }
     }}
@@ -1447,13 +1871,13 @@ export default function App() {
 
       {/* MODALS - All with Step-by-Step Hardware Back Button & Gesture Support */}
 
-      {/* Temu Full-Screen Search Modal matching user screenshot */}
+      {/* Temu Full-Screen Search Modal */}
       <TemuSearchModal
         isOpen={isSearchModalOpen}
         onClose={closeSearchModal}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        products={products}
+        products={approvedProducts}
         onProductClick={(prod) => {
           closeSearchModal();
           openProductDetail(prod);
@@ -1462,7 +1886,7 @@ export default function App() {
           closeSearchModal();
           openQuickOrder(prod);
         }}
-        onAddToCart={handleAddToCart}
+        onAddToCart={(prod) => handleAddToCart(prod)}
         language={language}
       />
 
@@ -1470,16 +1894,25 @@ export default function App() {
       <ProductDetailModal
         isOpen={!!detailProduct}
         product={detailProduct}
+        allProducts={approvedProducts}
+        currentUser={currentUser}
         onClose={closeProductDetail}
-        onOrderNow={(prod) => {
+        onOrderNow={(prod, variant, qty) => {
           closeProductDetail();
-          openQuickOrder(prod);
+          openQuickOrder(prod, variant, qty);
         }}
-        onAddToCart={handleAddToCart}
+        onAddToCart={(prod, variant, qty) => handleAddToCart(prod, variant, qty)}
         onOpenReviews={(prod) => {
           closeProductDetail();
           openReviewModal(prod);
         }}
+        onSelectProduct={openProductDetail}
+        onOpenSearch={openSearchModal}
+        onReviewAdded={() => setReviewsVersion((v) => v + 1)}
+        isWishlisted={detailProduct ? wishlistIds.includes(detailProduct.id) : false}
+        onToggleWishlist={toggleWishlist}
+        wishlistIds={wishlistIds}
+        publicSiteUrl={supportConfig.publicSiteUrl}
         language={language}
       />
 
@@ -1488,16 +1921,22 @@ export default function App() {
         isOpen={isCartOpen}
         onClose={closeCart}
         cartItems={cartItems}
+        checkoutItems={checkoutSelection?.items}
+        startInCheckout={checkoutSelection?.startInCheckout || false}
         language={language}
+        currentUser={currentUser}
         walletBalance={wallet?.balance || 0}
         walletKey={walletKey}
+        isOnline={isOnline}
+        bkashNumber={supportConfig.bkashNumber}
+        nagadNumber={supportConfig.nagadNumber}
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
         onClearCart={handleClearCart}
         onCheckoutSuccess={handleOrderSuccess}
       />
 
-      {/* 1-Tap Quick Cash on Delivery Order Modal */}
+      {/* 1-Tap Quick Order Modal (COD / bKash / Nagad) */}
       {quickOrderProduct && (
         <QuickOrderModal
           onClose={closeQuickOrder}
@@ -1507,6 +1946,11 @@ export default function App() {
           currentUser={currentUser}
           walletBalance={wallet?.balance || 0}
           walletKey={walletKey}
+          initialVariant={quickOrderVariant}
+          initialQuantity={quickOrderQuantity}
+          isOnline={isOnline}
+          bkashNumber={supportConfig.bkashNumber}
+          nagadNumber={supportConfig.nagadNumber}
         />
       )}
 
@@ -1515,6 +1959,7 @@ export default function App() {
         <OrderConfirmationModal
           onClose={closeConfirmedOrder}
           order={confirmedOrder}
+          supportWhatsapp={supportConfig.supportWhatsapp}
           language={language}
         />
       )}
@@ -1576,19 +2021,22 @@ export default function App() {
         language={language}
       />
 
-      {/* Customer Orders History Modal (Matches Screenshots 1 & 2) */}
+      {/* Customer Orders History Modal (Privacy-scoped) */}
       <CustomerOrdersModal
         isOpen={isCustomerOrdersOpen}
         onClose={closeCustomerOrders}
         currentUser={currentUser}
         orders={orders}
         products={products}
+        myOrderIds={myOrderIds}
+        isAdmin={isAdmin}
         onReorderProduct={(title) => {
           const match = products.find((p) => p.title === title || p.titleEn === title);
           if (match) {
             handleAddToCart(match);
           }
         }}
+        onCancelOrder={handleCustomerCancelOrder}
         language={language}
       />
 
@@ -1597,12 +2045,12 @@ export default function App() {
         isOpen={isMessagesOpen}
         initialSection={messagesSection}
         onClose={closeMessages}
-        products={products}
+        products={approvedProducts}
         wallet={wallet}
         walletKey={walletKey}
         onWalletUpdated={(updatedWallet) => setWallet(updatedWallet)}
         onOpenProductDetail={openProductDetail}
-        onQuickOrder={openQuickOrder}
+        onQuickOrder={(p) => openQuickOrder(p)}
         onAddToCart={openVariantSheet}
         onOpenReviews={openReviewModal}
         onOpenOrders={() => {
@@ -1620,11 +2068,13 @@ export default function App() {
         onClose={closeSettings}
         currentUser={currentUser}
         onLogout={handleLogout}
+        onAccountDeleted={handleLogout}
         language={language}
         onOpenLanguageSelector={openLanguageSelector}
         isAdmin={isAdmin}
         onOpenAdminPanel={openAdminPanel}
         onOpenTrustTab={openTrustTab}
+        publicSiteUrl={supportConfig.publicSiteUrl}
       />
 
       {/* Security & Privacy / Guaranteed Refund / Delivery Guarantee Modal */}
@@ -1675,7 +2125,7 @@ export default function App() {
         onClose={closeUserProfile}
         currentUser={currentUser}
         orders={orders}
-        products={products}
+        products={approvedProducts}
         onOpenOrders={() => {
           closeUserProfile();
           openCustomerOrders();
@@ -1687,12 +2137,20 @@ export default function App() {
         onOpenMessages={() => openMessages('inbox')}
         onOpenSettings={openSettings}
         onOpenProductDetail={openProductDetail}
-        onQuickOrder={openQuickOrder}
+        onQuickOrder={(p) => openQuickOrder(p)}
         onAddToCart={openVariantSheet}
         onOpenReviews={openReviewModal}
         onLogout={handleLogout}
         onOpenLogin={() => openAuth('login', 'gmail')}
         onUserUpdated={(updated) => setCurrentUserSession(updated)}
+        walletBalance={wallet?.balance || 0}
+        wishlistIds={wishlistIds}
+        onToggleWishlist={toggleWishlist}
+        onOpenWishlist={() => {
+          closeUserProfile();
+          setActiveNavTab('home');
+          setActiveSubTab('wishlist');
+        }}
         language={language}
       />
 
@@ -1704,7 +2162,7 @@ export default function App() {
           product={reviewProduct}
           currentUser={currentUser}
           language={language}
-          onReviewAdded={() => {}}
+          onReviewAdded={() => setReviewsVersion((v) => v + 1)}
         />
       )}
 
@@ -1712,7 +2170,8 @@ export default function App() {
       <PWAInstallModal
         isOpen={isDownloadModalOpen}
         onClose={closeDownloadModal}
-        products={products}
+        products={approvedProducts}
+        publicSiteUrl={supportConfig.publicSiteUrl}
         language={language}
       />
 
@@ -1720,12 +2179,12 @@ export default function App() {
       {showLiveOrderBanner && recentLiveOrder && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[1000002] max-w-md w-[92vw] bg-slate-900/98 text-white p-3 sm:p-3.5 rounded-2xl shadow-2xl border-2 border-[#fb7701] backdrop-blur-md flex items-center justify-between gap-3 animate-in slide-in-from-top duration-300">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#fb7701] flex items-center justify-center text-white shrink-0 animate-bounce shadow">
+            <div className="w-9 h-9 rounded-xl bg-[#fb7701] flex items-center justify-center text-white shrink-0 shadow">
               <BellRing className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded uppercase tracking-wider animate-pulse">
+                <span className="text-[10px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded uppercase tracking-wider">
                   {language === 'bn' ? 'নতুন অর্ডার!' : 'New Order!'}
                 </span>
                 <span className="text-xs font-bold truncate">{recentLiveOrder.customerName}</span>
@@ -1773,18 +2232,6 @@ export default function App() {
           <ArrowLeft className="w-4 h-4 text-[#fb7701]" />
           <span>{t('exitPrompt', language)}</span>
         </div>
-      )}
-
-      {/* Strict Online-Only Blocking Overlay - Completely blocks app usage when disconnected */}
-      {!isOnline && (
-        <OfflineBlocker
-          language={language}
-          onRetrySuccess={() => {
-            setIsOnline(true);
-            setShowOnlineToast(true);
-            setTimeout(() => setShowOnlineToast(false), 3500);
-          }}
-        />
       )}
 
       {/* Live Internet Restored Toast Notification */}

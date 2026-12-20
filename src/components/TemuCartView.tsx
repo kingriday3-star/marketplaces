@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CartItem, Product } from '../types';
 import {
   ArrowLeft,
@@ -8,7 +8,6 @@ import {
   Lock,
   Truck,
   Check,
-  ChevronDown,
   ShoppingCart,
   ShoppingBag,
   ChevronRight
@@ -22,20 +21,23 @@ import {
   t
 } from '../utils/i18n';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { getCartItemKey } from '../utils/checkout';
 
 interface TemuCartViewProps {
   cartItems: CartItem[];
   products: Product[];
-  onUpdateQuantity: (productId: string, quantity: number) => void;
-  onRemoveItem: (productId: string) => void;
+  onUpdateQuantity: (targetKey: string, delta: number) => void;
+  onRemoveItem: (targetKey: string) => void;
   onClearCart: () => void;
-  onCheckout: () => void;
+  onCheckout: (selectedItems: CartItem[]) => void;
   onBackToHome: () => void;
   onProductClick: (product: Product) => void;
   onOrderClick: (product: Product) => void;
   onAddToCart: (product: Product) => void;
   onOpenReviews: (product: Product) => void;
   onOpenTrustTab?: (tab: 'privacy' | 'refund' | 'delivery') => void;
+  wishlistIds?: string[];
+  onToggleWishlist?: (product: Product) => void;
   language?: SupportedLanguage;
 }
 
@@ -52,13 +54,28 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
   onAddToCart,
   onOpenReviews,
   onOpenTrustTab,
+  wishlistIds = [],
+  onToggleWishlist,
   language = 'bn'
 }) => {
-  const [selectedItemIds, setSelectedItemIds] = useState<string[]>(
-    cartItems.map((item) => item.product.id)
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>(() =>
+    cartItems.map((item) => getCartItemKey(item.product.id, item.selectedVariant))
   );
   const [activeTab, setActiveTab] = useState<'all' | 'selected'>('all');
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  useEffect(() => {
+    const currentKeys = cartItems.map((item) =>
+      getCartItemKey(item.product.id, item.selectedVariant)
+    );
+    setSelectedItemIds((prev) => {
+      const preserved = prev.filter((k) => currentKeys.includes(k));
+      const newlyAdded = currentKeys.filter((k) => !prev.includes(k));
+      if (preserved.length === prev.length && newlyAdded.length === 0) return prev;
+      return [...preserved, ...newlyAdded];
+    });
+  }, [cartItems]);
 
   const baseLang = resolveBaseLang(language);
   const isBn = baseLang === 'bn';
@@ -71,20 +88,22 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
     if (allSelected) {
       setSelectedItemIds([]);
     } else {
-      setSelectedItemIds(cartItems.map((item) => item.product.id));
+      setSelectedItemIds(
+        cartItems.map((item) => getCartItemKey(item.product.id, item.selectedVariant))
+      );
     }
   };
 
-  const handleToggleItem = (id: string) => {
-    if (selectedItemIds.includes(id)) {
-      setSelectedItemIds(selectedItemIds.filter((i) => i !== id));
+  const handleToggleItem = (key: string) => {
+    if (selectedItemIds.includes(key)) {
+      setSelectedItemIds(selectedItemIds.filter((i) => i !== key));
     } else {
-      setSelectedItemIds([...selectedItemIds, id]);
+      setSelectedItemIds([...selectedItemIds, key]);
     }
   };
 
   const selectedCartItems = cartItems.filter((item) =>
-    selectedItemIds.includes(item.product.id)
+    selectedItemIds.includes(getCartItemKey(item.product.id, item.selectedVariant))
   );
 
   const subtotal = selectedCartItems.reduce(
@@ -101,6 +120,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
       <div className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3.5 py-3 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={onBackToHome}
             className="p-1 rounded-full text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer active:scale-95"
             title={t('back', language)}
@@ -110,6 +130,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
 
           {cartItems.length > 0 && (
             <button
+              type="button"
               onClick={handleToggleSelectAll}
               className="flex items-center gap-1.5 cursor-pointer text-xs font-bold"
             >
@@ -131,13 +152,40 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
           {t('cart', language)} ({toBengaliNumber(cartItems.length, language)})
         </h1>
 
-        <button
-          onClick={onClearCart}
-          className="p-1 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          title={t('clearSearchBtn', language)}
-        >
-          <List className="w-5 h-5 stroke-[2.2]" />
-        </button>
+        {cartItems.length > 0 ? (
+          confirmClear ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onClearCart();
+                  setConfirmClear(false);
+                }}
+                className="px-2 py-1 rounded-lg bg-red-600 text-white text-[10px] font-bold cursor-pointer"
+              >
+                {isBn ? 'খালি করুন' : 'Clear'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-[10px] font-bold cursor-pointer"
+              >
+                {isBn ? 'না' : 'No'}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="p-1 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              title={isBn ? 'কার্ট খালি করুন' : 'Clear cart'}
+            >
+              <List className="w-5 h-5 stroke-[2.2]" />
+            </button>
+          )
+        ) : (
+          <div className="w-7" />
+        )}
       </div>
 
       {/* Free Shipping Top Alert Banner */}
@@ -155,6 +203,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
       {cartItems.length > 0 && (
         <div className="bg-white dark:bg-slate-900 px-4 py-2 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 text-xs font-bold">
           <button
+            type="button"
             onClick={() => setActiveTab('all')}
             className={`px-3 py-1 rounded-full border transition-all cursor-pointer ${
               activeTab === 'all'
@@ -165,6 +214,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
             {t('tabAll', language)} ({toBengaliNumber(cartItems.length, language)})
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('selected')}
             className={`px-3 py-1 rounded-full border transition-all cursor-pointer ${
               activeTab === 'selected'
@@ -200,6 +250,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                 : 'Add your favorite items to your cart'}
             </p>
             <button
+              type="button"
               onClick={onBackToHome}
               className="px-6 py-2.5 bg-[#fb7701] text-white text-xs font-black rounded-xl shadow-xs cursor-pointer active:scale-95"
             >
@@ -208,8 +259,9 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
           </div>
         ) : (
           displayedItems.map((item) => {
-            const isSelected = selectedItemIds.includes(item.product.id);
-            const discountPercent = item.product.originalPrice
+            const cartKey = getCartItemKey(item.product.id, item.selectedVariant);
+            const isSelected = selectedItemIds.includes(cartKey);
+            const discountPercent = item.product.originalPrice && item.product.originalPrice > item.product.price
               ? Math.round(
                   ((item.product.originalPrice - item.product.price) /
                     item.product.originalPrice) *
@@ -217,17 +269,17 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                 )
               : 40;
             const displayTitle = getProductTitle(item.product, language);
-            const hasErr = thumbErrors[item.product.id];
+            const hasErr = thumbErrors[cartKey];
 
             return (
               <div
-                key={item.product.id}
+                key={cartKey}
                 className="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200 dark:border-slate-800 shadow-xs flex items-start gap-2.5"
               >
                 {/* Item Checkbox */}
                 <button
                   type="button"
-                  onClick={() => handleToggleItem(item.product.id)}
+                  onClick={() => handleToggleItem(cartKey)}
                   className="mt-6 shrink-0 cursor-pointer"
                 >
                   <div
@@ -250,11 +302,12 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                     <img
                       src={item.product.image}
                       alt={displayTitle}
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                       onError={() =>
                         setThumbErrors((prev) => ({
                           ...prev,
-                          [item.product.id]: true
+                          [cartKey]: true
                         }))
                       }
                     />
@@ -282,7 +335,8 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                       {displayTitle}
                     </h4>
                     <button
-                      onClick={() => onRemoveItem(item.product.id)}
+                      type="button"
+                      onClick={() => onRemoveItem(cartKey)}
                       className="text-slate-400 hover:text-red-600 p-1 cursor-pointer shrink-0"
                       title={t('deleteProduct', language)}
                     >
@@ -290,10 +344,13 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                     </button>
                   </div>
 
-                  {/* Category chip */}
-                  <div className="mt-1 inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                    <span>{getCategoryName(item.product.category, language)}</span>
-                    <ChevronDown className="w-3 h-3 text-slate-400" />
+                  {/* Variant / Category chip */}
+                  <div className="mt-1 inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-700 dark:text-slate-300 max-w-full truncate">
+                    <span className="truncate">
+                      {item.selectedVariant
+                        ? `${item.selectedVariant.color} · ${item.selectedVariant.model}`
+                        : getCategoryName(item.product.category, language)}
+                    </span>
                   </div>
 
                   {/* Price & Quantity Row */}
@@ -312,17 +369,13 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                       </span>
                     </div>
 
-                    {/* Quantity Picker */}
+                    {/* Quantity Picker (passes delta -1 / +1) */}
                     <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-800 shadow-xs">
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdateQuantity(
-                            item.product.id,
-                            Math.max(1, item.quantity - 1)
-                          )
-                        }
-                        className="px-2 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                        disabled={item.quantity <= 1}
+                        onClick={() => onUpdateQuantity(cartKey, -1)}
+                        className="px-2 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         -
                       </button>
@@ -331,9 +384,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdateQuantity(item.product.id, item.quantity + 1)
-                        }
+                        onClick={() => onUpdateQuantity(cartKey, 1)}
                         className="px-2 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
                       >
                         +
@@ -429,6 +480,8 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                 onEditClick={() => {}}
                 onDeleteClick={() => {}}
                 onReviewClick={onOpenReviews}
+                isWishlisted={wishlistIds.includes(product.id)}
+                onToggleWishlist={onToggleWishlist}
                 isAdmin={false}
               />
             ))}
@@ -449,7 +502,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
           </div>
 
           <button
-            onClick={onCheckout}
+            onClick={() => onCheckout(selectedCartItems)}
             className="flex-1 max-w-xs py-3 px-5 bg-gradient-to-r from-[#fb7701] to-[#ff5000] hover:from-[#fa6c00] hover:to-[#ea4500] text-white font-black text-xs sm:text-sm rounded-full shadow-lg shadow-orange-500/25 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
           >
             <span>

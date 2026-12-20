@@ -118,9 +118,6 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
                   : 'text-slate-800 dark:text-slate-200 stroke-[2.2]'
               }`}
             />
-            <span className="absolute -top-1 -right-3.5 bg-[#fb7701] text-white text-[9px] font-black px-1.5 py-0.2 rounded-full shadow-xs">
-              {toBengaliNumber(99, language)}+
-            </span>
           </div>
           <span
             className={`text-[11px] mt-0.5 font-bold ${

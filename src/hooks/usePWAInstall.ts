@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
+import { getStoreBaseUrl } from '../utils/storeUrl';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-export function usePWAInstall() {
+export function usePWAInstall(customSiteUrl?: string) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() => {
     if (typeof window !== 'undefined' && (window as unknown as { deferredPWAInstallPrompt?: BeforeInstallPromptEvent }).deferredPWAInstallPrompt) {
       return (window as unknown as { deferredPWAInstallPrompt: BeforeInstallPromptEvent }).deferredPWAInstallPrompt;
@@ -17,14 +18,8 @@ export function usePWAInstall() {
   const [isIOS, setIsIOS] = useState(false);
   const [isIframe, setIsIframe] = useState(false);
 
-  // Standalone live production URL for direct mobile installation
-  const fallbackStandaloneUrl = 'https://ais-pre-kzmx5l3uac4a3lv7cxr3sf-870223207021.europe-west2.run.app';
-  const standaloneUrl =
-    typeof window !== 'undefined' &&
-    window.self === window.top &&
-    !window.location.hostname.includes('ais-dev')
-      ? window.location.origin
-      : fallbackStandaloneUrl;
+  // Clean single-origin live URL for direct mobile installation
+  const standaloneUrl = getStoreBaseUrl(customSiteUrl);
 
   useEffect(() => {
     // 1. Detect if inside an iframe (like AI Studio preview)
@@ -65,8 +60,12 @@ export function usePWAInstall() {
     window.addEventListener('pwa:can-install', handleCustomCanInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
 
-    // Check if auto-install was requested via URL parameter
-    if (window.location.search.includes('direct_install=true') || window.location.search.includes('install=1')) {
+    // Check if auto-install was requested via clean /install path or legacy query param
+    if (
+      window.location.pathname.replace(/\/+$/, '') === '/install' ||
+      window.location.search.includes('direct_install=true') ||
+      window.location.search.includes('install=1')
+    ) {
       setTimeout(() => {
         if ((window as unknown as { deferredPWAInstallPrompt?: BeforeInstallPromptEvent }).deferredPWAInstallPrompt) {
           (window as unknown as { deferredPWAInstallPrompt: BeforeInstallPromptEvent }).deferredPWAInstallPrompt.prompt().catch(() => {});
@@ -82,20 +81,11 @@ export function usePWAInstall() {
   }, []);
 
   const install = useCallback(async (): Promise<boolean> => {
-    // 1. If inside an iframe (like AI Studio preview), open the standalone app in new window/tab to trigger native install
-    if (typeof window !== 'undefined' && window.self !== window.top) {
-      try {
-        window.open(`${standaloneUrl}?direct_install=true`, '_blank');
-        return true;
-      } catch {
-        window.location.href = `${standaloneUrl}?direct_install=true`;
-        return true;
-      }
-    }
+    const promptEvent =
+      deferredPrompt ||
+      (typeof window !== 'undefined' &&
+        (window as unknown as { deferredPWAInstallPrompt?: BeforeInstallPromptEvent }).deferredPWAInstallPrompt);
 
-    // 2. Direct browser install prompt
-    const promptEvent = deferredPrompt || (typeof window !== 'undefined' && (window as unknown as { deferredPWAInstallPrompt?: BeforeInstallPromptEvent }).deferredPWAInstallPrompt);
-    
     if (promptEvent) {
       try {
         await promptEvent.prompt();

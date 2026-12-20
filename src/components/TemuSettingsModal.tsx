@@ -11,36 +11,48 @@ import {
   LogOut,
   Check,
   Copy,
-  CheckCircle2
+  CheckCircle2,
+  Trash2,
+  ExternalLink
 } from 'lucide-react';
 import { SupportedLanguage, LANGUAGES, resolveBaseLang, t } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
+import { deleteAccountOnServer } from '../utils/auth';
+import { getStoreBaseUrl } from '../utils/storeUrl';
 
 interface TemuSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentUser: User | null;
   onLogout: () => void;
+  onAccountDeleted?: () => void;
   language: SupportedLanguage;
   onOpenLanguageSelector: () => void;
   isAdmin?: boolean;
   onOpenAdminPanel?: () => void;
   onOpenTrustTab?: (tab: 'privacy' | 'refund' | 'delivery') => void;
+  publicSiteUrl?: string;
 }
 
 export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   isOpen,
   onClose,
+  currentUser,
   onLogout,
+  onAccountDeleted,
   language = 'bn',
   onOpenLanguageSelector,
   isAdmin = false,
   onOpenAdminPanel,
-  onOpenTrustTab
+  onOpenTrustTab,
+  publicSiteUrl
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [activeSubModal, setActiveSubModal] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   if (!isOpen) return null;
 
@@ -49,10 +61,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   const isAr = baseLang === 'ar';
 
   const activeLangObj = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
-  const appShareUrl =
-    typeof window !== 'undefined' && window.location.origin
-      ? window.location.origin
-      : 'https://ais-pre-kzmx5l3uac4a3lv7cxr3sf-870223207021.europe-west2.run.app';
+  const appShareUrl = getStoreBaseUrl(publicSiteUrl);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -88,23 +97,23 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
     <div className="fixed inset-0 z-50 bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 font-sans animate-in slide-in-from-right duration-200">
       {/* Header */}
       <div className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-xl mx-auto px-4 h-12 flex items-center">
+        <div className="max-w-4xl mx-auto px-4 h-12 flex items-center">
           <button
             onClick={onClose}
-            className="p-1 -ml-1 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -ml-2 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full flex items-center justify-center transition-colors cursor-pointer"
             title={t('back', language)}
           >
             <ArrowLeft className="w-6 h-6 stroke-[2.2]" />
           </button>
 
-          <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white ml-3">
+          <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white ml-2">
             {isBn ? 'সেটিংস' : isAr ? 'الإعدادات' : 'Settings'}
           </h1>
         </div>
       </div>
 
       {/* Main Body */}
-      <div className="flex-1 overflow-y-auto max-w-xl w-full mx-auto pb-24">
+      <div className="flex-1 overflow-y-auto max-w-4xl w-full mx-auto pb-24">
         {/* Top Account Protection Section */}
         <div className="p-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 space-y-3">
           <div>
@@ -338,6 +347,20 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
 
+          {currentUser && !isAdmin && (
+            <button
+              onClick={() => {
+                setDeletePassword('');
+                setDeleteError('');
+                setActiveSubModal('delete_account');
+              }}
+              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-red-50 dark:hover:bg-red-950/20 text-rose-600 transition-colors cursor-pointer"
+            >
+              <span>{isBn ? 'অ্যাকাউন্ট মুছে ফেলুন' : isAr ? 'حذف الحساب' : 'Delete account'}</span>
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+
           <button
             onClick={() => {
               onLogout();
@@ -353,67 +376,158 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
 
       {/* Sub Modals */}
       {activeSubModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3">
+        <div className="fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200 overflow-y-auto">
+          <div className="w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl p-5 border-0 sm:border border-slate-200 dark:border-slate-800 shadow-none sm:shadow-2xl space-y-3">
             <h3 className="text-sm font-black text-slate-900 dark:text-white capitalize">
-              {activeSubModal}
+              {activeSubModal === 'delete_account'
+                ? isBn ? 'অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলুন' : 'Delete Account Permanently'
+                : activeSubModal}
             </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              {activeSubModal === 'payment' &&
-                (isBn
-                  ? 'ক্যাশ অন ডেলিভারি (COD) প্রতিটি অর্ডারে সাপোর্ট করা হয়।'
-                  : isAr
-                  ? 'الدفع عند الاستلام متاح لجميع المنتجات.'
-                  : 'Cash on delivery is supported for all products.')}
-              {activeSubModal === 'about' &&
-                (isBn
-                  ? 'Market places - ১০০+ দেশের ভাষা সমর্থিত প্রফেশনাল অনলাইন মার্কেটপ্লেস।'
-                  : isAr
-                  ? 'Market places - متجر إلكتروني عالمي يدعم أكثر من 100 لغة.'
-                  : 'Market places - Multilingual global e-commerce storefront (v2.5.0).')}
-              {activeSubModal === 'terms' &&
-                (isBn
-                  ? 'Market places-এর ৫০ দিনের রিটার্ন পলিসি এবং নিরাপদ অর্ডার প্রটেকশন প্রযোজ্য।'
-                  : isAr
-                  ? 'تخضع جميع المشتريات لسياسة إرجاع لمدة 50 يوماً.'
-                  : 'All purchases are protected by a 50-day return policy and secure guarantees.')}
-              {activeSubModal === 'security' &&
-                (isBn
-                  ? 'আপনার সেশন ও পাসওয়ার্ড সম্পূর্ণ নিরাপদ এবং সুরক্ষিত।'
-                  : isAr
-                  ? 'جلستك وبيانات اعتمادك محمية ومشفرة بالكامل.'
-                  : 'Your session and credentials are protected and encrypted.')}
-              {activeSubModal === 'privacy' &&
-                (isBn
-                  ? 'আমরা কখনোই তৃতীয় পক্ষের সাথে আপনার ব্যক্তিগত তথ্য শেয়ার করি না।'
-                  : isAr
-                  ? 'نحن نحمي خصوصية المستخدم ولا نشارك بياناتك أبداً.'
-                  : 'We strictly protect user privacy and never share your details with third parties.')}
-              {activeSubModal === 'permissions' &&
-                (isBn
-                  ? 'নোটিফিকেশন ও অফলাইন ক্যাশিং সুবিধাসমূহ সক্রিয় রয়েছে।'
-                  : isAr
-                  ? 'الإشعارات والتخزين المؤقت للعمل دون اتصال نشطة.'
-                  : 'Notifications, GPS delivery helper, and offline caching permissions are active.')}
-              {activeSubModal === 'safety' &&
-                (isBn
-                  ? '১০০% ভেরিফাইড বিক্রেতা ও পণ্যের গুণমান নিশ্চিতকরণ।'
-                  : isAr
-                  ? 'شبكة بائعين موثوقين مع حماية كاملة للعملاء.'
-                  : 'Verified seller network with comprehensive customer protection.')}
-              {activeSubModal === 'notifications' &&
-                (isBn
-                  ? 'লাইভ অর্ডার স্ট্যাটাস ও ডিসকাউন্ট নোটিফিকেশন চালু আছে।'
-                  : isAr
-                  ? 'إشعارات حالة الطلبات المباشرة والعروض مفعلة.'
-                  : 'Real-time order status and promotional alerts are enabled.')}
-            </p>
-            <button
-              onClick={() => setActiveSubModal(null)}
-              className="w-full py-2 bg-[#fb7701] text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer"
-            >
-              {isBn ? 'ঠিক আছে' : isAr ? 'حسناً' : 'OK'}
-            </button>
+
+            {activeSubModal === 'delete_account' ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {isBn
+                    ? `অ্যাকাউন্ট (${currentUser?.identifier || ''}) ও সম্পর্কিত ডাটা স্থায়ীভাবে মুছে ফেলতে আপনার পাসওয়ার্ড দিন।`
+                    : `Enter your password to permanently delete account (${currentUser?.identifier || ''}) and associated personal data.`}
+                </p>
+                <input
+                  type="password"
+                  value={deletePassword}
+                  onChange={(e) => {
+                    setDeletePassword(e.target.value);
+                    setDeleteError('');
+                  }}
+                  placeholder={isBn ? 'আপনার পাসওয়ার্ড লিখুন' : 'Enter your password'}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+                {deleteError && (
+                  <p className="text-xs font-bold text-red-600 dark:text-red-400">{deleteError}</p>
+                )}
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubModal(null)}
+                    className="flex-1 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs rounded-xl cursor-pointer"
+                  >
+                    {isBn ? 'বাতিল' : 'Cancel'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingAccount || !deletePassword.trim()}
+                    onClick={async () => {
+                      if (!currentUser) return;
+                      setDeletingAccount(true);
+                      setDeleteError('');
+                      const res = await deleteAccountOnServer(currentUser.identifier, deletePassword);
+                      setDeletingAccount(false);
+                      if (!res.ok) {
+                        setDeleteError(res.error || (isBn ? 'অ্যাকাউন্ট মুছে ফেলা যায়নি।' : 'Failed to delete account.'));
+                        return;
+                      }
+                      setActiveSubModal(null);
+                      onAccountDeleted?.();
+                      onClose();
+                    }}
+                    className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-black text-xs rounded-xl cursor-pointer"
+                  >
+                    {deletingAccount ? '...' : isBn ? 'স্থায়ীভাবে মুছুন' : 'Delete Forever'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {activeSubModal === 'payment' &&
+                    (isBn
+                      ? 'ক্যাশ অন ডেলিভারি (COD) প্রতিটি অর্ডারে সাপোর্ট করা হয়।'
+                      : isAr
+                      ? 'الدفع عند الاستلام متاح لجميع المنتجات.'
+                      : 'Cash on delivery is supported for all products.')}
+                  {activeSubModal === 'about' &&
+                    (isBn
+                      ? 'Market places - ১০০+ দেশের ভাষা সমর্থিত প্রফেশনাল অনলাইন মার্কেটপ্লেস।'
+                      : isAr
+                      ? 'Market places - متجر إلكتروني عالمي يدعم أكثر من 100 لغة.'
+                      : 'Market places - Multilingual global e-commerce storefront (v2.5.0).')}
+                  {activeSubModal === 'terms' &&
+                    (isBn
+                      ? 'Market places-এর ৫০ দিনের রিটার্ন পলিসি এবং নিরাপদ অর্ডার প্রটেকশন প্রযোজ্য।'
+                      : isAr
+                      ? 'تخضع جميع المشتريات لسياسة إرجاع لمدة 50 يوماً.'
+                      : 'All purchases are protected by a 50-day return policy and secure guarantees.')}
+                  {activeSubModal === 'security' &&
+                    (isBn
+                      ? 'আপনার সেশন ও পাসওয়ার্ড সম্পূর্ণ নিরাপদ এবং সুরক্ষিত।'
+                      : isAr
+                      ? 'جلستك وبيانات اعتمادك محمية ومشفرة بالكامل.'
+                      : 'Your session and credentials are protected and encrypted.')}
+                  {activeSubModal === 'privacy' &&
+                    (isBn
+                      ? 'আমরা কখনোই তৃতীয় পক্ষের সাথে আপনার ব্যক্তিগত তথ্য শেয়ার করি না।'
+                      : isAr
+                      ? 'نحن نحمي خصوصية المستخدم ولا نشارك بياناتك أبداً.'
+                      : 'We strictly protect user privacy and never share your details with third parties.')}
+                  {activeSubModal === 'permissions' &&
+                    (isBn
+                      ? 'নোটিফিকেশন ও অফলাইন ক্যাশিং সুবিধাসমূহ সক্রিয় রয়েছে।'
+                      : isAr
+                      ? 'الإشعارات والتخزين المؤقت للعمل دون اتصال نشطة.'
+                      : 'Notifications, GPS delivery helper, and offline caching permissions are active.')}
+                  {activeSubModal === 'safety' &&
+                    (isBn
+                      ? '১০০% ভেরিফাইড বিক্রেতা ও পণ্যের গুণমান নিশ্চিতকরণ।'
+                      : isAr
+                      ? 'شبكة بائعين موثوقين مع حماية كاملة للعملاء.'
+                      : 'Verified seller network with comprehensive customer protection.')}
+                  {activeSubModal === 'notifications' &&
+                    (isBn
+                      ? 'লাইভ অর্ডার স্ট্যাটাস ও ডিসকাউন্ট নোটিফিকেশন চালু আছে।'
+                      : isAr
+                      ? 'إشعارات حالة الطلبات المباشرة والعروض مفعلة.'
+                      : 'Real-time order status and promotional alerts are enabled.')}
+                </p>
+
+                {(activeSubModal === 'terms' || activeSubModal === 'privacy') && (
+                  <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold">
+                    <a
+                      href="/privacy-policy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#fb7701] hover:underline"
+                    >
+                      <span>Privacy Policy</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <a
+                      href="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#fb7701] hover:underline"
+                    >
+                      <span>Terms</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <a
+                      href="/delete-account"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-rose-600 hover:underline"
+                    >
+                      <span>Account Deletion</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
+
+                <button
+                  onClick={() => setActiveSubModal(null)}
+                  className="w-full py-2 bg-[#fb7701] text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer"
+                >
+                  {isBn ? 'ঠিক আছে' : isAr ? 'حسناً' : 'OK'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Order, User, Product } from '../types';
 import {
   ArrowLeft,
@@ -7,8 +7,6 @@ import {
   ShieldCheck,
   Truck,
   CheckCircle2,
-  HelpCircle,
-  MoreHorizontal,
   Package,
   MapPin,
   Phone,
@@ -30,27 +28,40 @@ interface CustomerOrdersModalProps {
   currentUser: User | null;
   orders: Order[];
   products?: Product[];
+  myOrderIds?: string[];
+  isAdmin?: boolean;
   onReorderProduct?: (productTitle: string) => void;
+  onCancelOrder?: (orderId: string, reason?: string) => Promise<{ ok: boolean; error?: string }>;
   language?: SupportedLanguage;
 }
 
 type OrderTab = 'all' | 'processing' | 'shipped' | 'delivered' | 'returns';
 
+const normalizeDigits = (val?: string): string =>
+  (val || '').replace(/\D/g, '').slice(-10);
+
 export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   isOpen,
   onClose,
+  currentUser,
   orders,
   products = [],
+  myOrderIds = [],
+  isAdmin = false,
   onReorderProduct,
+  onCancelOrder,
   language = 'bn'
 }) => {
   const [activeTab, setActiveTab] = useState<OrderTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showSearchInput, setShowSearchInput] = useState(false);
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<Order | null>(null);
   const [showRefundModal, setShowRefundModal] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancelReasonInput, setCancelReasonInput] = useState('');
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
@@ -72,17 +83,38 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
     );
   };
 
-  const filteredOrders = orders.filter((ord) => {
+  const userPhoneTail = currentUser?.type === 'phone' ? normalizeDigits(currentUser.identifier) : '';
+
+  const scopedOrders = isAdmin
+    ? orders
+    : orders.filter((ord) => {
+        if (currentUser?.id && ord.customerId === currentUser.id) return true;
+        if (userPhoneTail && normalizeDigits(ord.customerPhone) === userPhoneTail) return true;
+        if (myOrderIds.includes(ord.id)) return true;
+        return false;
+      });
+
+  const filteredOrders = scopedOrders.filter((ord) => {
     if (activeTab === 'processing' && ord.status !== 'pending') return false;
     if (activeTab === 'shipped' && ord.status !== 'confirmed') return false;
     if (activeTab === 'delivered' && ord.status !== 'delivered') return false;
     if (activeTab === 'returns' && ord.status !== 'cancelled') return false;
 
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
+      const qNoHash = q.replace(/^#/, '');
+      const matchedProduct = findMatchedProduct(ord);
+      const localizedTitle = matchedProduct ? getProductTitle(matchedProduct, language).toLowerCase() : '';
+      const englishTitle = matchedProduct?.titleEn?.toLowerCase() || '';
+      const baseTitle = matchedProduct?.title?.toLowerCase() || '';
+
       return (
         ord.id.toLowerCase().includes(q) ||
+        (qNoHash.length > 0 && ord.id.toLowerCase().includes(qNoHash)) ||
         ord.productTitle.toLowerCase().includes(q) ||
+        localizedTitle.includes(q) ||
+        englishTitle.includes(q) ||
+        baseTitle.includes(q) ||
         ord.customerName.toLowerCase().includes(q)
       );
     }
@@ -102,10 +134,10 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
     <div className="fixed inset-0 z-50 bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 font-sans animate-in slide-in-from-right duration-200">
       {/* Top Navigation Bar */}
       <div className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-xl mx-auto px-4 h-12 flex items-center justify-between">
+        <div className="max-w-4xl mx-auto px-4 h-12 flex items-center justify-between">
           <button
             onClick={onClose}
-            className="p-1 -ml-1 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -ml-2 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full flex items-center justify-center transition-colors cursor-pointer"
             title={t('back', language)}
           >
             <ArrowLeft className="w-6 h-6 stroke-[2.2]" />
@@ -116,47 +148,59 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
           </h1>
 
           <button
-            onClick={() => setShowSearchInput(!showSearchInput)}
-            className="p-1 -mr-1 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+            type="button"
+            onClick={() => searchInputRef.current?.focus()}
+            className="min-w-[44px] min-h-[44px] -mr-2 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full flex items-center justify-center transition-colors cursor-pointer"
             title={t('search', language)}
+            aria-label={t('search', language)}
           >
             <Search className="w-5 h-5 stroke-[2.2]" />
           </button>
         </div>
 
-        {/* Search input slide down */}
-        {showSearchInput && (
-          <div className="max-w-xl mx-auto px-4 pb-2.5">
-            <div className="relative flex items-center">
-              <Search className="absolute left-3 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  isBn
-                    ? 'অর্ডার নম্বর বা পণ্য দিয়ে খুঁজুন...'
-                    : isAr
-                    ? 'ابحث برقم الطلب أو اسم المنتج...'
-                    : 'Search by item name or order ID...'
-                }
-                className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white rounded-full border border-slate-200 dark:border-slate-700 outline-none focus:border-[#fb7701]"
-                autoFocus
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+        {/* Persistent Search Bar */}
+        <div className="max-w-4xl mx-auto px-4 pb-2.5">
+          <div className="relative flex items-center">
+            <Search className="absolute left-3.5 w-4 h-4 text-slate-400 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                isBn
+                  ? 'পণ্যের নাম বা অর্ডার আইডি দিয়ে খুঁজুন...'
+                  : isAr
+                  ? 'ابحث باسم المنتج أو رقم الطلب...'
+                  : 'Search by product name or order ID...'
+              }
+              aria-label={
+                isBn
+                  ? 'পণ্যের নাম বা অর্ডার আইডি দিয়ে খুঁজুন'
+                  : isAr
+                  ? 'ابحث باسم المنتج أو رقم الطلب'
+                  : 'Search orders by product name or order ID'
+              }
+              className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm font-medium bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 rounded-full border border-slate-200 dark:border-slate-700 outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-[#fb7701] transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label={t('clearSearch', language)}
+                className="absolute right-2.5 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-        )}
+        </div>
 
         {/* Status Filter Tabs */}
-        <div className="max-w-xl mx-auto flex items-center justify-between px-2 overflow-x-auto no-scrollbar border-t border-slate-100 dark:border-slate-800/80">
+        <div className="max-w-4xl mx-auto flex items-center justify-between px-2 overflow-x-auto no-scrollbar border-t border-slate-100 dark:border-slate-800/80">
           {[
             { id: 'all' as OrderTab, bn: 'সকল অর্ডার', ar: 'جميع الطلبات', en: 'All orders' },
             { id: 'processing' as OrderTab, bn: 'প্রসেসিং', ar: 'قيد المعالجة', en: 'Processing' },
@@ -183,7 +227,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
       </div>
 
       {/* Main Body */}
-      <div className="flex-1 overflow-y-auto max-w-xl w-full mx-auto p-3 sm:p-4 space-y-3 pb-24">
+      <div className="flex-1 overflow-y-auto max-w-4xl w-full mx-auto p-3 sm:p-4 space-y-3 pb-24">
         {/* Green Order Guarantee Strip */}
         <div
           onClick={() => setShowRefundModal(true)}
@@ -211,25 +255,51 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
           <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center border border-slate-200 dark:border-slate-800 my-4 shadow-xs">
             <Package className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-              {isBn
+              {searchQuery.trim()
+                ? isBn
+                  ? `"${searchQuery.trim()}" অনুযায়ী কোনো অর্ডার পাওয়া যায়নি`
+                  : isAr
+                  ? `لم يتم العثور على طلبات مطابقة لـ "${searchQuery.trim()}"`
+                  : `No orders matching "${searchQuery.trim()}"`
+                : isBn
                 ? 'এই ক্যাটাগরিতে কোনো অর্ডার পাওয়া যায়নি'
                 : isAr
                 ? 'لم يتم العثور على طلبات في هذا القسم'
                 : 'No orders found in this section'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {isBn
+              {searchQuery.trim()
+                ? isBn
+                  ? 'অন্য পণ্যের নাম বা অর্ডার আইডি দিয়ে চেষ্টা করুন অথবা ফিল্টার পরিষ্কার করুন।'
+                  : isAr
+                  ? 'جرّب البحث باسم منتج آخر أو رقم طلب مختلف.'
+                  : 'Try another product name or order ID, or clear the search.'
+                : isBn
                 ? 'হোমে ফিরে গিয়ে আপনার পছন্দের পণ্য অর্ডার করুন।'
                 : isAr
                 ? 'تصفح المتجر لاكتشاف منتجاتك المفضلة.'
                 : 'Browse our store to find your favorite products.'}
             </p>
-            <button
-              onClick={onClose}
-              className="mt-4 px-5 py-2 bg-[#fb7701] hover:bg-[#e65100] text-white text-xs font-bold rounded-full shadow-xs cursor-pointer transition-transform active:scale-95"
-            >
-              {isBn ? 'শপিং শুরু করুন' : isAr ? 'ابدأ التسوق' : 'Start shopping'}
-            </button>
+            {searchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveTab('all');
+                }}
+                className="mt-4 px-5 py-2 bg-[#fb7701] hover:bg-[#e65100] text-white text-xs font-bold rounded-full shadow-xs cursor-pointer transition-transform active:scale-95"
+              >
+                {t('clearSearch', language)}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-4 px-5 py-2 bg-[#fb7701] hover:bg-[#e65100] text-white text-xs font-bold rounded-full shadow-xs cursor-pointer transition-transform active:scale-95"
+              >
+                {isBn ? 'শপিং শুরু করুন' : isAr ? 'ابدأ التسوق' : 'Start shopping'}
+              </button>
+            )}
           </div>
         ) : (
           filteredOrders.map((ord) => {
@@ -296,6 +366,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                         <img
                           src={thumbImage}
                           alt={displayProductTitle}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                           onError={() =>
                             setThumbErrors((prev) => ({ ...prev, [ord.id]: true }))
@@ -315,9 +386,38 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                       <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white line-clamp-2 leading-snug">
                         {displayProductTitle}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {getDistrictLabel(ord.district, language)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {getDistrictLabel(ord.district, language)}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            ord.paymentMethod === 'bkash'
+                              ? 'bg-pink-50 dark:bg-pink-950/50 text-[#E2136E] dark:text-pink-300'
+                              : ord.paymentMethod === 'nagad'
+                              ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          {ord.paymentMethod === 'bkash'
+                            ? `${isBn ? 'বিকাশ' : 'bKash'}${ord.paymentTrxId ? ` · ${ord.paymentTrxId}` : ''}`
+                            : ord.paymentMethod === 'nagad'
+                            ? `${isBn ? 'নগদ' : 'Nagad'}${ord.paymentTrxId ? ` · ${ord.paymentTrxId}` : ''}`
+                            : isBn
+                            ? 'COD'
+                            : 'COD'}
+                        </span>
+                        {ord.variantSummary && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            {ord.variantSummary}
+                          </span>
+                        )}
+                        {ord.couponCode && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/40 text-[#fb7701]">
+                            {ord.couponCode}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -333,6 +433,63 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                   </div>
                 </div>
 
+                {/* Inline Customer Cancel Confirmation for Pending Orders */}
+                {ord.status === 'pending' && confirmCancelId === ord.id && onCancelOrder && (
+                  <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-xl p-3 space-y-2 text-xs">
+                    <p className="font-bold text-red-700 dark:text-red-300">
+                      {isBn
+                        ? 'আপনি কি নিশ্চিত যে এই অর্ডারটি বাতিল করতে চান?'
+                        : 'Are you sure you want to cancel this order?'}
+                    </p>
+                    <input
+                      type="text"
+                      value={cancelReasonInput}
+                      onChange={(e) => setCancelReasonInput(e.target.value)}
+                      placeholder={isBn ? 'বাতিলের কারণ (ঐচ্ছিক)' : 'Reason (optional)'}
+                      className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800 rounded-lg outline-none"
+                    />
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmCancelId(null);
+                          setCancelReasonInput('');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
+                      >
+                        {isBn ? 'না, থাক' : 'Keep Order'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cancellingId === ord.id}
+                        onClick={async () => {
+                          setCancellingId(ord.id);
+                          const res = await onCancelOrder(ord.id, cancelReasonInput.trim() || undefined);
+                          setCancellingId(null);
+                          setConfirmCancelId(null);
+                          setCancelReasonInput('');
+                          showToast(
+                            res.ok
+                              ? isBn
+                                ? 'অর্ডার সফলভাবে বাতিল করা হয়েছে।'
+                                : 'Order cancelled successfully.'
+                              : res.error || (isBn ? 'অর্ডার বাতিল করা যায়নি।' : 'Could not cancel order.')
+                          );
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {cancellingId === ord.id
+                          ? isBn
+                            ? 'বাতিল হচ্ছে...'
+                            : 'Cancelling...'
+                          : isBn
+                          ? 'হ্যাঁ, বাতিল করুন'
+                          : 'Confirm Cancel'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Canceled Refund Detail */}
                 {isCanceled && (
                   <div className="bg-[#fffbf6] dark:bg-amber-950/20 border border-orange-200/80 dark:border-amber-900/40 rounded-xl p-3 space-y-2 text-xs">
@@ -342,7 +499,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                           ? 'ক্যাশ অন ডেলিভারি আইটেম বাতিল। রিফান্ড ইস্যু হয়েছে'
                           : isAr
                           ? 'تم إلغاء الطلب وإصدار الاسترداد'
-                          : 'Cash on Delivery items canceled. Refund issued'}
+                          : 'Order canceled'}
                       </span>
                       <ChevronRight className="w-4 h-4" />
                     </div>
@@ -354,55 +511,31 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                     <p className="text-[11px] text-orange-800/90 dark:text-orange-300 leading-relaxed">
                       {formatMoney(ord.totalAmount, language)}{' '}
                       {isBn
-                        ? 'ক্রেডিট ব্যালেন্স এই বাতিলকৃত অর্ডারের বিপরীতে ইস্যু করা হয়েছে।'
+                        ? 'মূল্যের অর্ডারটি বাতিল হিসেবে চিহ্নিত হয়েছে।'
                         : isAr
-                        ? 'تمت إضافته إلى رصيدك لهذا الإلغاء.'
-                        : 'credit has been issued to your account for this cancellation.'}
+                        ? 'تم إلغاء هذا الطلب.'
+                        : 'order has been marked cancelled.'}
                     </p>
-                    <div className="bg-white dark:bg-slate-800 p-2 rounded-lg border border-orange-100 dark:border-slate-700 font-semibold text-[11px] flex items-center justify-between">
-                      <span className="text-slate-600 dark:text-slate-300">
-                        {isBn
-                          ? 'মোট রিফান্ড পরিমাণ:'
-                          : isAr
-                          ? 'إجمالي مبلغ الاسترداد:'
-                          : 'Total refund amount:'}
-                      </span>
-                      <span className="font-black text-slate-900 dark:text-white">
-                        {formatMoney(ord.totalAmount, language)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] pt-1">
-                      <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300 font-bold">
-                        <span>💳 {isBn ? 'ক্রেডিট ব্যালেন্স' : isAr ? 'رصيد الحساب' : 'Credit balance'}</span>
-                        <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
-                      </div>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                        {formatMoney(ord.totalAmount, language)} ({isBn ? 'ক্রেডিট' : isAr ? 'رصيد' : 'Credit'})
-                      </span>
-                    </div>
                     <div className="text-[10px] text-slate-400 pt-0.5">
-                      {isBn ? 'অনুরোধের সময়:' : isAr ? 'تاريخ الطلب:' : 'Requested on'} {formattedDate}
+                      {isBn ? 'আপডেটের সময়:' : isAr ? 'تاريخ الطلب:' : 'Updated on'} {formattedDate}
                     </div>
                   </div>
                 )}
 
                 {/* Action Buttons Row */}
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                  <button
-                    onClick={() =>
-                      showToast(
-                        isBn
-                          ? `অর্ডার #${ord.id.slice(-6)} বিস্তারিত প্রস্তুত`
-                          : isAr
-                          ? `تفاصيل الطلب #${ord.id.slice(-6)}`
-                          : `Order #${ord.id.slice(-6)} details loaded.`
-                      )
-                    }
-                    className="w-8 h-8 rounded-full border border-slate-300 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                    title="More"
-                  >
-                    <MoreHorizontal className="w-4 h-4" />
-                  </button>
+                <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80 flex-wrap">
+                  {ord.status === 'pending' && onCancelOrder && confirmCancelId !== ord.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmCancelId(ord.id);
+                        setCancelReasonInput('');
+                      }}
+                      className="px-3 py-1.5 text-xs font-bold rounded-full border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                    >
+                      {isBn ? 'অর্ডার বাতিল' : 'Cancel order'}
+                    </button>
+                  )}
 
                   <button
                     onClick={() => setSelectedTrackingOrder(ord)}
@@ -454,8 +587,8 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
 
       {/* Live Tracking Modal */}
       {selectedTrackingOrder && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[85vh] overflow-y-auto space-y-4">
+        <div className="fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full h-[100dvh] sm:h-auto sm:max-w-lg bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl p-5 border-0 sm:border border-slate-200 dark:border-slate-800 shadow-none sm:shadow-2xl sm:max-h-[85vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <Truck className="w-5 h-5 text-[#fb7701]" />

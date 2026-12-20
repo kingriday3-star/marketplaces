@@ -29,6 +29,7 @@ interface PWAInstallModalProps {
   isOpen: boolean;
   onClose: () => void;
   products?: Product[];
+  publicSiteUrl?: string;
   language?: SupportedLanguage;
 }
 
@@ -37,9 +38,10 @@ type InstallModalTab = 'direct' | 'playstore' | 'share';
 export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   isOpen,
   onClose,
+  publicSiteUrl,
   language = 'bn'
 }) => {
-  const { isInstalled, isIOS, isIframe, standaloneUrl, install } = usePWAInstall();
+  const { isInstalled, isIOS, isIframe, standaloneUrl, install } = usePWAInstall(publicSiteUrl);
   const [activeTab, setActiveTab] = useState<InstallModalTab>('direct');
   const [copiedLink, setCopiedLink] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
@@ -47,15 +49,13 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   const [installSuccessNotice, setInstallSuccessNotice] = useState(false);
   const [manualGuideHint, setManualGuideHint] = useState(false);
   const [twaExported, setTwaExported] = useState(false);
+  const [copiedComplianceKey, setCopiedComplianceKey] = useState<string | null>(null);
 
   const baseLang = resolveBaseLang(language);
 
-  // Live direct standalone app URL
-  const appUrl =
-    standaloneUrl ||
-    (typeof window !== 'undefined'
-      ? window.location.href.split('?')[0]
-      : 'https://ais-pre-kzmx5l3uac4a3lv7cxr3sf-870223207021.europe-west2.run.app');
+  // Unified clean single-name store URL (no extra paths or query clutter)
+  const appUrl = standaloneUrl;
+  const appOrigin = standaloneUrl;
 
   useEffect(() => {
     if (isOpen && appUrl) {
@@ -75,11 +75,6 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   if (!isOpen) return null;
 
   const handleDirectInstall = async () => {
-    if (isIframe) {
-      window.open(`${standaloneUrl}?direct_install=true`, '_blank');
-      return;
-    }
-
     const success = await install();
     if (success) {
       setInstallSuccessNotice(true);
@@ -93,11 +88,17 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   };
 
   const handleDownloadTwaBundle = async () => {
-    const ok = await downloadAndroidTwaConfig(appUrl);
+    const ok = await downloadAndroidTwaConfig(appOrigin);
     if (ok) {
       setTwaExported(true);
       setTimeout(() => setTwaExported(false), 3500);
     }
+  };
+
+  const handleCopyComplianceUrl = (key: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedComplianceKey(key);
+    setTimeout(() => setCopiedComplianceKey(null), 2000);
   };
 
   const handleCopyLink = () => {
@@ -116,8 +117,8 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/75 sm:backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
+      <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-lg bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4">
         
         {/* Header Bar */}
         <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white p-5 sm:p-6 relative border-b border-slate-800">
@@ -250,7 +251,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
 
               {isIframe ? (
                 <a
-                  href={`${standaloneUrl}?direct_install=true`}
+                  href={`${standaloneUrl}/install`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-4 px-5 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:brightness-110 text-white font-black text-sm sm:text-base rounded-2xl shadow-xl transition-all flex items-center justify-center gap-3 cursor-pointer active:scale-98 group no-underline"
@@ -418,6 +419,71 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                     </span>
                   </div>
                 )}
+              </div>
+
+              {/* Play Console Live URLs Readiness Checklist */}
+              <div className="p-4 bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h5 className="font-black text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    <span>
+                      {baseLang === 'bn'
+                        ? 'Google Play Console লাইভ লিংক চেকলিস্ট'
+                        : 'Play Console Live URLs Checklist'}
+                    </span>
+                  </h5>
+                  <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                    {APK_INFO.packageName}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {[
+                    { key: 'store', label: baseLang === 'bn' ? 'স্টোর অ্যাপ URL' : 'Store URL', url: `${appOrigin}/` },
+                    { key: 'privacy', label: 'Privacy Policy URL', url: `${appOrigin}/privacy-policy` },
+                    { key: 'terms', label: 'Terms of Service URL', url: `${appOrigin}/terms` },
+                    { key: 'delete', label: 'Account Deletion URL', url: `${appOrigin}/delete-account` },
+                    { key: 'assetlinks', label: 'Digital Asset Links', url: `${appOrigin}/.well-known/assetlinks.json` },
+                    { key: 'manifest', label: 'Web App Manifest', url: `${appOrigin}/manifest.webmanifest` }
+                  ].map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-extrabold text-slate-700 dark:text-slate-300">
+                          {item.label}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                          {item.url}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyComplianceUrl(item.key, item.url)}
+                        className="px-2 py-1 rounded-lg bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[10px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        {copiedComplianceKey === item.key ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" />
+                            <span>{baseLang === 'bn' ? 'কপি' : 'Copied'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>{baseLang === 'bn' ? 'কপি' : 'Copy'}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 rounded-xl p-2 leading-relaxed">
+                  {baseLang === 'bn'
+                    ? 'নোট: Play Console-এ রিলিজ করার আগে আপনার প্লে-স্টোর অ্যাপ সাইনিং কী-এর আসল SHA-256 ফিঙ্গারপ্রিন্ট assetlinks.json ফাইলে আপডেট করুন।'
+                    : 'Note: Replace the SHA-256 fingerprint in public/.well-known/assetlinks.json with your Google Play App Signing certificate SHA-256 before publishing.'}
+                </p>
               </div>
 
               <div className="p-4 bg-blue-50 dark:bg-blue-950/40 rounded-2xl border border-blue-200 dark:border-blue-800 text-xs text-blue-900 dark:text-blue-200 space-y-1">

@@ -16,14 +16,17 @@ export default defineConfig(() => {
         manifest: {
           id: 'com.marketplaces.shop',
           name: 'Market places',
-          short_name: 'Market places',
-          description: 'Market places - International Online Shopping Marketplace with Cash on Delivery & Live Order Tracking.',
+          short_name: 'Marketplaces',
+          description: 'Market places - Online Shopping Marketplace with Cash on Delivery, Coupons, Buyer Protection & Live Order Tracking.',
+          lang: 'bn',
+          dir: 'ltr',
           theme_color: '#fb7701',
           background_color: '#0f1829',
           display: 'standalone',
           orientation: 'portrait',
+          prefer_related_applications: false,
           categories: ['shopping', 'lifestyle'],
-          start_url: '/?source=pwa',
+          start_url: '/',
           scope: '/',
           icons: [
             {
@@ -49,20 +52,26 @@ export default defineConfig(() => {
             {
               name: 'My Orders',
               short_name: 'Orders',
-              url: '/?tab=orders',
+              url: '/orders',
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
             },
             {
               name: 'Shopping Cart',
               short_name: 'Cart',
-              url: '/?tab=cart',
+              url: '/cart',
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
             },
           ],
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/\.well-known\//,
+            /^\/privacy-policy/,
+            /^\/terms/,
+            /^\/delete-account/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^\/api\/.*/i,

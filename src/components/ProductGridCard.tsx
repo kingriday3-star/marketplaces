@@ -11,7 +11,7 @@ import {
   t
 } from '../utils/i18n';
 import { getProductRatingStats } from '../utils/reviews';
-import { ShoppingBag, ShoppingCart, Edit3, Trash2, Star, Zap, Truck } from 'lucide-react';
+import { ShoppingBag, ShoppingCart, Edit3, Trash2, Star, Zap, Truck, Heart } from 'lucide-react';
 
 interface ProductGridCardProps {
   product: Product;
@@ -21,6 +21,8 @@ interface ProductGridCardProps {
   onDeleteClick: (productId: string) => void;
   onReviewClick?: (product: Product) => void;
   onProductClick?: (product: Product) => void;
+  isWishlisted?: boolean;
+  onToggleWishlist?: (product: Product) => void;
   isAdmin?: boolean;
   language?: SupportedLanguage;
 }
@@ -33,6 +35,8 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
   onDeleteClick,
   onReviewClick,
   onProductClick,
+  isWishlisted = false,
+  onToggleWishlist,
   isAdmin = false,
   language = 'bn'
 }) => {
@@ -41,7 +45,7 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
   useEffect(() => {
     setImageError(false);
   }, [product.image]);
-  const stats = getProductRatingStats(product.id);
+  const stats = getProductRatingStats(product.id, product.rating, product.reviewCount);
   const displayTitle = getProductTitle(product, language);
   const baseLang = resolveBaseLang(language);
   const isBn = baseLang === 'bn';
@@ -80,16 +84,35 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
             </div>
           )}
 
-          {/* Top-Left Discount Badge */}
-          <div className="absolute top-2 left-2 bg-[#d9261c] text-white text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded shadow-sm pointer-events-none">
-            <span>-{toBengaliNumber(discountPercent, language)}%</span>
+          {/* Top-Left Badges */}
+          <div className="absolute top-2 left-2 flex flex-col items-start gap-1 pointer-events-none">
+            <span className="bg-[#d9261c] text-white text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded shadow-sm">
+              -{toBengaliNumber(discountPercent, language)}%
+            </span>
+            <span className="bg-emerald-600/95 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-xs flex items-center gap-0.5">
+              <Truck className="w-2.5 h-2.5 shrink-0" />
+              <span>{t('freeDelivery', language)}</span>
+            </span>
           </div>
 
-          {/* Top-Right Free Delivery Badge */}
-          <div className="absolute top-2 right-2 bg-emerald-600/95 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs flex items-center gap-0.5 pointer-events-none">
-            <Truck className="w-2.5 h-2.5 shrink-0" />
-            <span>{t('freeDelivery', language)}</span>
-          </div>
+          {/* Top-Right Wishlist Heart Toggle */}
+          {onToggleWishlist && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleWishlist(product);
+              }}
+              aria-label={isBn ? 'উইশলিস্ট' : 'Toggle Wishlist'}
+              className={`absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-all cursor-pointer active:scale-90 ${
+                isWishlisted
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-white/90 dark:bg-slate-900/85 text-slate-600 dark:text-slate-200 hover:text-rose-500'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current' : ''}`} />
+            </button>
+          )}
 
           {/* Floating Rating Tag on Image Bottom */}
           <button
