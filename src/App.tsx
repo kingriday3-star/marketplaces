@@ -1310,6 +1310,13 @@ export default function App() {
           )}
         </section>
 
+        <footer className="mt-8 mb-4 text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+          <p className="font-bold text-slate-700 dark:text-slate-200">Market places</p>
+          <p>{language === 'bn' ? 'বাংলাদেশের অনলাইন শপিং — ক্যাশ অন ডেলিভারি সারাদেশে।' : 'Online shopping in Bangladesh — cash on delivery nationwide.'}</p>
+          <p>{language === 'bn' ? 'যোগাযোগ: support@market-places.ai.studio' : 'Contact: support@market-places.ai.studio'}</p>
+          <p>{language === 'bn' ? 'পণ্যে সমস্যা হলে ডেলিভারির সময় চেক করে রিটার্ন করুন।' : 'Please check your product at delivery; returns accepted for damaged or wrong items.'}</p>
+        </footer>
+
       </main>
     </>
   )}

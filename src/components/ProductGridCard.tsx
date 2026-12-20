@@ -51,10 +51,9 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
       ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
       : 40;
 
-  const fallbackSoldCount = ((product.id.charCodeAt(product.id.length - 1) * 37) % 3500) + 450;
-  const soldText = product.soldCount
+  const soldText = product.soldCount && product.soldCount !== 'New'
     ? `${product.soldCount.replace(/\s*sold/i, '').trim()} ${t('sold', language)}`
-    : `${toBengaliNumber(fallbackSoldCount, language)}+ ${t('sold', language)}`;
+    : (isBn ? 'নতুন পণ্য' : 'New product');
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group text-slate-900 dark:text-slate-100">
@@ -102,10 +101,16 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
             className="absolute bottom-2 left-2 bg-black/75 hover:bg-black/90 backdrop-blur-xs text-amber-300 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
           >
             <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-            <span>{toBengaliNumber(stats.average, language)}</span>
-            <span className="text-[10px] text-slate-300">
-              ({toBengaliNumber(stats.count, language)})
-            </span>
+            {stats.count > 0 ? (
+              <>
+                <span>{toBengaliNumber(stats.average, language)}</span>
+                <span className="text-[10px] text-slate-300">
+                  ({toBengaliNumber(stats.count, language)})
+                </span>
+              </>
+            ) : (
+              <span>{isBn ? 'নতুন' : 'New'}</span>
+            )}
           </button>
 
           {/* Stock Left tag */}
@@ -118,10 +123,10 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
 
         {/* Content Box */}
         <div className="p-3">
-          {/* Tags row: 11.11 SALE / Local / Agent Verified */}
+          {/* Tags row: badge / Local / Agent Verified */}
           <div className="flex items-center gap-1.5 mb-1 flex-wrap">
             <span className="bg-[#d9261c] text-white text-[9px] font-black px-1 py-0.2 rounded">
-              {getBadgeLabel('11.11 SALE', language)}
+              {getBadgeLabel(product.badge || 'New', language)}
             </span>
             <span className="bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40 text-[9px] font-bold px-1 py-0.2 rounded">
               {getBadgeLabel('Local', language)}

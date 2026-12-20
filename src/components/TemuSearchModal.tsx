@@ -385,7 +385,7 @@ export const TemuSearchModal: React.FC<TemuSearchModalProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-1">
                           <span className="bg-[#d9261c] text-white text-[9px] font-black px-1.5 py-0.2 rounded">
-                            {getBadgeLabel(product.badge || '11.11 SALE', language)}
+                            {getBadgeLabel(product.badge || 'New', language)}
                           </span>
                           <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold px-1.5 py-0.2 rounded truncate">
                             {getCategoryName(product.category, language)}
