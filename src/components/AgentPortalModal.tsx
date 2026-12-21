@@ -70,6 +70,9 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
   const [image, setImage] = useState('');
   const [description, setDescription] = useState('');
   const [stockStatus, setStockStatus] = useState<Product['stockStatus']>('in_stock');
+  const [quality, setQuality] = useState('');
+  const [whatsIncluded, setWhatsIncluded] = useState('');
+  const [benefits, setBenefits] = useState('');
   const [productSuccess, setProductSuccess] = useState(false);
   const [productError, setProductError] = useState('');
 
@@ -124,6 +127,9 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
       sellerPhone: userPhone || currentUser?.identifier || '01700000000',
       whatsappNumber: userPhone || currentUser?.identifier || '8801700000000',
       stockStatus,
+      quality: quality.trim() || undefined,
+      whatsIncluded: whatsIncluded.trim() || undefined,
+      benefits: benefits.trim() || undefined,
       sellerName: agentApplication?.shopName || currentUser?.shopName || 'ভেরিফাইড এজেন্ট',
       sellerId: currentUser?.id,
       badge: 'এজেন্ট পণ্য'
@@ -500,6 +506,16 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                     />
                   </div>
 
+                  <div className="space-y-2.5 p-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800">
+                    <p className="text-xs font-black text-emerald-800 dark:text-emerald-200">পণ্যের বিস্তারিত (কাস্টমার ও AI সহকারী এগুলো বলবে)</p>
+                    <input type="text" value={quality} onChange={(e) => setQuality(e.target.value)} placeholder="⭐ মান: যেমন প্রিমিয়াম কোয়ালিটি, টেকসই"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
+                    <input type="text" value={whatsIncluded} onChange={(e) => setWhatsIncluded(e.target.value)} placeholder="📦 কি কি আছে: যেমন পণ্য ১টি, চার্জার, ওয়ারেন্টি কার্ড"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
+                    <input type="text" value={benefits} onChange={(e) => setBenefits(e.target.value)} placeholder="✅ সুবিধা: যেমন ব্যাটারি ২ দিন চলে"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
+                  </div>
+
                   <button
                     type="submit"
                     className="w-full py-2.5 bg-[#fb7701] hover:bg-[#e65100] text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
@@ -624,6 +640,15 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                         onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
                         placeholder="বিবরণ"
                       />
+                      <input className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
+                        value={editingProduct.quality || ''} placeholder="⭐ মান"
+                        onChange={(e) => setEditingProduct({ ...editingProduct, quality: e.target.value })} />
+                      <input className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
+                        value={editingProduct.whatsIncluded || ''} placeholder="📦 কি কি আছে"
+                        onChange={(e) => setEditingProduct({ ...editingProduct, whatsIncluded: e.target.value })} />
+                      <input className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
+                        value={editingProduct.benefits || ''} placeholder="✅ সুবিধা"
+                        onChange={(e) => setEditingProduct({ ...editingProduct, benefits: e.target.value })} />
                       <div className="flex gap-2">
                         <button type="submit" className="px-4 py-2 bg-[#fb7701] text-white font-bold text-xs rounded-xl cursor-pointer">সেভ করুন</button>
                         <button type="button" onClick={() => setEditingProduct(null)} className="px-4 py-2 bg-slate-200 dark:bg-slate-700 font-bold text-xs rounded-xl cursor-pointer">বাতিল</button>
