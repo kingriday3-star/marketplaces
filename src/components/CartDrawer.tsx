@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { CartItem, Order, User } from '../types';
+import { CartItem, Order, User, SellerPaymentInfo } from '../types';
+import { buildPaymentGroups } from '../utils/paymentSplits';
+import { PaymentSplitNotice } from './PaymentSplitNotice';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
 import {
   SupportedLanguage,
@@ -52,6 +54,7 @@ interface CartDrawerProps {
   isOnline?: boolean;
   bkashNumber?: string;
   nagadNumber?: string;
+  sellers?: SellerPaymentInfo[];
   language?: SupportedLanguage;
 }
 
@@ -71,6 +74,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOnline = true,
   bkashNumber = '01700-000000',
   nagadNumber = '01700-000000',
+  sellers = [],
   language = 'bn'
 }) => {
   const [isCheckingOut, setIsCheckingOut] = useState(startInCheckout);
@@ -627,24 +631,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
                 {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
                   <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800 p-2 rounded-lg">
-                      <div>
-                        <div className="text-[10px] text-slate-500">
-                          {paymentMethod === 'bkash' ? 'bKash' : 'Nagad'} Number:
-                        </div>
-                        <div className="font-mono font-black text-slate-900 dark:text-white">
-                          {activeMerchantNumber}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCopyPayNumber}
-                        className="px-2 py-1 bg-slate-200 dark:bg-slate-700 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        {copiedPayNum ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedPayNum ? (isBn ? 'কপিড' : 'Copied') : isBn ? 'কপি' : 'Copy'}</span>
-                      </button>
-                    </div>
+                    <PaymentSplitNotice
+                      groups={buildPaymentGroups(activeCartItems, sellers, bkashNumber, nagadNumber)}
+                      method={paymentMethod}
+                      shopBkash={bkashNumber}
+                      shopNagad={nagadNumber}
+                      isBn={isBn}
+                    />
                     <input
                       type="tel"
                       required
