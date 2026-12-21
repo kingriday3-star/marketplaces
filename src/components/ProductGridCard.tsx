@@ -123,21 +123,21 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
             }}
             className="absolute bottom-2 left-2 bg-black/75 hover:bg-black/90 backdrop-blur-xs text-amber-300 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
           >
-            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
             {stats.count > 0 ? (
               <>
+                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                 <span>{toBengaliNumber(stats.average, language)}</span>
                 <span className="text-[10px] text-slate-300">
                   ({toBengaliNumber(stats.count, language)})
                 </span>
               </>
             ) : (
-              <span>{isBn ? 'নতুন' : 'New'}</span>
+              <span>{isBn ? 'নতুন পণ্য' : 'New'}</span>
             )}
           </button>
 
           {/* Stock Left tag */}
-          {product.stockLeft && (
+          {typeof product.stockLeft === 'number' && product.stockLeft > 0 && product.stockLeft <= 10 && (
             <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md pointer-events-none">
               {t('onlyLeft', language)}: {toBengaliNumber(product.stockLeft, language)}
             </div>

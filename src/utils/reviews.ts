@@ -38,33 +38,15 @@ export function getProductReviews(productId: string): Review[] {
 
 export function getProductRatingStats(
   productId: string,
-  baseRating?: number,
-  baseCount?: number
+  // Kept for call-site compatibility; seeded product rating/reviewCount fields
+  // are not real customer reviews and must never be shown as a rating.
+  _baseRating?: number,
+  _baseCount?: number
 ): { average: number; count: number } {
   const localReviews = getProductReviews(productId);
-  const seedIds = new Set(INITIAL_REVIEWS.map((r) => r.id));
-  const userSubmitted = localReviews.filter((r) => !seedIds.has(r.id));
-
-  const effectiveBaseCount = typeof baseCount === 'number' && baseCount > 0 ? baseCount : 0;
-  const effectiveBaseRating = typeof baseRating === 'number' && baseRating > 0 ? baseRating : 4.9;
-
-  if (effectiveBaseCount > 0) {
-    const totalCount = effectiveBaseCount + userSubmitted.length;
-    const weightedSum =
-      effectiveBaseRating * effectiveBaseCount +
-      userSubmitted.reduce((acc, r) => acc + r.rating, 0);
-    return {
-      average: Number((weightedSum / totalCount).toFixed(1)),
-      count: totalCount
-    };
-  }
-
-  if (localReviews.length === 0) {
-    return { average: Number(effectiveBaseRating.toFixed(1)), count: 0 };
-  }
+  if (localReviews.length === 0) return { average: 0, count: 0 };
   const sum = localReviews.reduce((acc, r) => acc + r.rating, 0);
-  const avg = Number((sum / localReviews.length).toFixed(1));
-  return { average: avg, count: localReviews.length };
+  return { average: Number((sum / localReviews.length).toFixed(1)), count: localReviews.length };
 }
 
 export function addProductReview(

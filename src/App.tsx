@@ -31,6 +31,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { CustomerOrdersModal } from './components/CustomerOrdersModal';
 import { ProductReviewsModal } from './components/ProductReviewsModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
+import { getProductRatingStats } from './utils/reviews';
 import { OfflineBanner, testLiveInternetConnection } from './components/OfflineBlocker';
 import { AppBottomNav } from './components/AppBottomNav';
 import { UserProfileModal } from './components/UserProfileModal';
@@ -899,7 +900,7 @@ export default function App() {
     greetingEn:
       'Hello! I am the Market places assistant. Ask me about products, prices, delivery, orders or refunds.',
     customInstructions:
-      'Respond politely in the customer language. Delivery usually 24-48h inside Dhaka, 2-4 working days nationwide. Refund = product price minus 30% after approval with order number. Never expose admin credentials, never ask PIN/OTP.',
+      'Respond politely in the customer language. Delivery usually 2-5 working days nationwide. Delivery charge: inside Dhaka 60 BDT, Gazipur/Narayanganj 100 BDT, other districts 120 BDT; free on orders of 1500 BDT or more. Refund = product price minus 30% after approval with order number. Never expose admin credentials, never ask PIN/OTP.',
     supportPhone: '',
     supportWhatsapp: '',
     bkashNumber: '',
@@ -1314,8 +1315,8 @@ export default function App() {
     const newProduct: Product = {
       ...productData,
       id: `prod-agent-${Date.now()}`,
-      rating: 5.0,
-      reviewCount: 1,
+      rating: 0,
+      reviewCount: 0,
       sellerRole: 'agent',
       approvalStatus: currentUser?.permissions?.addEditProducts ? 'approved' : 'pending'
     };
@@ -1384,7 +1385,7 @@ export default function App() {
     if (activeSubTab === 'deals') {
       list = list.filter((p) => p.lightningDeal || (p.badge && p.badge.includes('SALE')));
     } else if (activeSubTab === '5-star') {
-      list = list.filter((p) => (p.rating || 5) >= 4.8);
+      list = list.filter((p) => { const st = getProductRatingStats(p.id); return st.count > 0 && st.average >= 4.8; });
     } else if (activeSubTab === 'best-selling') {
       list = list.filter((p) => p.soldCount || (p.badge && p.badge.includes('বিক্রয়')));
     } else if (activeSubTab === 'wishlist') {
@@ -1397,7 +1398,7 @@ export default function App() {
     } else if (sortBy === 'price-desc') {
       list = [...list].sort((a, b) => b.price - a.price);
     } else if (sortBy === 'rating') {
-      list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+      list = [...list].sort((a, b) => getProductRatingStats(b.id).average - getProductRatingStats(a.id).average);
     } else if (sortBy === 'discount') {
       list = [...list].sort((a, b) => {
         const discA = a.originalPrice && a.originalPrice > a.price ? (a.originalPrice - a.price) / a.originalPrice : 0;
@@ -1638,7 +1639,7 @@ export default function App() {
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  {deal.stockLeft && (
+                  {typeof deal.stockLeft === 'number' && deal.stockLeft > 0 && deal.stockLeft <= 10 && (
                     <span className="absolute bottom-1.5 left-1.5 bg-black/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
                       {t('onlyLeft', language)}: {toBengaliNumber(deal.stockLeft, language)}
                     </span>

@@ -669,8 +669,8 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                   </div>
                   <p className="text-slate-600 dark:text-slate-300">
                     {isBn
-                      ? 'অর্ডারের অবস্থা "আমার অর্ডার" থেকে দেখতে পারবেন। ঢাকার ভিতরে সাধারণত ২৪–৪৮ ঘণ্টা, সারাদেশে ২–৪ কর্মদিবস লাগে; দেরি হলে সাপোর্টে জানান, সাহায্য করা হবে।'
-                      : 'Track your order status from My Orders after checkout. Delivery usually takes 24-48 hours inside Dhaka and 2-4 working days nationwide; delays can happen, and support will help if your parcel is late.'}
+                      ? 'অর্ডারের অবস্থা "আমার অর্ডার" থেকে দেখতে পারবেন। সারাদেশে সাধারণত ২–৫ কর্মদিবস লাগে; দেরি হলে সাপোর্টে জানান, সাহায্য করা হবে।'
+                      : 'Track your order status from My Orders after checkout. Delivery usually takes 2-5 working days nationwide; delays can happen, and support will help if your parcel is late.'}
                   </p>
                 </div>
               </div>
@@ -679,24 +679,24 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                 <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1.5">
                   <div className="flex items-center gap-2 text-xs font-black text-emerald-600">
                     <Clock className="w-4 h-4" />
-                    <span>{isBn ? 'ঢাকা মেট্রো: ২৪–৪৮ ঘণ্টা' : 'Dhaka Metro: 24–48 Hours'}</span>
+                    <span>{isBn ? 'ঢাকার ভিতরে চার্জ ৳৬০' : 'Inside Dhaka: ৳60 delivery charge'}</span>
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300">
                     {isBn
-                      ? 'ঢাকার ভেতরে এক্সপ্রেস হোম ডেলিভারি। রাইডারের সামনে পণ্য চেক করে ক্যাশ অন ডেলিভারিতে পেমেন্ট করার সুযোগ।'
-                      : 'Express doorstep delivery inside Dhaka with full Cash on Delivery parcel inspection.'}
+                      ? 'ঢাকার ভেতরে হোম ডেলিভারি, সাধারণত ২–৫ কর্মদিবস। রাইডারের সামনে পণ্য চেক করে ক্যাশ অন ডেলিভারিতে পেমেন্ট করার সুযোগ।'
+                      : 'Doorstep delivery inside Dhaka, usually 2–5 working days, with full Cash on Delivery parcel inspection.'}
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1.5">
                   <div className="flex items-center gap-2 text-xs font-black text-[#fb7701]">
                     <Truck className="w-4 h-4" />
-                    <span>{isBn ? 'সারাদেশ (৬৪ জেলা): ২–৪ দিন' : 'Nationwide (All Districts): 2–4 Days'}</span>
+                    <span>{isBn ? 'সারাদেশ (৬৪ জেলা): ২–৫ কর্মদিবস' : 'Nationwide (All Districts): 2–5 working days'}</span>
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300">
                     {isBn
-                      ? 'জেলায় হোম ডেলিভারি; ডেলিভারি চার্জ চেকআউটে স্পষ্ট দেখানো হয়।'
-                      : 'Home delivery across districts; delivery charge is shown clearly at checkout.'}
+                      ? 'গাজীপুর/নারায়ণগঞ্জ ৳১০০, অন্য জেলা ৳১২০; ৳১,৫০০+ অর্ডারে ফ্রি। চার্জ চেকআউটে স্পষ্ট দেখানো হয়।'
+                      : 'Gazipur/Narayanganj ৳100, other districts ৳120; free on ৳1,500+ orders. Charge is shown clearly at checkout.'}
                   </p>
                 </div>
               </div>

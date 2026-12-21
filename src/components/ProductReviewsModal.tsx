@@ -102,11 +102,13 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
                 {getProductTitle(product, language)}
               </h3>
               <p className="text-xs text-slate-300 flex items-center gap-1.5">
+                {stats.count > 0 ? (<>
                 <span className="text-amber-400 font-bold flex items-center">
                   ★ {toBengaliNumber(stats.average, language)}
                 </span>
                 <span>·</span>
                 <span>{toBengaliNumber(stats.count, language)} টি গ্রাহক রিভিউ</span>
+                </>) : <span>এখনও কোনো রিভিউ নেই · No reviews yet</span>}
               </p>
             </div>
           </div>
@@ -126,7 +128,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
           <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="text-4xl font-extrabold text-amber-500">
-                {toBengaliNumber(stats.average, language)}
+                {stats.count > 0 ? toBengaliNumber(stats.average, language) : '—'}
               </div>
               <div>
                 <div className="flex items-center text-amber-400 gap-0.5">

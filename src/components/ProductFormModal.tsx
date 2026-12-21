@@ -37,7 +37,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [price, setPrice] = useState<number | string>(product?.price || '');
   const [originalPrice, setOriginalPrice] = useState<number | string>(product?.originalPrice || '');
   const [stockLeft, setStockLeft] = useState<number | string>(
-    typeof product?.stockLeft === 'number' ? product.stockLeft : 25
+    typeof product?.stockLeft === 'number' ? product.stockLeft : ''
   );
   const [sellerPhone, setSellerPhone] = useState(product?.sellerPhone || '');
   const [whatsappNumber, setWhatsappNumber] = useState(product?.whatsappNumber || '');
@@ -65,7 +65,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setCategory(VALID_CATEGORIES.includes(product.category) ? product.category : DEFAULT_CATEGORY);
       setPrice(product.price);
       setOriginalPrice(product.originalPrice || '');
-      setStockLeft(typeof product.stockLeft === 'number' ? product.stockLeft : 25);
+      setStockLeft(typeof product.stockLeft === 'number' ? product.stockLeft : '');
       setSellerPhone(product.sellerPhone);
       setWhatsappNumber(product.whatsappNumber);
       setDescription(product.description);
@@ -141,7 +141,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
 
-    const parsedStock = Math.max(0, Math.floor(Number(stockLeft) || 0));
+    const parsedStock = stockLeft === '' || stockLeft === null || stockLeft === undefined ? undefined : Math.max(0, Math.floor(Number(stockLeft) || 0));
     const computedStockStatus: Product['stockStatus'] =
       parsedStock === 0 ? 'limited' : stockStatus;
 

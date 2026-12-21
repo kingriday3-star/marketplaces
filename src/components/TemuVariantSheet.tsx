@@ -76,7 +76,7 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
             </div>
 
             <div>
-              {product.originalPrice && (
+              {product.originalPrice && product.originalPrice > product.price && (
                 <span className="text-xs text-slate-400 line-through font-bold block">
                   {formatTaka(product.originalPrice, language)}
                 </span>

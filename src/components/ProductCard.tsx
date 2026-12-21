@@ -175,7 +175,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 {formatTaka(product.originalPrice)}
               </span>
             )}
-            {product.originalPrice && (
+            {product.originalPrice && product.originalPrice > product.price && (
               <span className="text-xs font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-md">
                 ছাড়: {formatTaka(product.originalPrice - product.price)}
               </span>

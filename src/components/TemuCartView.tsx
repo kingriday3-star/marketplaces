@@ -359,7 +359,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                       <span className="text-sm sm:text-base font-black text-slate-950 dark:text-white">
                         {formatTaka(item.product.price, language)}
                       </span>
-                      {item.product.originalPrice && (
+                      {item.product.originalPrice && item.product.originalPrice > item.product.price && (
                         <span className="text-[10px] text-slate-400 line-through">
                           {formatTaka(item.product.originalPrice, language)}
                         </span>
@@ -397,8 +397,8 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                     {isBn
                       ? 'ডেলিভারি: ২-৩ কার্যদিবস (সারা বাংলাদেশ)'
                       : isAr
-                      ? 'التوصيل: خلال 2-4 أيام عمل'
-                      : 'Delivery: 2-4 business days'}
+                      ? 'التوصيل: خلال 2-5 أيام عمل'
+                      : 'Delivery: 2-5 working days'}
                   </div>
                 </div>
               </div>

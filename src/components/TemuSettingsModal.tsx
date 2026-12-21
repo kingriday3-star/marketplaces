@@ -322,7 +322,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <span>{isBn ? 'দোকানের মুদ্রা (Shop currency)' : isAr ? 'عملة المتجر' : 'Shop currency'}</span>
             <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
               <span className="font-bold text-[#fb7701]">
-                {activeLangObj.currency} ({activeLangObj.currencySymbol})
+                BDT (৳)
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </div>

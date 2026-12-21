@@ -24,8 +24,8 @@ export const PUBLIC_COUPONS = [
   },
   {
     code: 'FREESHIP',
-    titleBn: '১০০% ফ্রি ডেলিভারি',
-    titleEn: '100% Free Delivery'
+    titleBn: 'ফ্রি ডেলিভারি কুপন (FREESHIP)',
+    titleEn: 'Free delivery coupon (FREESHIP)'
   }
 ];
 

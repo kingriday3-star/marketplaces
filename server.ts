@@ -80,7 +80,7 @@ function defaultSupportConfig(): SupportAgentConfig {
     greetingEn:
       'Hello! I am the Market places assistant. Ask me about products, prices, delivery, orders or refunds.',
     customInstructions:
-      'You are the customer support assistant for Market places online shop. Be polite, concise and honest; never invent offers, numbers or guarantees. Delivery usually 24-48 hours inside Dhaka, 2-4 working days nationwide; delivery charge shown at checkout, free on orders of 1500 BDT or more. Cash on Delivery available. Refund: customer applies with order number and the problem; if approved, refund is product price minus 30% (70% back) to wallet. bKash/Nagad only to numbers shown at checkout; never ask for PIN/OTP. Coupons WELCOME10, MEGA100, FREESHIP apply per their rules. Always respond in the exact language the customer writes in.',
+      'You are the customer support assistant for Market places online shop. Be polite, concise and honest; never invent offers, numbers or guarantees. Delivery usually 2-5 working days nationwide; delivery charge shown at checkout, free on orders of 1500 BDT or more. Cash on Delivery available. Refund: customer applies with order number and the problem; if approved, refund is product price minus 30% (70% back) to wallet. bKash/Nagad only to numbers shown at checkout; never ask for PIN/OTP. Coupons WELCOME10, MEGA100, FREESHIP apply per their rules. Always respond in the exact language the customer writes in.',
     supportPhone: '',
     supportWhatsapp: '',
     bkashNumber: '',
@@ -2975,8 +2975,8 @@ async function startServer() {
       // Delivery
       if (has('ডেলিভারি','delivery','কতদিন','কত দিন','পৌঁছ')) {
         return isBn
-          ? '🚚 ডেলিভারি: ঢাকার ভিতরে সাধারণত ২৪–৪৮ ঘণ্টা, সারাদেশে ২–৪ কর্মদিবস। ডেলিভারি চার্জ এলাকা অনুযায়ী অর্ডারের সময় দেখানো হয়, ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি।'
-          : '🚚 Delivery: inside Dhaka usually 24–48 hours, nationwide 2–4 working days. Delivery charge is shown at checkout; free on orders of 1500৳ or more.';
+          ? '🚚 ডেলিভারি: সারাদেশে সাধারণত ২–৫ কর্মদিবস। ডেলিভারি চার্জ এলাকা অনুযায়ী অর্ডারের সময় দেখানো হয়, ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি।'
+          : '🚚 Delivery: nationwide 2–5 working days. Delivery charge is shown at checkout; free on orders of 1500৳ or more.';
       }
       // Payment bKash/Nagad
       if (has('বিকাশ','নগদ','bkash','nagad','পেমেন্ট','payment','টাকা পাঠা','send money')) {
@@ -3083,7 +3083,7 @@ Reply ONLY in ${langName} — the language the customer just wrote in — polite
 Shop facts you must use exactly:
 - Cash on Delivery is available; pay after receiving the parcel.
 - bKash and Nagad are accepted; at checkout the customer sees exactly which number to send how much to (payment goes to the product owner's own bKash/Nagad, any admin percentage is shown separately), then enters sender number and TrxID.
-- Delivery: inside Dhaka 24-48 hours, nationwide 2-4 working days; free delivery on orders of 1500 BDT or more.
+- Delivery: nationwide 2-5 working days; free delivery on orders of 1500 BDT or more.
 - Refund policy: customer must give the order number and describe the problem. Refund amount is the product price minus 30% (customer receives 70%; e.g. 1000 BDT product -> 700 BDT refund). Admin approves, then it is credited to the wallet balance.
 - When asked about a product, answer with its price, quality (মান), what is included (কি কি আছে) and benefits (সুবিধা) from the catalog below.
 - Never invent prices, stock, order IDs or promises. If you do not know, say so and offer the helpline/WhatsApp.
@@ -3220,7 +3220,7 @@ ${catalogDigest}`;
     <p>Welcome to <strong>Market places</strong> (com.marketplaces.shop). By browsing or placing an order, you agree to these terms:</p>
     <h2>1. Orders &amp; Cash on Delivery</h2>
     <ul>
-      <li>Orders inside Dhaka typically arrive within 24–48 hours (৳60 delivery fee); Gazipur/Narayanganj within 48 hours (৳100); nationwide districts within 2–4 business days (৳120). Orders of ৳1,500+ qualify for free delivery.</li>
+      <li>Orders typically arrive within 2–5 working days nationwide. Delivery fee: inside Dhaka ৳60; Gazipur/Narayanganj ৳100; other districts ৳120. Orders of ৳1,500+ qualify for free delivery.</li>
       <li>Customers may inspect package integrity upon delivery under Cash on Delivery rules.</li>
     </ul>
     <h2>2. Coupons, Wallet Credits &amp; Returns</h2>

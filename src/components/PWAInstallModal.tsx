@@ -374,8 +374,8 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
 
                 <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-center">
                   <div className="p-2 bg-white/5 rounded-xl">
-                    <span className="block text-xs font-black text-amber-300">4.9 ★</span>
-                    <span className="text-[10px] text-slate-400">{baseLang === 'bn' ? 'রেটিং' : 'Rating'}</span>
+                    <span className="block text-xs font-black text-amber-300">Web</span>
+                    <span className="text-[10px] text-slate-400">{baseLang === 'bn' ? 'অ্যাপ' : 'App'}</span>
                   </div>
                   <div className="p-2 bg-white/5 rounded-xl">
                     <span className="block text-xs font-black text-emerald-400">TWA</span>

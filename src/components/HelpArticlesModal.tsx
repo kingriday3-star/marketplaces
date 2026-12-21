@@ -27,8 +27,8 @@ const TOPICS: Topic[] = [
   },
   {
     titleEn: 'Shipping & delivery', titleBn: 'ডেলিভারি',
-    bodyEn: 'Inside Dhaka delivery usually takes 24–48 hours; nationwide 2–4 business days. Cash on Delivery is available — pay after checking your parcel.',
-    bodyBn: 'ঢাকার ভিতরে সাধারণত ২৪–৪৮ ঘণ্টা, সারা দেশে ২–৪ কর্মদিবস লাগে। ক্যাশ অন ডেলিভারি আছে — পণ্য চেক করে টাকা দিন।'
+    bodyEn: 'Delivery usually takes 2–5 working days nationwide. Delivery charge: inside Dhaka ৳60, Gazipur/Narayanganj ৳100, other districts ৳120; free on ৳1,500+ orders. Cash on Delivery is available — pay after checking your parcel.',
+    bodyBn: 'সারা দেশে সাধারণত ২–৫ কর্মদিবস লাগে। ডেলিভারি চার্জ: ঢাকার ভিতরে ৳৬০, গাজীপুর/নারায়ণগঞ্জ ৳১০০, অন্য জেলা ৳১২০; ৳১,৫০০+ অর্ডারে ফ্রি। ক্যাশ অন ডেলিভারি আছে — পণ্য চেক করে টাকা দিন।'
   },
   {
     titleEn: 'Return & refund', titleBn: 'রিটার্ন ও রিফান্ড',

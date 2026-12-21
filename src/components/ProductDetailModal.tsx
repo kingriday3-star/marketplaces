@@ -409,10 +409,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <Truck className="w-4 h-4 shrink-0" />
                 <span>
                   {isBn
-                    ? 'লোকাল ওয়্যারহাউস · দ্রুততম ডেলিভারি: ১-৩ কর্মদিবস'
+                    ? 'ডেলিভারি: ২-৫ কর্মদিবস · চার্জ এলাকা অনুযায়ী, ৳১,৫০০+ অর্ডারে ফ্রি'
                     : isAr
-                    ? 'مستودع محلي · أسرع توصيل: 1-3 أيام عمل'
-                    : 'Local warehouse · Fastest delivery: 1-3 Business Days'}
+                    ? 'التوصيل: 2-5 أيام عمل · مجاني للطلبات 1500৳+'
+                    : 'Delivery: 2-5 working days · charge by district, free on ৳1,500+ orders'}
                 </span>
               </div>
 
@@ -438,8 +438,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   onClick={() => scrollToSection('reviews')}
                   className="flex items-center gap-1 font-bold text-slate-800 dark:text-slate-200 cursor-pointer shrink-0 tabular-nums"
                 >
+                  {stats.count > 0 ? (<>
                   <span>{toBengaliNumber(stats.average, language)}</span>
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  </>) : <span>{isBn ? 'রিভিউ নেই' : 'No reviews yet'}</span>}
                   <span className="text-slate-300 dark:text-slate-600">|</span>
                   <span className="text-slate-600 dark:text-slate-400">{soldText}</span>
                 </button>
@@ -455,10 +457,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <span className="text-2xl sm:text-3xl font-black text-[#d9261c] dark:text-[#fb7701]">
                   {formatTaka(product.price, language)}
                 </span>
+                {discountPercent > 0 && (
                 <span className="text-xs font-extrabold text-[#d9261c] dark:text-[#fb7701] border border-[#d9261c]/40 dark:border-[#fb7701]/40 px-1.5 py-0.5 rounded">
                   -{toBengaliNumber(discountPercent, language)}% OFF
-                </span>
-                {product.stockLeft && (
+                </span>)}
+                {typeof product.stockLeft === 'number' && product.stockLeft > 0 && product.stockLeft <= 10 && (
                   <span className="text-[11px] font-extrabold text-[#b45309] dark:text-amber-400 border border-amber-300 dark:border-amber-700 px-1.5 py-0.5 rounded">
                     {isBn
                       ? `মাত্র ${toBengaliNumber(product.stockLeft, language)}টি বাকি`
@@ -623,7 +626,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <div className="flex flex-wrap gap-2 text-[11px] font-bold">
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                     <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>{isBn ? '১-৫ কর্মদিবসে ডেলিভারি' : 'Arrives in 1-5 business days'}</span>
+                    <span>{isBn ? '২-৫ কর্মদিবসে ডেলিভারি' : 'Delivery in 2-5 working days'}</span>
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                     <Check className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -750,12 +753,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               <div>
                 <h3 className="text-sm sm:text-base font-black text-slate-950 dark:text-white flex items-center gap-1.5">
                   <span>{isBn ? 'ক্রেতাদের রিভিউ' : 'Customer Reviews'}</span>
+                  {stats.count > 0 && (
                   <span className="text-amber-500 flex items-center gap-0.5 text-sm tabular-nums">
                     ({toBengaliNumber(stats.average, language)} ★)
-                  </span>
+                  </span>)}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {toBengaliNumber(stats.count, language)} {t('reviewsCount', language)}
+                  {stats.count > 0 ? `${toBengaliNumber(stats.count, language)} ${t('reviewsCount', language)}` : (isBn ? 'এখনও কোনো রিভিউ নেই' : 'No reviews yet')}
                 </p>
               </div>
               <button
