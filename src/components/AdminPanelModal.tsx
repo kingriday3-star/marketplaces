@@ -43,6 +43,8 @@ import {
 import { playOrderAlertSound } from '../utils/orderAlert';
 import { exportOrdersToCSV } from '../utils/csvExport';
 import { AdminAnalyticsDashboard } from './AdminAnalyticsDashboard';
+import { AgentManagement } from './AgentManagement';
+import { submitRefundClaim } from '../utils/realtimeClient';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -98,6 +100,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered' | 'cancelled'>('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
+  const [ownerFilter, setOwnerFilter] = useState('all');
+  const [refundNotice, setRefundNotice] = useState('');
   const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<Order | null>(null);
@@ -359,7 +363,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     return true;
   });
 
+  const productOwners = Array.from(
+    new Map(
+      products
+        .filter((p) => p.sellerRole === 'agent' && p.sellerId)
+        .map((p) => [p.sellerId as string, p.sellerName || 'এজেন্ট'])
+    ).entries()
+  );
   const filteredProducts = products.filter((p) => {
+    if (ownerFilter === 'admin' && p.sellerRole === 'agent') return false;
+    if (ownerFilter !== 'all' && ownerFilter !== 'admin' && p.sellerId !== ownerFilter) return false;
     if (!productSearch.trim()) return true;
     const q = productSearch.trim().toLowerCase();
     return (
@@ -397,7 +410,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                পণ্য, কাস্টমার অর্ডার ও এজেন্ট বিক্রেতা অনুমোদন কন্ট্রোল
+                তিন ড্যাশবোর্ড: 📦 প্রোডাক্ট · 👥 এজেন্ট · ↩️ রিফান্ড — সাথে অর্ডার ও সারাংশ
               </p>
             </div>
           </div>
@@ -415,19 +428,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         <div className="bg-slate-100 dark:bg-slate-850 px-4 sm:px-6 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab('analytics')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === 'analytics'
                 ? 'bg-[#fb7701] text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5" />
-            <span>ড্যাশবোর্ড ওভারভিউ</span>
+            <span>সারাংশ</span>
           </button>
 
           <button
             onClick={() => setActiveTab('orders')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === 'orders'
                 ? 'bg-[#fb7701] text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
@@ -439,26 +452,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('products')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === 'products'
                 ? 'bg-[#fb7701] text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
             }`}
           >
             <Package className="w-3.5 h-3.5" />
-            <span>সকল পণ্য ({toBengaliNumber(products.length)})</span>
+            <span>📦 প্রোডাক্ট ড্যাশবোর্ড ({toBengaliNumber(products.length)})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('agents')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
               activeTab === 'agents'
                 ? 'bg-[#fb7701] text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
             }`}
           >
             <Store className="w-3.5 h-3.5" />
-            <span>এজেন্ট / সেলার অনুমোদন</span>
+            <span>👥 এজেন্ট ড্যাশবোর্ড</span>
             {pendingAgentCount > 0 && (
               <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center">
                 {toBengaliNumber(pendingAgentCount)}
@@ -468,14 +481,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('approvals')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
               activeTab === 'approvals'
                 ? 'bg-[#fb7701] text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
             }`}
           >
             <CheckCircle className="w-3.5 h-3.5" />
-            <span>পণ্য অনুমোদন (Pending Products)</span>
+            <span>পণ্য অনুমোদন</span>
             {pendingProductCount > 0 && (
               <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center">
                 {toBengaliNumber(pendingProductCount)}
@@ -485,14 +498,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('refunds')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
               activeTab === 'refunds'
                 ? 'bg-[#fb7701] text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
             }`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>রিফান্ড ও AI সাপোর্ট</span>
+            <span>↩️ রিফান্ড ড্যাশবোর্ড</span>
             {pendingRefundCount > 0 && (
               <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center">
                 {toBengaliNumber(pendingRefundCount)}
@@ -714,6 +727,48 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         )}
                       </div>
 
+                      {order.paymentSplits && order.paymentSplits.length > 0 && (
+                        <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                          <strong>💰 টাকার ভাগ:</strong>
+                          {order.paymentSplits.map((sp) => (
+                            <div key={sp.ownerId}>
+                              {sp.ownerId === 'admin' ? (
+                                <span>{sp.ownerName}: মোট {formatTaka(sp.subtotal)} — সব আপনার</span>
+                              ) : (
+                                <span>
+                                  {sp.ownerName}: মোট {formatTaka(sp.subtotal)} — আপনার {toBengaliNumber(sp.commissionPercent)}% ={' '}
+                                  <strong>{formatTaka(sp.adminAmount)}</strong>, এজেন্টের <strong>{formatTaka(sp.agentAmount)}</strong>
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await submitRefundClaim({
+                            orderId: order.id,
+                            customerName: order.customerName,
+                            customerPhone: order.customerPhone,
+                            walletKey: order.walletKey || order.customerPhone,
+                            issueType: 'other',
+                            description: `এডমিন রিফান্ড চিহ্নিত করেছেন — ${order.productTitle}`,
+                            requestedAmount: order.totalAmount
+                          });
+                          setRefundNotice(
+                            res.ok
+                              ? `অর্ডার ${order.id} রিফান্ড ড্যাশবোর্ডে গেছে ✅ উপরে ↩️ রিফান্ড ড্যাশবোর্ড ট্যাবে দেখুন।`
+                              : res.error || 'রিফান্ড যোগ করা যায়নি।'
+                          );
+                        }}
+                        className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-xl cursor-pointer"
+                      >
+                        ↩️ এই অর্ডারে রিফান্ড চাই
+                      </button>
+                      {refundNotice && <p className="text-xs font-bold text-emerald-700">{refundNotice}</p>}
+
                       {order.location && (
                         <div className="flex items-center gap-2">
                           <a
@@ -877,6 +932,34 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </button>
               </div>
 
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-3 bg-orange-50 dark:bg-orange-950/30 rounded-2xl">
+                  <div className="text-lg font-black text-[#fb7701]">{toBengaliNumber(products.length)}</div>
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">মোট পণ্য</div>
+                </div>
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-2xl">
+                  <div className="text-lg font-black text-emerald-600">{toBengaliNumber(products.filter((p) => p.sellerRole !== 'agent').length)}</div>
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">আমার (এডমিন) পণ্য</div>
+                </div>
+                <div className="p-3 bg-purple-50 dark:bg-purple-950/30 rounded-2xl">
+                  <div className="text-lg font-black text-purple-600">{toBengaliNumber(products.filter((p) => p.sellerRole === 'agent').length)}</div>
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">এজেন্টের পণ্য</div>
+                </div>
+              </div>
+              <select
+                value={ownerFilter}
+                onChange={(e) => setOwnerFilter(e.target.value)}
+                className="w-full px-3 py-2.5 text-sm font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:border-[#fb7701]"
+              >
+                <option value="all">সব মালিকের পণ্য</option>
+                <option value="admin">শুধু আমার (এডমিন) পণ্য</option>
+                {productOwners.map(([id, ownerName]) => (
+                  <option key={id} value={id}>
+                    এজেন্ট: {ownerName} ({toBengaliNumber(products.filter((p) => p.sellerId === id).length)}টি)
+                  </option>
+                ))}
+              </select>
+
               {/* Products Search Bar */}
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
@@ -986,6 +1069,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           {/* TAB 4: Agent & Seller Applications */}
           {activeTab === 'agents' && (
             <div className="space-y-3">
+              <AgentManagement products={products} orders={orders} />
               <div className="p-3.5 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-2xl text-xs text-purple-900 dark:text-purple-200">
                 <h5 className="font-bold flex items-center gap-1.5 mb-1">
                   <Store className="w-4 h-4" />
@@ -1207,9 +1291,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                     : 'bg-amber-100 text-amber-800'
                                 }`}
                               >
-                                {claim.status === 'pending' && 'পেন্ডিং'}
-                                {claim.status === 'approved' && 'অনুমোদিত ও ক্রেডিট যুক্ত'}
-                                {claim.status === 'resolved' && 'সমাধানকৃত'}
+                                {claim.status === 'pending' && 'অপেক্ষমাণ'}
+                                {claim.status === 'approved' && 'অনুমোদিত'}
+                                {claim.status === 'resolved' && 'সম্পন্ন'}
                                 {claim.status === 'rejected' && 'বাতিল'}
                               </span>
                             </div>
@@ -1221,6 +1305,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             <p className="text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
                               {claim.description}
                             </p>
+                            {(() => {
+                              const ord = orders.find((o) => o.id === claim.orderId);
+                              if (!ord?.paymentSplits?.length) return null;
+                              return (
+                                <div className="text-xs bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-lg space-y-1">
+                                  <strong>↩️ রিফান্ডের ভাগ (কে কত ফেরত দেবে):</strong>
+                                  {ord.paymentSplits.map((sp) => (
+                                    <div key={sp.ownerId}>
+                                      {sp.ownerId === 'admin' ? (
+                                        <span>{sp.ownerName}: {formatTaka(sp.subtotal)} — পুরোটা আপনি ফেরত দেবেন</span>
+                                      ) : (
+                                        <span>
+                                          {sp.ownerName}: মোট {formatTaka(sp.subtotal)} — আপনার অংশ {formatTaka(sp.adminAmount)},
+                                          এজেন্টের অংশ {formatTaka(sp.agentAmount)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
 
@@ -1268,7 +1373,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1 cursor-pointer"
                               >
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Approve & Credit Wallet</span>
+                                <span>অনুমোদন করুন ও ওয়ালেটে দিন</span>
                               </button>
                               <button
                                 type="button"
@@ -1282,12 +1387,21 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 }
                                 className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-xl cursor-pointer"
                               >
-                                Reject
+                                বাতিল করুন
                               </button>
                             </div>
                           </div>
                         )}
 
+                        {claim.status === 'approved' && onUpdateRefundClaim && (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateRefundClaim(claim.id, 'resolved', claim.refundCreditAmount || 0, claim.adminNote || 'রিফান্ড সম্পন্ন হয়েছে')}
+                            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer"
+                          >
+                            ✅ রিফান্ড সম্পন্ন হিসেবে চিহ্নিত করুন
+                          </button>
+                        )}
                         {claim.status !== 'pending' && claim.adminNote && (
                           <div className="text-[11px] text-slate-500">
                             <strong>এডমিন নোট:</strong> {claim.adminNote}
