@@ -14,7 +14,11 @@ import {
   Package,
   AlertCircle,
   CheckCircle2,
-  Sparkles
+  Sparkles,
+  Globe,
+  Search,
+  Tag,
+  ChevronRight
 } from 'lucide-react';
 import {
   Order,
@@ -22,7 +26,7 @@ import {
   SupportChatMessage,
   User
 } from '../types';
-import { SupportedLanguage, formatMoney, resolveBaseLang, t } from '../utils/i18n';
+import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t } from '../utils/i18n';
 import { sendSupportAiMessage, updateSupportConfig } from '../utils/realtimeClient';
 
 interface SupportCenterModalProps {
@@ -38,6 +42,7 @@ interface SupportCenterModalProps {
   onOpenRefundCenter?: () => void;
   onOpenDeliveryGuarantee?: () => void;
   onOpenWallet?: () => void;
+  onOpenLogin?: () => void;
   language?: SupportedLanguage;
 }
 
@@ -54,9 +59,49 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   onOpenRefundCenter,
   onOpenDeliveryGuarantee,
   onOpenWallet,
+  onOpenLogin,
   language = 'bn'
 }) => {
-  const baseLang = resolveBaseLang(language);
+  // Support opens in English the first time; the chosen language is remembered.
+  const [supportLang, setSupportLang] = useState<string>(() => {
+    try { return localStorage.getItem('mp_support_language') || 'en'; } catch { return 'en'; }
+  });
+  const [showLangMenu, setShowLangMenu] = useState(false);
+  const [askText, setAskText] = useState('');
+  const [chipLang, setChipLang] = useState<string>(() => {
+    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+  });
+  const baseLang = supportLang.split('-')[0];
+
+  // Support-screen strings. Fully translated: English, Bengali, Arabic, Hindi, Urdu.
+  // Other languages fall back to English UI text; AI replies follow the
+  // language the customer writes in (detected per message on the server).
+  const STR: Record<string, Record<string, string>> = {
+    en: { guarantee: 'Order guarantee | Credit for delay · Return if item is damaged', heading: 'Hi, how can we help you?', askPlaceholder: 'Have any questions? Ask them here!', refundCard: 'Return & Refund', deliveryCard: 'Delivery', offersCard: 'Promotions', selectOrder: 'Select an order to get help with items, shipping, return or refund problems.', noOrders: 'No orders yet. When you order, your orders will appear here for quick help.', loginToSee: 'Log in to see your orders here', login: 'Log in', items: 'items', helpOrder: 'Get help', refund: 'Refund', delivered: 'Delivered', cancelled: 'Cancelled', pending: 'Pending', confirmed: 'Confirmed', support: 'Support', typing: 'Typing…', typeHere: 'Type your question or issue here...', fallbackNote: 'Showing English — write in your language and the AI will reply in your language.' },
+    bn: { guarantee: 'অর্ডার গ্যারান্টি | দেরি হলে ক্রেডিট · পণ্য নষ্ট হলে রিটার্ন', heading: 'আসসালামু আলাইকুম, কিভাবে সাহায্য করতে পারি?', askPlaceholder: 'কোনো প্রশ্ন আছে? এখানে জিজ্ঞেস করুন!', refundCard: 'রিটার্ন ও রিফান্ড', deliveryCard: 'ডেলিভারি', offersCard: 'অফার ও প্রমোশন', selectOrder: 'পণ্য, ডেলিভারি, রিটার্ন বা রিফান্ডের সাহায্যের জন্য অর্ডার বেছে নিন।', noOrders: 'এখনো কোনো অর্ডার নেই। অর্ডার করলে দ্রুত সাহায্যের জন্য এখানে দেখা যাবে।', loginToSee: 'আপনার অর্ডার দেখতে লগইন করুন', login: 'লগইন করুন', items: 'টি পণ্য', helpOrder: 'সাহায্য নিন', refund: 'রিফান্ড', delivered: 'ডেলিভারি হয়েছে', cancelled: 'বাতিল', pending: 'অপেক্ষমাণ', confirmed: 'নিশ্চিত হয়েছে', support: 'সাপোর্ট', typing: 'লিখছে…', typeHere: 'আপনার সমস্যা বা প্রশ্ন এখানে লিখুন...', fallbackNote: '' },
+    ar: { guarantee: 'ضمان الطلب | رصيد عند التأخير · إرجاع إذا كان المنتج تالفًا', heading: 'مرحبًا، كيف يمكننا مساعدتك؟', askPlaceholder: 'هل لديك أي سؤال؟ اسأل هنا!', refundCard: 'الإرجاع والاسترداد', deliveryCard: 'التوصيل', offersCard: 'العروض', selectOrder: 'اختر طلبًا للحصول على مساعدة بشأن المنتجات أو الشحن أو الإرجاع أو الاسترداد.', noOrders: 'لا توجد طلبات بعد. عند الطلب ستظهر طلباتك هنا للمساعدة السريعة.', loginToSee: 'سجّل الدخول لرؤية طلباتك هنا', login: 'تسجيل الدخول', items: 'منتجات', helpOrder: 'مساعدة', refund: 'استرداد', delivered: 'تم التوصيل', cancelled: 'ملغي', pending: 'قيد الانتظار', confirmed: 'مؤكد', support: 'الدعم', typing: 'يكتب…', typeHere: 'اكتب سؤالك أو مشكلتك هنا...', fallbackNote: '' },
+    hi: { guarantee: 'ऑर्डर गारंटी | देरी पर क्रेडिट · सामान खराब हो तो रिटर्न', heading: 'नमस्ते, हम आपकी कैसे मदद कर सकते हैं?', askPlaceholder: 'कोई सवाल है? यहाँ पूछें!', refundCard: 'रिटर्न और रिफंड', deliveryCard: 'डिलीवरी', offersCard: 'ऑफ़र', selectOrder: 'सामान, डिलीवरी, रिटर्न या रिफंड की मदद के लिए ऑर्डर चुनें।', noOrders: 'अभी कोई ऑर्डर नहीं है। ऑर्डर करने पर आपके ऑर्डर यहाँ दिखेंगे।', loginToSee: 'अपने ऑर्डर देखने के लिए लॉगिन करें', login: 'लॉगिन करें', items: 'आइटम', helpOrder: 'मदद लें', refund: 'रिफंड', delivered: 'डिलीवर हो गया', cancelled: 'रद्द', pending: 'लंबित', confirmed: 'पुष्टि हो गई', support: 'सपोर्ट', typing: 'लिख रहा है…', typeHere: 'अपना सवाल या समस्या यहाँ लिखें...', fallbackNote: '' },
+    ur: { guarantee: 'آرڈر گارنٹی | تاخیر پر کریڈٹ · سامان خراب ہو تو واپسی', heading: 'السلام علیکم، ہم آپ کی کیسے مدد کر سکتے ہیں؟', askPlaceholder: 'کوئی سوال ہے؟ یہاں پوچھیں!', refundCard: 'واپسی اور رقم کی واپسی', deliveryCard: 'ڈیلیوری', offersCard: 'آفرز', selectOrder: 'سامان، ڈیلیوری، واپسی یا رقم کی واپسی کے لیے آرڈر منتخب کریں۔', noOrders: 'ابھی کوئی آرڈر نہیں ہے۔ آرڈر کرنے پر آپ کے آرڈر یہاں نظر آئیں گے۔', loginToSee: 'اپنے آرڈر دیکھنے کے لیے لاگ ان کریں', login: 'لاگ ان کریں', items: 'اشیاء', helpOrder: 'مدد لیں', refund: 'رقم واپسی', delivered: 'ڈیلیور ہو گیا', cancelled: 'منسوخ', pending: 'زیر التوا', confirmed: 'تصدیق ہو گئی', support: 'سپورٹ', typing: 'لکھ رہا ہے…', typeHere: 'اپنا سوال یا مسئلہ یہاں لکھیں...', fallbackNote: '' }
+  };
+  const S = STR[baseLang] || STR.en;
+  const activeLangObj = LANGUAGES.find((l) => l.code === supportLang) || LANGUAGES.find((l) => l.code === 'en')!;
+  const isRtl = ['ar', 'ur', 'fa', 'he', 'ps'].includes(baseLang);
+  const chooseSupportLang = (code: string) => {
+    setSupportLang(code);
+    setChipLang(code.split('-')[0]);
+    setShowLangMenu(false);
+    try { localStorage.setItem('mp_support_language', code); } catch { /* ignore */ }
+    setMessages((prev) => prev.filter((m) => m.id !== 'welcome-msg'));
+  };
+  // Detect the language of a typed message so chips follow the customer.
+  const detectChipLang = (text: string): string => {
+    if (/[\u0980-\u09FF]/.test(text)) return 'bn';
+    if (/[\u0900-\u097F]/.test(text)) return 'hi';
+    if (/[\u0600-\u06FF]/.test(text)) return /[ےھٹڈڑچپگ]/.test(text) ? 'ur' : 'ar';
+    const low = ` ${text.toLowerCase()} `;
+    if (/\b(kivabe|koto|dam|chai|hobe|ache|kobe|keno|taka|refund chai|order korsi|bolen|janaben|pathaben|lagbe)\b/.test(low)) return 'bn-latn';
+    return 'en';
+  };
   const isBn = baseLang === 'bn';
   const isAr = baseLang === 'ar';
 
@@ -105,6 +150,10 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             ? supportConfig.greetingBn
             : isAr
             ? `مرحباً بك في ${supportConfig.agentName}! كيف يمكنني مساعدتك اليوم بخصوص الطلبات أو الاسترداد أو التوصيل؟`
+            : baseLang === 'hi'
+            ? `नमस्ते! ${supportConfig.agentName} में आपका स्वागत है। ऑर्डर, डिलीवरी या रिफंड के बारे में पूछें।`
+            : baseLang === 'ur'
+            ? `السلام علیکم! ${supportConfig.agentName} میں خوش آمدید۔ آرڈر، ڈیلیوری یا رقم کی واپسی کے بارے میں پوچھیں۔`
             : supportConfig.greetingEn,
           timestamp: new Date().toISOString()
         }
@@ -120,7 +169,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
 
   const myOrders = orders
     .filter((o) => {
-      if (!currentUser) return true;
+      if (!currentUser) return false;
       return (
         o.customerId === currentUser.id ||
         o.customerPhone === currentUser.identifier ||
@@ -136,6 +185,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     setErrorMsg('');
     if (!customText) setInputText('');
 
+    setChipLang(detectChipLang(query));
     const userMsg: SupportChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -150,7 +200,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     const res = await sendSupportAiMessage({
       message: query,
       history: nextHistory.map((m) => ({ role: m.role, text: m.text })),
-      language,
+      language: supportLang,
       customerContext: {
         name: currentUser?.name || 'Customer',
         creditBalance: walletBalance,
@@ -221,31 +271,28 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     }
   };
 
-  const quickPrompts = isBn
-    ? [
-        'পণ্য খুঁজছি',
-        'ডেলিভারি কতদিনে?',
-        'ক্যাশ অন ডেলিভারি আছে?',
-        'বিকাশে পেমেন্ট কিভাবে?',
-        'রিফান্ড কিভাবে পাবো?',
-        'আমার অর্ডার এখন কোথায় আছে?'
-      ]
-    : isAr
-    ? [
-        'أين طلبي الآن؟',
-        'كم يستغرق التوصيل؟',
-        'كيف أطلب استرداد الأموال؟',
-        'كيف أستخدم رصيد الائتمان؟'
-      ]
-    : [
-        'Where is my order right now?',
-        'What is the delivery guarantee timeline?',
-        'How do I claim a guaranteed refund?',
-        'How can I use my credit balance?'
-      ];
+  const QUICK: Record<string, string[]> = {
+    en: ['I am looking for a product', 'How long is delivery?', 'Is Cash on Delivery available?', 'How do I pay with bKash?', 'How do I get a refund?', 'Where is my order?'],
+    bn: ['পণ্য খুঁজছি', 'ডেলিভারি কতদিনে?', 'ক্যাশ অন ডেলিভারি আছে?', 'বিকাশে পেমেন্ট কিভাবে?', 'রিফান্ড কিভাবে পাবো?', 'আমার অর্ডার এখন কোথায় আছে?'],
+    'bn-latn': ['product khujchi', 'delivery kotodine hobe?', 'cash on delivery ache?', 'bkash e payment kivabe?', 'refund kivabe pabo?', 'amar order kothay ache?'],
+    ar: ['أبحث عن منتج', 'كم يستغرق التوصيل؟', 'هل الدفع عند الاستلام متاح؟', 'كيف أدفع؟', 'كيف أطلب استرداد الأموال؟', 'أين طلبي الآن؟'],
+    hi: ['मुझे प्रोडक्ट चाहिए', 'डिलीवरी कितने दिन में होगी?', 'क्या कैश ऑन डिलीवरी है?', 'पेमेंट कैसे करूँ?', 'रिफंड कैसे मिलेगा?', 'मेरा ऑर्डर कहाँ है?'],
+    ur: ['مجھے پروڈکٹ چاہیے', 'ڈیلیوری کتنے دن میں ہوگی؟', 'کیا کیش آن ڈیلیوری ہے؟', 'ادائیگی کیسے کروں؟', 'رقم واپسی کیسے ملے گی؟', 'میرا آرڈر کہاں ہے؟']
+  };
+  const quickPrompts = QUICK[chipLang] || QUICK.en;
+  const cardQuestions: Record<string, { delivery: string; offers: string }> = {
+    en: { delivery: 'How long is delivery?', offers: 'What offers and promotions are available?' },
+    bn: { delivery: 'ডেলিভারি কতদিনে?', offers: 'কি কি অফার আছে?' },
+    ar: { delivery: 'كم يستغرق التوصيل؟', offers: 'ما هي العروض المتاحة؟' },
+    hi: { delivery: 'डिलीवरी कितने दिन में होगी?', offers: 'कौन से ऑफ़र उपलब्ध हैं?' },
+    ur: { delivery: 'ڈیلیوری کتنے دن میں ہوگی؟', offers: 'کون سی آفرز دستیاب ہیں؟' }
+  };
+  const cq = cardQuestions[baseLang] || cardQuestions.en;
+  const statusLabel = (st: string) =>
+    st === 'delivered' ? S.delivered : st === 'cancelled' ? S.cancelled : st === 'confirmed' ? S.confirmed : S.pending;
 
   return (
-    <div className="fixed inset-0 z-[100001] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[100001] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs">
       <div className="relative w-full h-[100dvh] sm:h-[90vh] sm:max-w-2xl sm:max-h-[760px] bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in duration-200">
         {/* Top Support Center Header */}
         <div className="bg-slate-900 text-white p-4 flex items-center justify-between gap-2 shrink-0 border-b border-slate-800">
@@ -264,19 +311,52 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h3 className="text-sm sm:text-base font-black truncate">
-                  {isBn ? 'Market places সাপোর্ট সেন্টার' : 'Market places Support Center'}
+                  {`Market places ${S.support}`}
                 </h3>
                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-black uppercase shrink-0">
                   {supportConfig.enabled ? 'AI Live' : 'Offline'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-300 truncate">
-                {supportConfig.agentName} · {isBn ? '২৪/৭ সমস্যা সমাধান সহায়তা' : '24/7 Instant Problem Solver'}
+                {supportConfig.agentName} · 24/7
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {/* Language selector — all app languages, remembered */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowLangMenu(!showLangMenu)}
+                className="px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
+                title="Language / ভাষা"
+                aria-label="Choose language"
+              >
+                <Globe className="w-4 h-4" />
+                <span className="max-w-[76px] truncate">{activeLangObj.nativeName}</span>
+                <span className="text-[8px] opacity-70">▼</span>
+              </button>
+              {showLangMenu && (
+                <div className="absolute right-0 top-full mt-2 w-60 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl py-2 z-50 max-h-[60vh] overflow-y-auto">
+                  {LANGUAGES.map((l) => (
+                    <button
+                      key={l.code}
+                      type="button"
+                      onClick={() => chooseSupportLang(l.code)}
+                      className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-orange-50 dark:hover:bg-slate-750 cursor-pointer ${supportLang === l.code ? 'text-[#fb7701] font-black bg-orange-50/70' : 'text-slate-700 dark:text-slate-200 font-medium'}`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="text-sm shrink-0">{l.flag}</span>
+                        <span className="truncate">{l.nativeName}</span>
+                        <span className="text-[10px] text-slate-400 truncate">{l.name}</span>
+                      </span>
+                      {supportLang === l.code && <CheckCircle2 className="w-3.5 h-3.5 text-[#fb7701] shrink-0" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             {/* Strictly Visible ONLY for Admin so owner can customize AI Agent rules/persona */}
             {isAdmin && (
               <button
@@ -309,64 +389,6 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
-        </div>
-
-        {/* Self-Service Action Strip */}
-        <div className="bg-slate-50 dark:bg-slate-800/80 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0 text-[11px] font-bold">
-          {onOpenOrders && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenOrders();
-              }}
-              className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:border-[#fb7701] shrink-0 cursor-pointer"
-            >
-              <Package className="w-3.5 h-3.5 text-[#fb7701]" />
-              <span>{isBn ? 'অর্ডার ট্র্যাকিং' : 'Track Orders'}</span>
-            </button>
-          )}
-          {onOpenRefundCenter && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenRefundCenter();
-              }}
-              className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:border-emerald-500 shrink-0 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{isBn ? 'রিফান্ড আবেদন' : 'Guaranteed Refund'}</span>
-            </button>
-          )}
-          {onOpenDeliveryGuarantee && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenDeliveryGuarantee();
-              }}
-              className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:border-emerald-500 shrink-0 cursor-pointer"
-            >
-              <Truck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{t('deliveryGuarantee', language)}</span>
-            </button>
-          )}
-          {onOpenWallet && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenWallet();
-              }}
-              className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:border-[#fb7701] shrink-0 cursor-pointer"
-            >
-              <Wallet className="w-3.5 h-3.5 text-[#fb7701]" />
-              <span>
-                {isBn ? 'ব্যালেন্স' : 'Credit'}: {formatMoney(walletBalance, language)}
-              </span>
-            </button>
-          )}
         </div>
 
         {/* Admin AI Support Agent Configurator (Strictly Admin Only) */}
@@ -553,6 +575,91 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
           /* Customer Interactive AI Chat Body */
           <>
             <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#f7f7f7] dark:bg-slate-950">
+              {/* Temu-style support home: guarantee bar, ask box, cards, orders */}
+              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+                <div className="bg-[#0a8a3c] text-white px-4 py-2.5 text-[12px] sm:text-[13px] font-bold flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{S.guarantee}</span>
+                  <ChevronRight className="w-4 h-4 shrink-0 ms-auto" />
+                </div>
+                <div className="p-4 space-y-4">
+                  <h2 className="text-center text-xl sm:text-2xl font-black text-[#fb7701]">{S.heading}</h2>
+                  <form
+                    onSubmit={(e) => { e.preventDefault(); const q = askText.trim(); if (q) { setAskText(''); void handleSend(q); } }}
+                    className="flex items-center gap-2 rounded-full border-2 border-slate-900 dark:border-slate-200 bg-white dark:bg-slate-800 p-1.5 ps-4"
+                  >
+                    <input
+                      type="text"
+                      value={askText}
+                      onChange={(e) => setAskText(e.target.value)}
+                      placeholder={S.askPlaceholder}
+                      className="flex-1 min-w-0 bg-transparent outline-none text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-500"
+                    />
+                    <button type="submit" disabled={sending || !askText.trim()} className="w-11 h-11 rounded-full bg-[#fb7701] hover:bg-[#e65100] disabled:opacity-50 text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95" aria-label="Ask">
+                      <Search className="w-5 h-5" />
+                    </button>
+                  </form>
+                  {!STR[baseLang] && <p className="text-center text-[11px] text-slate-500">{S.fallbackNote}</p>}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <button type="button" onClick={() => { if (onOpenRefundCenter) { onClose(); onOpenRefundCenter(); } }} className="rounded-2xl bg-orange-50 dark:bg-slate-800 py-4 px-1 flex flex-col items-center gap-2 cursor-pointer active:scale-95">
+                      <RefreshCw className="w-7 h-7 text-[#fb7701]" />
+                      <span className="text-[12px] sm:text-[13px] font-black text-[#fb7701] text-center leading-tight">{S.refundCard}</span>
+                    </button>
+                    <button type="button" onClick={() => void handleSend(cq.delivery)} className="rounded-2xl bg-emerald-50 dark:bg-slate-800 py-4 px-1 flex flex-col items-center gap-2 cursor-pointer active:scale-95">
+                      <Truck className="w-7 h-7 text-[#0a8a3c]" />
+                      <span className="text-[12px] sm:text-[13px] font-black text-[#0a8a3c] text-center leading-tight">{S.deliveryCard}</span>
+                    </button>
+                    <button type="button" onClick={() => void handleSend(cq.offers)} className="rounded-2xl bg-rose-50 dark:bg-slate-800 py-4 px-1 flex flex-col items-center gap-2 cursor-pointer active:scale-95">
+                      <Tag className="w-7 h-7 text-rose-600" />
+                      <span className="text-[12px] sm:text-[13px] font-black text-rose-600 text-center leading-tight">{S.offersCard}</span>
+                    </button>
+                  </div>
+                  <div>
+                    <p className="text-[13px] font-bold text-slate-800 dark:text-slate-100 mb-2">{S.selectOrder}</p>
+                    {!currentUser ? (
+                      <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center space-y-2">
+                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">{S.loginToSee}</p>
+                        {onOpenLogin && (
+                          <button type="button" onClick={onOpenLogin} className="px-5 py-2.5 rounded-full bg-[#fb7701] text-white text-xs font-black cursor-pointer active:scale-95">{S.login}</button>
+                        )}
+                      </div>
+                    ) : myOrders.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center">
+                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">{S.noOrders}</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {myOrders.map((o) => (
+                          <div key={o.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                            <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800">
+                              <span className={`px-2.5 py-1 rounded-md text-[11px] font-black text-white ${o.status === 'delivered' ? 'bg-[#0a8a3c]' : o.status === 'cancelled' ? 'bg-slate-500' : 'bg-[#fb7701]'}`}>
+                                {o.status === 'delivered' ? '✓ ' : ''}{statusLabel(o.status)}
+                              </span>
+                              <span className="ms-auto text-[11px] font-bold text-slate-500 truncate">
+                                {(o.items?.length || 1)} {S.items}: {formatMoney(o.totalAmount, supportLang)} · {new Date(o.createdAt).toLocaleDateString()}
+                              </span>
+                            </div>
+                            <div className="p-3 flex items-center gap-3">
+                              <div className="w-11 h-11 rounded-xl bg-orange-50 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                                <Package className="w-5 h-5 text-[#fb7701]" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{o.productTitle}</p>
+                                <p className="text-[11px] text-slate-500">#{o.id}</p>
+                              </div>
+                              <button type="button" onClick={() => void handleSend(`Order #${o.id} (${o.productTitle}) — I need help with this order.`)} className="px-3 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{S.helpOrder}</button>
+                              {onOpenRefundCenter && o.status !== 'cancelled' && (
+                                <button type="button" onClick={() => { onClose(); onOpenRefundCenter(); }} className="px-3 py-2 rounded-full bg-orange-50 text-[#fb7701] text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{S.refund}</button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -581,7 +688,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                     <Headphones className="w-3.5 h-3.5 animate-pulse" />
                   </div>
                   <div className="px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-500">
-                    {isBn ? 'লিখছে…' : 'Typing…'}
+                    {S.typing}
                   </div>
                 </div>
               )}
@@ -634,13 +741,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder={
-                  isBn
-                    ? 'আপনার সমস্যা বা প্রশ্ন এখানে লিখুন...'
-                    : isAr
-                    ? 'اكتب سؤالك أو مشكلتك هنا...'
-                    : 'Type your question or issue here...'
-                }
+                placeholder={S.typeHere}
                 className="flex-1 px-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-full text-xs sm:text-sm outline-none focus:border-[#fb7701]"
               />
               <button
