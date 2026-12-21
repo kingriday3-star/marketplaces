@@ -6,6 +6,7 @@ import path from 'path';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
 import { INITIAL_PRODUCTS } from './src/data/initialProducts';
+import { detectReplyLang, langNameFor, localizedTemplates } from './supportLang';
 import type {
   Product,
   Order,
@@ -1954,29 +1955,39 @@ async function startServer() {
     // facts; any failure falls back to these product-aware replies.
     const rawMsg = message.trim();
     const msg = rawMsg.toLowerCase();
-    const isBn = /[\u0980-\u09FF]/.test(rawMsg) || (language || 'bn').startsWith('bn');
+    const isBn = /[\u0980-\u09FF]/.test(rawMsg);
+
+    const replyLang = detectReplyLang(rawMsg);
+    const langName = langNameFor(replyLang);
     const taka = (n: number) => `${Math.round(n)}৳`;
     const approved = store.products.filter((p) => p.approvalStatus !== 'pending' && p.approvalStatus !== 'rejected');
 
     const productReply = (prod: Product): string => {
       const lines: string[] = [];
       lines.push(isBn ? `🛍️ ${prod.title}` : `🛍️ ${prod.titleEn || prod.title}`);
-      lines.push(
-        isBn
-          ? `💰 দাম: ${taka(prod.price)}${prod.originalPrice && prod.originalPrice > prod.price ? ` (আগের দাম ${taka(prod.originalPrice)})` : ''}`
-          : `💰 Price: ${taka(prod.price)}${prod.originalPrice && prod.originalPrice > prod.price ? ` (was ${taka(prod.originalPrice)})` : ''}`
-      );
-      if (prod.quality) lines.push(isBn ? `⭐ মান: ${prod.quality}` : `⭐ Quality: ${prod.quality}`);
-      if (prod.whatsIncluded) lines.push(isBn ? `📦 কি কি আছে: ${prod.whatsIncluded}` : `📦 What's included: ${prod.whatsIncluded}`);
-      if (prod.benefits) lines.push(isBn ? `✅ সুবিধা: ${prod.benefits}` : `✅ Benefits: ${prod.benefits}`);
+      const PL: Record<string, [string, string, string, string]> = {
+        bn: ['দাম', 'মান', 'কি কি আছে', 'সুবিধা'],
+        'bn-latn': ['Dam', 'Man (quality)', 'Ki ki ache', 'Subidha'],
+        ar: ['السعر', 'الجودة', 'ما الذي يشمله', 'المزايا'],
+        hi: ['कीमत', 'गुणवत्ता', 'क्या-क्या शामिल है', 'फ़ायदे'],
+        ur: ['قیمت', 'معیار', 'کیا کیا شامل ہے', 'فوائد']
+      };
+      const pl = PL[replyLang] || ['Price', 'Quality', "What's included", 'Benefits'];
+      lines.push(`💰 ${pl[0]}: ${taka(prod.price)}${prod.originalPrice && prod.originalPrice > prod.price ? ` (${taka(prod.originalPrice)})` : ''}`);
+      if (prod.quality) lines.push(`⭐ ${pl[1]}: ${prod.quality}`);
+      if (prod.whatsIncluded) lines.push(`📦 ${pl[2]}: ${prod.whatsIncluded}`);
+      if (prod.benefits) lines.push(`✅ ${pl[3]}: ${prod.benefits}`);
       if (!prod.quality && !prod.whatsIncluded && !prod.benefits) {
         if (prod.description) lines.push(prod.description);
         if (prod.features?.length) lines.push(prod.features.map((f) => `• ${f}`).join('\n'));
       }
       lines.push(
-        isBn
-          ? 'ক্যাশ অন ডেলিভারি, বিকাশ ও নগদে অর্ডার করা যাবে। অর্ডার করতে পণ্যটিতে চাপ দিয়ে "অর্ডার করুন" বেছে নিন।'
-          : 'You can order with Cash on Delivery, bKash or Nagad. Tap the product and choose Order.'
+        replyLang === 'bn' ? 'ক্যাশ অন ডেলিভারি, বিকাশ ও নগদে অর্ডার করা যাবে। অর্ডার করতে পণ্যটিতে চাপ দিয়ে "অর্ডার করুন" বেছে নিন।'
+        : replyLang === 'bn-latn' ? 'Cash on Delivery, bKash o Nagad e order kora jabe. Product e chap diye Order beche nin.'
+        : replyLang === 'ar' ? 'يمكنك الطلب بالدفع عند الاستلام أو bKash أو Nagad. اضغط على المنتج واختر الطلب.'
+        : replyLang === 'hi' ? 'कैश ऑन डिलीवरी, bKash या Nagad से ऑर्डर कर सकते हैं। प्रोडक्ट पर टैप करके ऑर्डर चुनें।'
+        : replyLang === 'ur' ? 'کیش آن ڈیلیوری، bKash یا Nagad سے آرڈر کر سکتے ہیں۔ پروڈکٹ پر دبا کر آرڈر منتخب کریں۔'
+        : 'You can order with Cash on Delivery, bKash or Nagad. Tap the product and choose Order.'
       );
       return lines.join('\n');
     };
@@ -1996,11 +2007,28 @@ async function startServer() {
 
     const ruleReply = (): string => {
       const has = (...words: string[]) => words.some((w) => msg.includes(w));
+      const L = localizedTemplates(cfg);
+      const loc = L[replyLang];
+      if (loc) {
+        if (has('রিফান্ড','refund','ফেরত','return','রিটার্ন','استرداد','إرجاع','रिफंड','रिटर्न','رقم واپسی','واپسی')) return loc.refund;
+        if (has('ক্যাশ অন','cash on','cod','الدفع عند الاستلام','कैश ऑन','کیش آن')) return loc.cod;
+        if (has('ডেলিভারি','delivery','التوصيل','डिलीवरी','ڈیلیوری','kotodine','kobe asbe')) return loc.delivery;
+        if (has('বিকাশ','নগদ','bkash','nagad','পেমেন্ট','payment','الدفع','पेमेंट','ادائیگی')) return loc.payment;
+        if (has('অফার','offer','promotion','العروض','ऑफ़र','آفر')) return loc.offers;
+        if (has('হ্যালো','hello','hi','আসসালামু','مرحب','नमस्ते','السلام','assalamu')) return loc.greeting;
+      }
+
       // Refund policy
       if (has('রিফান্ড','refund','ফেরত','return','রিটার্ন')) {
         return isBn
           ? `↩️ রিফান্ডের নিয়ম:\n• রিফান্ড চাইতে অর্ডার নম্বর আর কি সমস্যা হয়েছে তা লিখতে হবে।\n• রিফান্ড পাবেন পণ্যের দামের ৩০% কম, মানে দামের ৭০%।\n• যেমন: পণ্যের দাম ১০০০৳ হলে ৩০% (৩০০৳) বাদ দিয়ে রিফান্ড পাবেন ৭০০৳।\n• মেনু থেকে "রিফান্ড" অংশে গিয়ে অর্ডার নম্বর ও সমস্যা লিখে আবেদন করুন। এডমিন অনুমোদন করলে টাকা আপনার ওয়ালেট ব্যালেন্সে যোগ হবে।`
           : `↩️ Refund policy:\n• You need your order number and a description of the problem.\n• Refund = product price minus 30% (you receive 70%).\n• Example: a 1000৳ product refunds 700৳.\n• Apply from the Refund section with your order number and the problem.`;
+      }
+      // Offers
+      if (has('অফার','offer','promotion','discount','ছাড়')) {
+        return isBn
+          ? '🏷️ অফারগুলো হোমপেজ ও পণ্যের উপরে দেখানো আছে। ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি। কি লাগবে বলুন, ভালো দাম খুঁজে দিচ্ছি।'
+          : '🏷️ Current offers are shown on the homepage and on products. Delivery is free on orders of 1500৳ or more. Tell me what you need and I will find the best price.';
       }
       // COD
       if (has('ক্যাশ অন','cash on','cod','হাতে পেয়ে','পরে টাকা')) {
@@ -2044,6 +2072,10 @@ async function startServer() {
           ? 'আসসালামু আলাইকুম! 👋 Market places-এ স্বাগতম। কোন পণ্য খুঁজছেন, নাকি ডেলিভারি/পেমেন্ট/রিফান্ড নিয়ে জানতে চান? লিখুন, আমি সাহায্য করছি।'
           : 'Hello! 👋 Welcome to Market places. Tell me which product you are looking for, or ask about delivery, payment or refunds.';
       }
+      // Other languages without templates: polite note instead of guessing
+      if (!['bn', 'en', 'ar', 'hi', 'ur', 'bn-latn'].includes(replyLang)) {
+        return `Sorry, I could not fully answer in your language yet. 🙏 Please write in English or Bengali, or contact our helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
+      }
       // Product search / details
       const found = findProducts();
       if (found.length === 1) return productReply(found[0]);
@@ -2060,6 +2092,10 @@ async function startServer() {
           : `🛍️ Some of our products:\n${top}\nTell me what kind of product you want and I will find it.`;
       }
       // Fallback — offer human contact, never guess
+      if (loc) return loc.fallback;
+      if (!['bn', 'en'].includes(replyLang)) {
+        return `Sorry, I could not fully answer in your language yet. 🙏 Please write in English or Bengali, or contact our helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
+      }
       return isBn
         ? `দুঃখিত, এটা আমি ঠিক বুঝতে পারিনি। 🙏\nআপনি পণ্যের নাম লিখে দাম ও বিস্তারিত জানতে পারেন, অথবা ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট ও রিফান্ড নিয়ে জিজ্ঞেস করতে পারেন।\nসরাসরি কথা বলতে হেল্পলাইন: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
         : `Sorry, I did not quite understand that. 🙏\nYou can ask for a product by name, or about delivery, Cash on Delivery, bKash/Nagad payment and refunds.\nFor a human, helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
@@ -2103,7 +2139,7 @@ async function startServer() {
       const systemInstruction = `You are "${cfg.agentName}", the professional Bengali-first sales and support assistant for the "Market places" online shop in Bangladesh. You are an AI assistant, not a human.
 Store Owner Instructions: ${cfg.customInstructions}
 Helpline Phone: ${cfg.supportPhone} | WhatsApp: ${cfg.supportWhatsapp} | Shop bKash: ${cfg.bkashNumber || ''} | Shop Nagad: ${cfg.nagadNumber || ''}
-Reply in the language the customer uses (Bengali by default), polite and professional, concise, with short bullet points when listing steps.
+Reply ONLY in ${langName} — the language the customer just wrote in — polite and professional, concise, with short bullet points when listing steps.
 Shop facts you must use exactly:
 - Cash on Delivery is available; pay after receiving the parcel.
 - bKash and Nagad are accepted; at checkout the customer sees exactly which number to send how much to (payment goes to the product owner's own bKash/Nagad, any admin percentage is shown separately), then enters sender number and TrxID.
