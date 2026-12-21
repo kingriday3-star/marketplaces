@@ -207,7 +207,7 @@ export const SafetyCenterModal: React.FC<Props> = ({ isOpen, onClose, currentUse
   const cardBtn = 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex flex-col items-center gap-2 text-center cursor-pointer hover:border-emerald-500 active:scale-[0.98] transition-all min-h-[104px] justify-center';
 
   return (
-    <div className="mp-modal-root fixed inset-0 z-[100003] bg-[#f4f4f4] dark:bg-slate-950 flex flex-col text-slate-900 dark:text-slate-100">
+    <div className="mp-modal-root fixed inset-0 z-[100003] bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
       <div className="bg-emerald-600 text-white sticky top-0 z-10">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-2">
           <button type="button" aria-label="Back"

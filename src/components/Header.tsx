@@ -14,8 +14,7 @@ import {
   Camera,
   Image as ImageIcon,
   Clock,
-  Lock,
-  Headphones
+  Lock
 } from 'lucide-react';
 import { toBengaliNumber, formatTaka } from '../utils/bengali';
 import {
@@ -59,7 +58,6 @@ interface HeaderProps {
   onOpenLanguageSelector?: () => void;
   onOpenPrivacy?: () => void;
   onOpenGuarantee?: (tab: 'refund' | 'delivery') => void;
-  onOpenSupport?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -91,8 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchClick,
   onOpenLanguageSelector,
   onOpenPrivacy,
-  onOpenGuarantee,
-  onOpenSupport
+  onOpenGuarantee
 }) => {
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
   const [internalCategoryDrawerOpen, setInternalCategoryDrawerOpen] = useState(false);
@@ -111,6 +108,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [isCameraSheetOpen, setIsCameraSheetOpen] = useState(false);
   const [showSheetHistory, setShowSheetHistory] = useState(false);
   const [cameraToast, setCameraToast] = useState<string | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<{ url: string; term: string } | null>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const langContainerRef = useRef<HTMLDivElement>(null);
   const cameraCaptureInputRef = useRef<HTMLInputElement>(null);
@@ -137,7 +135,9 @@ export const Header: React.FC<HeaderProps> = ({
     setIsCameraSheetOpen(false);
     setShowSheetHistory(false);
 
-    // Match keywords from filename or infer top category keyword
+    // Honest photo search: we cannot recognise the picture itself, so show
+    // the photo back with a name field (prefilled only when the file name
+    // clearly hints at a product) and let the customer confirm the name.
     const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').toLowerCase();
     const keywordMap: Array<[RegExp, string]> = [
       [/watch|smart|clock|ঘড়ি/i, 'স্মার্ট ওয়াচ'],
@@ -148,29 +148,24 @@ export const Header: React.FC<HeaderProps> = ({
       [/dress|kurti|saree|women|কুর্তি|ড্রেস/i, 'কুর্তি'],
       [/phone|case|mobile|ফোন/i, 'গ্যাজেট']
     ];
-    let matchedTerm = '';
+    let guessedTerm = '';
     for (const [pattern, term] of keywordMap) {
-      if (pattern.test(cleanName)) {
-        matchedTerm = term;
-        break;
-      }
+      if (pattern.test(cleanName)) { guessedTerm = term; break; }
     }
-    if (!matchedTerm && products.length > 0) {
-      matchedTerm = getCategoryName(products[0].category, language);
-    }
+    setPhotoPreview({ url: URL.createObjectURL(file), term: guessedTerm });
+  };
 
-    if (matchedTerm && onSearchChange) {
-      onSearchChange(matchedTerm);
-    }
-    if (onSearchClick) {
-      onSearchClick();
-    }
-    setCameraToast(
-      baseLang === 'bn'
-        ? `ছবি অনুযায়ী "${matchedTerm || 'সংশ্লিষ্ট পণ্য'}" খোঁজা হচ্ছে...`
-        : `Searching products matching "${matchedTerm || 'your photo'}"...`
-    );
-    setTimeout(() => setCameraToast(null), 3000);
+  const closePhotoPreview = () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview.url);
+    setPhotoPreview(null);
+  };
+
+  const searchFromPhoto = () => {
+    const term = photoPreview?.term.trim() || '';
+    closePhotoPreview();
+    if (term && onSearchChange) onSearchChange(term);
+    if (onSearchClick) onSearchClick();
+    else document.getElementById('product-catalog-section')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   const activeLangObj = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
@@ -255,10 +250,10 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs transition-colors">
       {/* 1. Top Row */}
-      <div className="max-w-6xl mx-auto px-2 sm:px-5 py-2.5 flex items-center justify-between gap-1.5 sm:gap-4">
+      <div className="max-w-6xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4">
         
         {/* Brand Logo */}
-        <div className="shrink-0 flex items-center gap-2">
+        <div className="order-1 shrink-0 flex items-center gap-2 min-w-0">
           <a
             href="#"
             onClick={(e) => {
@@ -290,7 +285,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Search Input */}
-        <div ref={searchContainerRef} className="flex-1 min-w-0 max-w-lg mx-0.5 relative">
+        <div ref={searchContainerRef} className="order-3 basis-full sm:order-2 sm:basis-auto flex-1 min-w-0 sm:max-w-lg relative">
           <div
             onClick={() => {
               setIsLangMenuOpen(false);
@@ -352,11 +347,11 @@ export const Header: React.FC<HeaderProps> = ({
                 setShowSheetHistory(false);
                 setIsCameraSheetOpen(true);
               }}
-              className="p-1.5 ml-0.5 rounded-full text-slate-700 hover:text-[#fb7701] dark:text-slate-200 dark:hover:text-[#fb7701] transition-colors cursor-pointer shrink-0"
+              className="ms-1 ps-2.5 pe-1 py-1.5 border-s border-slate-300 dark:border-slate-600 rounded-e-full text-slate-700 hover:text-[#fb7701] dark:text-slate-200 dark:hover:text-[#fb7701] transition-colors cursor-pointer shrink-0"
               title={baseLang === 'bn' ? 'ছবি দিয়ে খুঁজুন' : 'Search by photo'}
               aria-label={baseLang === 'bn' ? 'ছবি দিয়ে খুঁজুন' : 'Search by photo'}
             >
-              <Camera className="w-4 h-4 stroke-[2.2]" />
+              <Camera className="w-5 h-5 stroke-[2.2]" />
             </button>
           </div>
 
@@ -420,7 +415,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Right Action Icons */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="order-2 sm:order-3 flex items-center gap-1 sm:gap-2 shrink-0 ms-auto sm:ms-0">
           <button
             type="button"
             onClick={() => {
@@ -428,7 +423,7 @@ export const Header: React.FC<HeaderProps> = ({
               setShowSuggestions(false);
               handleOpenDrawer();
             }}
-            className="flex items-center gap-1 px-1 sm:px-2 py-1.5 text-slate-700 dark:text-slate-200 hover:text-[#fb7701] rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="hidden sm:flex items-center gap-1 px-1 sm:px-2 py-1.5 text-slate-700 dark:text-slate-200 hover:text-[#fb7701] rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title={t('menu', language)}
           >
             <List className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -502,19 +497,6 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
 
-          {/* Helpline / AI Support — headset at top-right, like a support desk */}
-          {onOpenSupport && (
-            <button
-              type="button"
-              onClick={onOpenSupport}
-              className="relative p-2 text-slate-800 dark:text-slate-100 hover:text-[#fb7701] rounded-full hover:bg-orange-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              title="Helpline / AI Support"
-              aria-label="Helpline / AI Support"
-            >
-              <Headphones className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.2]" />
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
-            </button>
-          )}
 
           {/* Shopping Cart Icon */}
           <button
@@ -670,7 +652,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Camera / Visual Search Bottom Action Sheet (Screenshot 6) */}
       {isCameraSheetOpen && (
         <div
-          className="mp-modal-root fixed inset-0 z-[100005] bg-black/55 backdrop-blur-xs flex items-end justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+          className="mp-modal-root mp-sheet fixed inset-0 z-[100005] bg-black/55 backdrop-blur-xs flex items-end justify-center p-0 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setIsCameraSheetOpen(false)}
         >
           <div
@@ -755,6 +737,39 @@ export const Header: React.FC<HeaderProps> = ({
                 className="w-full py-4 text-sm font-extrabold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer min-h-[52px]"
               >
                 {baseLang === 'bn' ? 'বাতিল করুন' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Photo preview: confirm product name, then search (no fake image recognition) */}
+      {photoPreview && (
+        <div className="mp-modal-root mp-sheet fixed inset-0 z-[100006] bg-black/55 backdrop-blur-xs flex items-end justify-center p-0 sm:p-4" onClick={closePhotoPreview}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-4 shadow-2xl text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-black">{baseLang === 'bn' ? 'ছবি দিয়ে খুঁজুন' : 'Search by photo'}</h2>
+              <button type="button" onClick={closePhotoPreview} aria-label={t('close', language)} className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <img src={photoPreview.url} alt="" className="w-full max-h-56 object-contain rounded-2xl bg-slate-100 dark:bg-slate-800" />
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
+              {baseLang === 'bn'
+                ? 'ছবির পণ্যটার নাম লিখুন, সেই নামে দোকানে খুঁজে দিচ্ছি।'
+                : 'Write the product name in the photo and we will search the shop for it.'}
+            </p>
+            <div className="flex items-center gap-2 mt-2">
+              <input
+                type="text"
+                value={photoPreview.term}
+                onChange={(e) => setPhotoPreview({ ...photoPreview, term: e.target.value })}
+                onKeyDown={(e) => { if (e.key === 'Enter') searchFromPhoto(); }}
+                placeholder={baseLang === 'bn' ? 'যেমন: স্মার্ট ওয়াচ' : 'e.g. smart watch'}
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full border-2 border-slate-300 dark:border-slate-600 bg-transparent text-sm font-bold outline-none focus:border-[#fb7701]"
+              />
+              <button type="button" onClick={searchFromPhoto} className="shrink-0 px-5 py-2.5 rounded-full bg-[#fb7701] text-white text-sm font-black cursor-pointer active:scale-95">
+                {baseLang === 'bn' ? 'খুঁজুন' : 'Search'}
               </button>
             </div>
           </div>

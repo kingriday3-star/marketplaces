@@ -119,7 +119,7 @@ export const SettingsDetailPages: React.FC<Props> = ({ kind, currentUser, onBack
   );
 
   return (
-    <div className="mp-modal-root fixed inset-0 z-[100001] bg-[#f4f4f4] dark:bg-slate-950 flex flex-col text-slate-900 dark:text-slate-100">
+    <div className="mp-modal-root fixed inset-0 z-[100001] bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
       <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 z-10">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-2">
           <button type="button" aria-label="Back" onClick={onBack}

@@ -1491,7 +1491,6 @@ export default function App() {
             onOpenLanguageSelector={openLanguageSelector}
             onOpenPrivacy={() => openTrustTab('privacy')}
             onOpenGuarantee={(tab) => openTrustTab(tab)}
-            onOpenSupport={openSupportCenter}
           />
 
       {/* Main Content Area */}

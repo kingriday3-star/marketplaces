@@ -119,3 +119,36 @@ body,
     min-height: 0;
   }
 }
+
+/* Page-style panels must show content immediately: header natural height,
+   scroll area takes the rest. Explicit rules so no utility/animation
+   combination can push content below a blank full-height panel. */
+.mp-modal-root.flex-col {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+.mp-modal-root.flex-col > *:not(.fixed) {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.mp-modal-root.flex-col > .overflow-y-auto,
+.mp-modal-root.flex-col > .flex-1 {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 639px) {
+  /* Bottom sheets stay sheets, not full-screen cards. */
+  .mp-modal-root.mp-sheet > * {
+    width: 100dvw !important;
+    max-width: 100dvw !important;
+    height: auto !important;
+    max-height: 92dvh !important;
+    overflow-y: auto;
+    border-radius: 1.5rem 1.5rem 0 0 !important;
+  }
+}
