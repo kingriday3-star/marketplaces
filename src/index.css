@@ -90,12 +90,32 @@ body,
   .mp-modal-root {
     padding: 0 !important;
   }
-  .mp-modal-root > * {
+  /* Centred-card modals: the card itself fills the phone screen. */
+  .mp-modal-root:not(.flex-col) > * {
     width: 100dvw !important;
     max-width: 100dvw !important;
     height: 100dvh !important;
     max-height: 100dvh !important;
     margin: 0 !important;
     border-radius: 0 !important;
+  }
+  /* Page-style panels (Settings, Safety center, Help articles, profile,
+     orders, search...): root is flex-col with a natural-height header and
+     a flex-1 scroll area. Forcing every child to 100dvh made the header
+     a blank full-height panel and pushed content below the fold. */
+  .mp-modal-root.flex-col > *:not(.fixed) {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    border-radius: 0 !important;
+    flex-shrink: 0;
+  }
+  .mp-modal-root.flex-col > .overflow-y-auto,
+  .mp-modal-root.flex-col > .flex-1 {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 }

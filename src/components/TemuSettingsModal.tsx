@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User } from '../types';
 import {
   ArrowLeft,
@@ -47,7 +47,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   currentUser,
   onLogout,
   onAccountDeleted,
-  language = 'bn',
+  language: appLanguage = 'bn',
   onOpenLanguageSelector,
   isAdmin = false,
   onOpenAdminPanel,
@@ -70,6 +70,22 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [pwError, setPwError] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+  // Settings follows the support/guest-profile language: English first,
+  // remembered choice (mp_support_language) wins over the shop language.
+  const [settingsLang, setSettingsLang] = useState<string>(() => {
+    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+  });
+  useEffect(() => {
+    if (isOpen) {
+      try { setSettingsLang((localStorage.getItem('mp_support_language') || 'en').split('-')[0]); } catch { /* ignore */ }
+    }
+  }, [isOpen]);
+  const language = (LANGUAGES.some((l) => l.code === settingsLang) ? settingsLang : appLanguage) as SupportedLanguage;
+  const toggleSettingsLang = () => {
+    const next = settingsLang === 'bn' ? 'en' : 'bn';
+    setSettingsLang(next);
+    try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ }
+  };
   const country = useCountry();
   const [countrySearch, setCountrySearch] = useState('');
   const [largeText, setLargeText] = useState<boolean>(() => {
@@ -137,6 +153,10 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
           <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white ml-2">
             {isBn ? 'সেটিংস' : isAr ? 'الإعدادات' : 'Settings'}
           </h1>
+          <button type="button" onClick={toggleSettingsLang}
+            className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0">
+            🌐 {isBn ? 'English' : 'বাংলা'}
+          </button>
         </div>
       </div>
 
