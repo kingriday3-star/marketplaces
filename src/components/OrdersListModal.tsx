@@ -2,6 +2,8 @@ import React from 'react';
 import { Order } from '../types';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
 import { X, ShoppingBag, Phone, MapPin, CheckCircle, Clock, Trash2 } from 'lucide-react';
+import { getLocalizedStoredProductTitle } from '../utils/i18n';
+import { useSavedLanguage } from '../hooks/useSavedLanguage';
 
 interface OrdersListModalProps {
   orders: Order[];
@@ -18,6 +20,7 @@ export const OrdersListModal: React.FC<OrdersListModalProps> = ({
   onDeleteOrder,
   onClearAll
 }) => {
+  const language = useSavedLanguage();
   return (
     <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white sm:bg-slate-900/60 sm:backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-3xl bg-white rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 overflow-hidden sm:my-6">
@@ -105,7 +108,7 @@ export const OrdersListModal: React.FC<OrdersListModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
                     <div>
-                      <div className="font-bold text-slate-900 text-sm">{ord.productTitle}</div>
+                      <div className="font-bold text-slate-900 text-sm">{getLocalizedStoredProductTitle(ord.productId, ord.productTitle, language)}</div>
                       <div className="mt-1 text-slate-500">
                         পরিমাণ: {toBengaliNumber(ord.quantity)} টি · ডেলিভারি চার্জ: {formatTaka(ord.deliveryCharge)}
                       </div>

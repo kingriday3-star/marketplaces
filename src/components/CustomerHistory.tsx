@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { Order, RefundClaim, AuditEvent } from '../types';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
 import { getAuthToken } from '../utils/auth';
+import { getLocalizedStoredProductTitle } from '../utils/i18n';
+import { useSavedLanguage } from '../hooks/useSavedLanguage';
 
 interface CustomerRow {
   phone: string;
@@ -36,6 +38,7 @@ async function downloadCsv(path: string, fallbackName: string): Promise<boolean>
 }
 
 export const CustomerHistory: React.FC = () => {
+  const language = useSavedLanguage();
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [refunds, setRefunds] = useState<RefundClaim[]>([]);
@@ -168,7 +171,7 @@ export const CustomerHistory: React.FC = () => {
                     <p>📍 ঠিকানা: {o.deliveryAddress}, {o.district}
                       {o.location ? <> · <a className="underline text-[#fb7701] font-bold" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${o.location.lat},${o.location.lng}`}>Google Maps লোকেশন</a></> : null}
                     </p>
-                    <p>🛍️ {(o.items && o.items.length ? o.items.map((it) => `${it.productTitle} x${it.quantity} (${formatTaka(it.unitPrice)})`).join(', ') : o.productTitle)}</p>
+                    <p>🛍️ {(o.items && o.items.length ? o.items.map((it) => `${getLocalizedStoredProductTitle(it.productId, it.productTitle, language)} x${it.quantity} (${formatTaka(it.unitPrice)})`).join(', ') : getLocalizedStoredProductTitle(o.productId, o.productTitle, language))}</p>
                     <p>💰 মোট {formatTaka(o.totalAmount)} (পণ্য {formatTaka(o.productPrice)} + ডেলিভারি {formatTaka(o.deliveryCharge)}) · পেমেন্ট: {o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : o.paymentMethod === 'bkash' ? 'বিকাশ' : 'নগদ'}</p>
                     {o.paymentMethod !== 'cod' && (
                       <p>📲 যে নম্বর থেকে পাঠিয়েছে: {o.paymentSenderPhone || '—'} · Transaction ID: {o.paymentTrxId || '—'}</p>

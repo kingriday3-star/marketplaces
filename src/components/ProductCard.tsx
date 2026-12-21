@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Product } from '../types';
 import { formatTaka, toBengaliNumber, buildWhatsAppOrderUrl, isRealBdNumber } from '../utils/bengali';
 import { getProductRatingStats, getProductReviews } from '../utils/reviews';
-import { SupportedLanguage, t } from '../utils/i18n';
+import { SupportedLanguage, t, getProductTitle, getCategoryName } from '../utils/i18n';
 import {
   Phone,
   MessageCircle,
@@ -68,7 +68,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className={`right-section ${isStacked ? 'w-full' : 'sm:w-5/12 sm:border-l'} bg-slate-50/70 dark:bg-slate-800/40 p-5 sm:p-6 flex flex-col items-center justify-center border-b sm:border-b-0 border-slate-200/80 dark:border-slate-800 text-center relative`}>
         {/* Subtle Category & Badge */}
         <div className="w-full flex items-center justify-between mb-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-          <span className="text-slate-600 dark:text-slate-400">{product.category}</span>
+          <span className="text-slate-600 dark:text-slate-400">{getCategoryName(product.category, language)}</span>
           {product.badge && (
             <span className="text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/40">
               {product.badge}
@@ -81,7 +81,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {!imageError && product.image ? (
             <img
               src={product.image}
-              alt={product.title}
+              alt={getProductTitle(product, language)}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
               referrerPolicy="no-referrer"
               onError={() => setImageError(true)}
@@ -89,14 +89,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 text-slate-400">
               <ShoppingBag className="w-10 h-10 mb-1 opacity-60 text-slate-600 dark:text-slate-400" />
-              <span className="text-xs text-slate-500 font-medium">{product.category}</span>
+              <span className="text-xs text-slate-500 font-medium">{getCategoryName(product.category, language)}</span>
             </div>
           )}
         </div>
 
         {/* Product Title */}
         <h2 className="product-title text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-snug tracking-tight mb-1.5 max-w-sm">
-          {product.title}
+          {getProductTitle(product, language)}
         </h2>
 
         {/* Rating Star Badge under title */}

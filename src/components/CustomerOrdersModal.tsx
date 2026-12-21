@@ -17,6 +17,7 @@ import {
   formatMoney,
   getDistrictLabel,
   getProductTitle,
+  getLocalizedStoredProductTitle,
   resolveBaseLang,
   t
 } from '../utils/i18n';
@@ -614,7 +615,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                 <span className="truncate pr-2">
                   {findMatchedProduct(selectedTrackingOrder)
                     ? getProductTitle(findMatchedProduct(selectedTrackingOrder)!, language)
-                    : selectedTrackingOrder.productTitle}
+                    : getLocalizedStoredProductTitle(selectedTrackingOrder.productId, selectedTrackingOrder.productTitle, language)}
                 </span>
                 <span className="text-emerald-600 dark:text-emerald-400 font-black shrink-0">
                   {toBengaliNumber(

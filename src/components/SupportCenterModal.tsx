@@ -27,7 +27,7 @@ import {
   SupportChatMessage,
   User
 } from '../types';
-import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
+import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT, getLocalizedStoredProductTitle } from '../utils/i18n';
 import { sendSupportAiMessage, updateSupportConfig } from '../utils/realtimeClient';
 import { BrandLockup } from './BrandLockup';
 import { useSubLayerBack } from '../utils/useBackNavigation';
@@ -701,10 +701,10 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                                 <Package className="w-5 h-5 text-[#fb7701]" />
                               </div>
                               <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{o.productTitle}</p>
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{getLocalizedStoredProductTitle(o.productId, o.productTitle, supportLang as any)}</p>
                                 <p className="text-[11px] text-slate-500">#{o.id}</p>
                               </div>
-                              <button type="button" onClick={() => void handleSend(`Order #${o.id} (${o.productTitle}) — I need help with this order.`)} className="px-3 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{S.helpOrder}</button>
+                              <button type="button" onClick={() => void handleSend(`Order #${o.id} (${getLocalizedStoredProductTitle(o.productId, o.productTitle, supportLang as any)}) — I need help with this order.`)} className="px-3 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{S.helpOrder}</button>
                               {onOpenRefundCenter && o.status !== 'cancelled' && (
                                 <button type="button" onClick={() => { onClose(); onOpenRefundCenter(); }} className="px-3 py-2 rounded-full bg-orange-50 text-[#fb7701] text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{S.refund}</button>
                               )}

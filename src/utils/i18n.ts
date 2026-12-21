@@ -2004,6 +2004,28 @@ export function getProductTitle(
   return product.titleEn || product.title;
 }
 
+/** Localize a stored order product title (saved in Bengali) for display. */
+export function getLocalizedStoredProductTitle(
+  productId: string | undefined,
+  storedTitle: string,
+  lang: SupportedLanguage = 'bn',
+  products?: Array<{ id?: string; title: string; titleEn?: string; updatedAt?: string }>
+): string {
+  const baseLang = resolveBaseLang(lang);
+  if (baseLang === 'bn') return storedTitle;
+  const match = products?.find(
+    (p) => (productId && p.id === productId) || p.title === storedTitle || p.titleEn === storedTitle
+  );
+  if (match) return getProductTitle(match, lang);
+  if (productId) {
+    const dict = PRODUCT_MULTILANG[productId]?.titles;
+    if (dict?.[lang]) return dict[lang]!;
+    if (dict?.[baseLang]) return dict[baseLang]!;
+    if (dict?.en) return dict.en;
+  }
+  return storedTitle;
+}
+
 export function getProductDescription(
   product: { id?: string; description: string; descriptionEn?: string; updatedAt?: string },
   lang: SupportedLanguage = 'bn'

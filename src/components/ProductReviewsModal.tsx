@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Product, Review, User } from '../types';
 import { getProductReviews, addProductReview, getProductRatingStats } from '../utils/reviews';
 import { toBengaliNumber, formatTaka } from '../utils/bengali';
-import { SupportedLanguage, t, getProductTitle } from '../utils/i18n';
+import { SupportedLanguage, t, getProductTitle, getCategoryName } from '../utils/i18n';
 import { Star, X, ArrowLeft, MessageSquare, ThumbsUp, CheckCircle2, User as UserIcon, Send, Sparkles } from 'lucide-react';
 
 interface ProductReviewsModalProps {
@@ -340,7 +340,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
         {/* Footer */}
         <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
           <span className="text-slate-500 dark:text-slate-400">
-            {product.category} · {formatTaka(product.price)}
+            {getCategoryName(product.category, language)} · {formatTaka(product.price)}
           </span>
           <button
             onClick={onClose}

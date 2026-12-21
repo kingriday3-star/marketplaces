@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { Product, Order, AgentApplication, RefundClaim } from '../types';
 import { formatTaka, formatTakaSymbol, toBengaliNumber } from '../utils/bengali';
+import { getProductTitle, getCategoryName, getLocalizedStoredProductTitle } from '../utils/i18n';
+import { useSavedLanguage } from '../hooks/useSavedLanguage';
 
 interface AdminAnalyticsDashboardProps {
   orders: Order[];
@@ -94,6 +96,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
   onAddProduct,
   onSwitchTab
 }) => {
+  const language = useSavedLanguage();
   const hasLiveOrders = orders.length > 0;
 
   const [revenueMode, setRevenueMode] = useState<RevenueChartMode>('daily');
@@ -194,7 +197,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
       const catMap = new Map<string, RevenuePoint>();
       scopedOrders.forEach((order) => {
         const prod = productById.get(order.productId);
-        const category = prod?.category || 'অন্যান্য পণ্য';
+        const category = prod ? getCategoryName(prod.category, language) : getCategoryName('অন্যান্য পণ্য', language);
         const existing = catMap.get(category) || {
           key: category,
           label: category.length > 14 ? `${category.slice(0, 14)}…` : category,
@@ -271,8 +274,8 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
       const key = order.productId || order.productTitle;
       const current = map.get(key) || {
         id: key,
-        title: prod?.title || order.productTitle || 'পণ্য',
-        category: prod?.category || 'মার্কেটপ্লেস',
+        title: prod ? getProductTitle(prod, language) : getLocalizedStoredProductTitle(order.productId, order.productTitle || 'পণ্য', language, products),
+        category: prod ? getCategoryName(prod.category, language) : getCategoryName('মার্কেটপ্লেস', language),
         image: prod?.image,
         units: 0,
         revenue: 0,
@@ -299,7 +302,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         sharePct: totalMetric > 0 ? Math.round((val / totalMetric) * 100) : 0
       };
     });
-  }, [metrics.validOrders, productById, topSort]);
+  }, [metrics.validOrders, productById, topSort, language, products]);
 
   const topProductsFromCatalog: TopProductItem[] = useMemo(() => {
     const list = products
@@ -309,8 +312,8 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         const estRevenue = units * (Number(p.price) || 0);
         return {
           id: p.id,
-          title: p.title,
-          category: p.category,
+          title: getProductTitle(p, language),
+          category: getCategoryName(p.category, language),
           image: p.image,
           units,
           revenue: estRevenue,
@@ -333,7 +336,7 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
         sharePct: totalMetric > 0 ? Math.round((val / totalMetric) * 100) : 0
       };
     });
-  }, [products, topSort]);
+  }, [products, topSort, language]);
 
   const activeTopProducts =
     topSource === 'orders' ? topProductsFromOrders : topProductsFromCatalog;

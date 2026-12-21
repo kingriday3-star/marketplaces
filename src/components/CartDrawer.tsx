@@ -220,16 +220,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         if (item.product.stockLeft <= 0) {
           setFormError(
             isBn
-              ? `"${item.product.title}" এর স্টক বর্তমানে শেষ। কার্ট থেকে বাদ দিন।`
-              : `"${item.product.title}" is out of stock. Please remove it from cart.`
+              ? `"${getProductTitle(item.product, language)}" এর স্টক বর্তমানে শেষ। কার্ট থেকে বাদ দিন।`
+              : `"${getProductTitle(item.product, language)}" is out of stock. Please remove it from cart.`
           );
           return;
         }
         if (item.quantity > item.product.stockLeft) {
           setFormError(
             isBn
-              ? `"${item.product.title}" এর মাত্র ${toBengaliNumber(item.product.stockLeft, language)}টি স্টকে আছে।`
-              : `Only ${item.product.stockLeft} left in stock for "${item.product.title}".`
+              ? `"${getProductTitle(item.product, language)}" এর মাত্র ${toBengaliNumber(item.product.stockLeft, language)}টি স্টকে আছে।`
+              : `Only ${item.product.stockLeft} left in stock for "${getProductTitle(item.product, language)}".`
           );
           return;
         }

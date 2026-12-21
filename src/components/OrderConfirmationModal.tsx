@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Order } from '../types';
 import { formatTaka, toBengaliNumber, isRealBdNumber } from '../utils/bengali';
-import { SupportedLanguage, getDistrictLabel, resolveBaseLang, t } from '../utils/i18n';
+import { SupportedLanguage, getDistrictLabel, resolveBaseLang, t, getLocalizedStoredProductTitle } from '../utils/i18n';
 import { CheckCircle, Copy, Check, MessageCircle, Printer, X } from 'lucide-react';
 
 interface OrderConfirmationModalProps {
@@ -39,7 +39,7 @@ export const OrderConfirmationModal: React.FC<OrderConfirmationModalProps> = ({
 
   const orderText = `Market places Order Memo:
 ${t('orderId', language)} ${order.id}
-${order.productTitle} (x${toBengaliNumber(order.quantity, language)})
+${getLocalizedStoredProductTitle(order.productId, order.productTitle, language)} (x${toBengaliNumber(order.quantity, language)})
 ${t('totalAmount', language)} ${formatTaka(order.totalAmount, language)} (${paymentLabel})
 ${order.customerName} | ${order.customerPhone}
 ${order.deliveryAddress}, ${getDistrictLabel(order.district, language)}`;
@@ -88,7 +88,7 @@ ${order.deliveryAddress}, ${getDistrictLabel(order.district, language)}`;
                 {isBn ? 'পণ্যের নাম:' : isAr ? 'المنتج:' : 'Item:'}
               </span>
               <span className="font-bold text-slate-800 dark:text-white text-right max-w-[220px] truncate">
-                {order.productTitle}
+                {getLocalizedStoredProductTitle(order.productId, order.productTitle, language)}
               </span>
             </div>
             <div className="flex justify-between">

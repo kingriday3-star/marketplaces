@@ -19,6 +19,8 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { CATEGORIES } from '../data/initialProducts';
+import { getProductTitle, getLocalizedStoredProductTitle } from '../utils/i18n';
+import { useSavedLanguage } from '../hooks/useSavedLanguage';
 
 interface AgentPortalModalProps {
   isOpen: boolean;
@@ -50,6 +52,7 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
   onOpenLogin
 }) => {
   const [activeTab, setActiveTab] = useState<'status' | 'add-product' | 'my-products' | 'orders'>('my-products');
+  const language = useSavedLanguage();
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   // Application form state
@@ -545,12 +548,12 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                         >
                           <img
                             src={p.image}
-                            alt={p.title}
+                            alt={getProductTitle(p, language)}
                             className="w-16 h-16 rounded-lg object-cover shrink-0 bg-slate-100"
                           />
                           <div className="flex-1 min-w-0">
                             <h5 className="font-bold text-xs text-slate-900 dark:text-white truncate">
-                              {p.title}
+                              {getProductTitle(p, language)}
                             </h5>
                             <span className="text-[11px] font-bold text-[#fb7701] block">
                               {formatTaka(p.price)}
@@ -669,7 +672,7 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                       return (
                         <div key={o.id} className="p-3.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
                           <div className="flex justify-between gap-2 flex-wrap">
-                            <strong>{o.productTitle}</strong>
+                            <strong>{getLocalizedStoredProductTitle(o.productId, o.productTitle, language, agentProducts)}</strong>
                             <span className="font-bold text-[#fb7701]">{formatTaka(o.totalAmount)}</span>
                           </div>
                           <p className="text-slate-600 dark:text-slate-300">
