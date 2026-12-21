@@ -238,7 +238,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLoading(false);
 
     if (!result.ok) {
-      setError(result.error || (baseLang === 'bn' ? 'কোড পাঠানো যায়নি। আবার চেষ্টা করুন।' : 'Could not send verification code.'));
+      // Never show technical server/config errors to customers.
+      const technical = /GMAIL|RESEND|SMTP|Secrets|API[_ ]?KEY/i.test(result.error || '');
+      if (result.codeDeliveryFailed || result.gatewayNotConfigured || technical) {
+        setError(
+          baseLang === 'bn'
+            ? 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন'
+            : baseLang === 'ar'
+              ? 'حدثت مشكلة في إرسال الرمز، يرجى المحاولة مرة أخرى بعد قليل'
+              : 'There was a problem sending the code, please try again in a little while'
+        );
+      } else {
+        setError(result.error || (baseLang === 'bn' ? 'কোড পাঠানো যায়নি। আবার চেষ্টা করুন।' : 'Could not send verification code.'));
+      }
       return;
     }
 

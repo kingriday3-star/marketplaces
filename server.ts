@@ -735,7 +735,7 @@ async function dispatchExternalOtp(
         console.error('Gmail SMTP OTP delivery failed:', msg);
         return {
           deliveryChannel: 'failed',
-          error: `Gmail SMTP error: ${msg}. Please verify GMAIL_USER and GMAIL_APP_PASSWORD in Secrets.`
+          error: 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন'
         };
       }
     }
@@ -764,7 +764,7 @@ async function dispatchExternalOtp(
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'SMTP delivery failed';
         console.error('Custom SMTP OTP delivery failed:', msg);
-        return { deliveryChannel: 'failed', error: `SMTP error: ${msg}` };
+        return { deliveryChannel: 'failed', error: 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন' };
       }
     }
 
@@ -792,12 +792,12 @@ async function dispatchExternalOtp(
         console.error('Resend OTP delivery rejected:', msg);
         return {
           deliveryChannel: 'failed',
-          error: `Email service error: ${msg}`
+          error: 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন'
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Resend network error';
         console.error('Resend OTP delivery error:', msg);
-        return { deliveryChannel: 'failed', error: msg };
+        return { deliveryChannel: 'failed', error: 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন' };
       }
     }
   }
@@ -839,10 +839,10 @@ async function dispatchExternalOtp(
     }
   }
 
+  console.error('OTP delivery not configured: set GMAIL_USER + GMAIL_APP_PASSWORD or RESEND_API_KEY in Render Environment.');
   return {
     deliveryChannel: 'not_configured',
-    error:
-      'লাইভ ইমেইল কোড পাঠানোর জন্য সার্ভারের Settings > Secrets এ GMAIL_USER এবং GMAIL_APP_PASSWORD (অথবা RESEND_API_KEY) যুক্ত করা প্রয়োজন।'
+    error: 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন'
   };
 }
 
@@ -1860,6 +1860,15 @@ async function startServer() {
         verifyError = 'SMTP verification failed';
       }
     }
+    const session = getAuthSession(req);
+    const dbUser = session ? store.users.find((u) => u.id === session.sub) : undefined;
+    const isAdmin = Boolean(session && session.role === 'admin' &&
+      session.email.toLowerCase() === ADMIN_EMAIL && dbUser && dbUser.role === 'admin' &&
+      dbUser.identifier.toLowerCase() === ADMIN_EMAIL && !dbUser.isDisabled);
+    if (!isAdmin) {
+      res.json({ ok: true });
+      return;
+    }
     res.json({
       ok: true,
       emailConfigured: emailStatus.configured,
@@ -1953,6 +1962,7 @@ async function startServer() {
       otpRecords.delete(key);
       res.status(503).json({
         gatewayNotConfigured: true,
+        codeDeliveryFailed: true,
         error: dispatch.error
       });
       return;
@@ -1961,7 +1971,8 @@ async function startServer() {
     if (dispatch.deliveryChannel === 'failed') {
       otpRecords.delete(key);
       res.status(502).json({
-        error: dispatch.error || 'Could not deliver verification code to your Gmail inbox. Please try again.'
+        codeDeliveryFailed: true,
+        error: dispatch.error || 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন'
       });
       return;
     }

@@ -152,3 +152,35 @@ body,
     border-radius: 1.5rem 1.5rem 0 0 !important;
   }
 }
+
+/* Scroll-peek fix: while any full-screen panel is open the page behind it
+   must not scroll, bounce or peek out at the edges. */
+body.mp-modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+html:has(body.mp-modal-open) {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+.mp-modal-root {
+  overscroll-behavior: contain;
+  isolation: isolate;
+}
+.mp-modal-root .overflow-y-auto,
+.mp-modal-root .overflow-auto {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 639px) {
+  /* Solid panel background on phones (bottom sheets keep their dim). */
+  .mp-modal-root:not(.mp-sheet) {
+    background-color: #ffffff !important;
+    height: 100dvh;
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .dark .mp-modal-root:not(.mp-sheet) {
+    background-color: #020617 !important;
+  }
+}

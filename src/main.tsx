@@ -24,4 +24,20 @@ if (typeof window !== 'undefined') {
 }
 
 installUiTranslator();
+
+// Scroll lock: while any full-screen panel (.mp-modal-root) is open, lock
+// the page behind it so it cannot scroll or peek out during panel scroll.
+if (typeof document !== 'undefined') {
+  const syncModalScrollLock = () => {
+    document.body.classList.toggle(
+      'mp-modal-open',
+      Boolean(document.querySelector('.mp-modal-root'))
+    );
+  };
+  new MutationObserver(syncModalScrollLock).observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+  syncModalScrollLock();
+}
 createRoot(document.getElementById('root')!).render(<App />);

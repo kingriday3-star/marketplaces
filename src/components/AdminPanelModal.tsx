@@ -38,7 +38,8 @@ import {
   authenticateWithServer,
   fetchAdminAuthStatus,
   setupInitialAdminPassword,
-  hasAuthToken
+  hasAuthToken,
+  fetchAuthEmailStatus
 } from '../utils/auth';
 import { playOrderAlertSound } from '../utils/orderAlert';
 import { exportOrdersToCSV } from '../utils/csvExport';
@@ -144,6 +145,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [authError, setAuthError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
+  const [emailOtpStatus, setEmailOtpStatus] = useState<{ emailConfigured: boolean; provider: string } | null>(null);
 
   const isVerifiedOwner = Boolean(
     currentUser && isAuthorizedAdminEmail(currentUser.identifier) && hasAuthToken()
@@ -160,6 +162,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     return () => {
       mounted = false;
     };
+  }, [isOpen, isVerifiedOwner]);
+
+  React.useEffect(() => {
+    if (!isOpen || !isVerifiedOwner) return;
+    let mounted = true;
+    fetchAuthEmailStatus().then((status) => {
+      if (mounted) setEmailOtpStatus(status);
+    });
+    return () => { mounted = false; };
   }, [isOpen, isVerifiedOwner]);
 
   if (!isOpen) return null;
@@ -534,6 +545,25 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           
           {/* TAB 1: Analytics Dashboard */}
           {activeTab === 'analytics' && (
+            <>
+            {/* Admin-only: email OTP setup note (customers never see this) */}
+            <div className={`p-4 rounded-2xl border text-xs space-y-1.5 ${emailOtpStatus?.emailConfigured ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'}`}>
+              <h5 className="font-black flex items-center gap-1.5">
+                <Mail className="w-4 h-4" />
+                <span>সাইন-আপ OTP ইমেইল {emailOtpStatus ? (emailOtpStatus.emailConfigured ? '— চালু আছে ✅' : '— এখনো সেট করা হয়নি ⚠️') : '— check হচ্ছে…'}</span>
+              </h5>
+              {emailOtpStatus && !emailOtpStatus.emailConfigured && (
+                <p className="leading-relaxed">
+                  কাস্টমার সাইন-আপে ৬-ডিজিটের code পেতে Render → market-placesbd → Environment-এ এই দুটি যোগ করুন:
+                  <br /><code className="font-mono font-bold">GMAIL_USER</code> = আপনার Gmail ঠিকানা
+                  <br /><code className="font-mono font-bold">GMAIL_APP_PASSWORD</code> = Google Account → Security → App passwords থেকে বানানো ১৬-অক্ষরের password
+                  <br />অথবা <code className="font-mono font-bold">RESEND_API_KEY</code> যোগ করলেও হবে। যোগ করে Save, rebuild, and deploy চাপ দিন। এই password/key কারো সাথে chat-এ share করবেন না।
+                </p>
+              )}
+              {emailOtpStatus?.emailConfigured && (
+                <p>OTP code ইমেইলে পাঠানো হচ্ছে ({emailOtpStatus.provider === 'gmail_smtp' ? 'Gmail' : emailOtpStatus.provider})।</p>
+              )}
+            </div>
             <AdminAnalyticsDashboard
               orders={orders}
               products={products}
@@ -543,6 +573,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               onAddProduct={onAddProduct}
               onSwitchTab={setActiveTab}
             />
+            </>
           )}
 
           {activeTab === 'history' && <CustomerHistory />}

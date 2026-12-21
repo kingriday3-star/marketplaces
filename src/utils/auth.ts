@@ -114,6 +114,7 @@ export interface SendOtpResult {
   sentAt?: string;
   expiresInSeconds?: number;
   gatewayNotConfigured?: boolean;
+  codeDeliveryFailed?: boolean;
   error?: string;
 }
 
@@ -161,7 +162,11 @@ export async function fetchAuthEmailStatus(): Promise<{
   smsConfigured: boolean;
 }> {
   try {
-    const res = await fetch('/api/auth/email-status', { cache: 'no-store' });
+    const token = getAuthToken();
+    const res = await fetch('/api/auth/email-status', {
+      cache: 'no-store',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+    });
     if (!res.ok) return { emailConfigured: false, provider: 'none', smsConfigured: false };
     return await res.json();
   } catch {
@@ -185,6 +190,7 @@ export async function sendSignupOtp(
       return {
         ok: false,
         gatewayNotConfigured: Boolean(data.gatewayNotConfigured),
+        codeDeliveryFailed: Boolean(data.codeDeliveryFailed),
         error: data.error || 'Could not send verification code'
       };
     }
