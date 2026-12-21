@@ -1,0 +1,166 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { Order, RefundClaim, AuditEvent } from '../types';
+import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { getAuthToken } from '../utils/auth';
+
+interface CustomerRow {
+  phone: string;
+  name: string;
+  orderCount: number;
+  totalSpent: number;
+  lastOrderAt: string;
+}
+
+function authHeaders(): Record<string, string> {
+  const t = getAuthToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
+async function downloadCsv(path: string, fallbackName: string): Promise<boolean> {
+  try {
+    const res = await fetch(path, { headers: authHeaders(), credentials: 'same-origin' });
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const CustomerHistory: React.FC = () => {
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [refunds, setRefunds] = useState<RefundClaim[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditEvent[]>([]);
+  const [search, setSearch] = useState('');
+  const [openPhone, setOpenPhone] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch('/api/admin/history', { headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setCustomers(data.customers || []);
+          setOrders(data.orders || []);
+          setRefunds(data.refunds || []);
+          setAuditLog(data.auditLog || []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q));
+  }, [customers, search]);
+
+  const say = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(''), 3500);
+  };
+
+  if (loading) return <p className="text-sm text-slate-500">কাস্টমার হিস্ট্রি লোড হচ্ছে…</p>;
+
+  return (
+    <div className="space-y-3">
+      <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+        ⚠️ <b>গুরুত্বপূর্ণ:</b> এই হিস্ট্রি সার্ভারে থাকে, কিন্তু ফ্রি সার্ভার রিস্টার্ট/আপডেট হলে ডাটা মুছে যেতে পারে।
+        তাই <b>নিয়মিত CSV ডাউনলোড করে নিজের ফোনে/কম্পিউটারে রেখে দিন</b> — কোনো সমস্যা বা আইনি দরকার হলে সেই ফাইলটাই প্রমাণ হিসেবে দিতে পারবেন।
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={async () => say((await downloadCsv('/api/admin/export/orders.csv', 'marketplaces-all-orders.csv')) ? '✅ সব অর্ডারের CSV ডাউনলোড হয়েছে' : 'ডাউনলোড হয়নি, আবার চেষ্টা করুন')}
+          className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl cursor-pointer"
+        >
+          ⬇️ সব অর্ডারের CSV ডাউনলোড
+        </button>
+        <button
+          onClick={async () => say((await downloadCsv('/api/admin/export/audit.csv', 'marketplaces-audit.csv')) ? '✅ হিস্ট্রি লগ CSV ডাউনলোড হয়েছে' : 'ডাউনলোড হয়নি, আবার চেষ্টা করুন')}
+          className="px-4 py-2.5 bg-slate-700 hover:bg-slate-800 text-white text-sm font-bold rounded-xl cursor-pointer"
+        >
+          ⬇️ হিস্ট্রি লগ (কে কখন কি করেছে) CSV
+        </button>
+      </div>
+      {notice && <p className="text-xs font-bold text-emerald-600">{notice}</p>}
+
+      <input
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="কাস্টমারের নাম বা মোবাইল নম্বর দিয়ে খুঁজুন…"
+        className="w-full px-3 py-2.5 text-sm bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#fb7701]"
+      />
+
+      {filtered.length === 0 && <p className="text-sm text-slate-500">কোনো কাস্টমার পাওয়া যায়নি।</p>}
+
+      {filtered.map((c) => {
+        const myOrders = orders.filter((o) => o.customerPhone.replace(/\D/g, '').slice(-10) === c.phone.slice(-10));
+        const myRefunds = refunds.filter((r) => r.customerPhone.replace(/\D/g, '').slice(-10) === c.phone.slice(-10));
+        const myAudit = auditLog.filter((e) => e.customerPhone && e.customerPhone.slice(-10) === c.phone.slice(-10));
+        const open = openPhone === c.phone;
+        return (
+          <div key={c.phone} className="border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800">
+            <button
+              onClick={() => setOpenPhone(open ? null : c.phone)}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                {c.name} · {c.phone}
+                <span className="block text-xs font-medium text-slate-500">
+                  অর্ডার {toBengaliNumber(c.orderCount)}টি · মোট কেনাকাটা {formatTaka(c.totalSpent)} · শেষ অর্ডার {new Date(c.lastOrderAt).toLocaleString('bn-BD')}
+                </span>
+              </span>
+              <span className="text-slate-400">{open ? '▲' : '▼'}</span>
+            </button>
+            {open && (
+              <div className="px-4 pb-4 space-y-3 text-xs text-slate-700 dark:text-slate-200">
+                <button
+                  onClick={async () => say((await downloadCsv(`/api/admin/export/orders.csv?phone=${encodeURIComponent(c.phone)}`, `marketplaces-customer-${c.phone}.csv`)) ? '✅ এই কাস্টমারের CSV ডাউনলোড হয়েছে' : 'ডাউনলোড হয়নি')}
+                  className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg cursor-pointer"
+                >
+                  ⬇️ এই কাস্টমারের হিস্ট্রি CSV
+                </button>
+                {myOrders.map((o) => (
+                  <div key={o.id} className="border border-slate-100 dark:border-slate-700 rounded-lg p-2.5 space-y-0.5">
+                    <p className="font-bold">অর্ডার {o.id} · {new Date(o.createdAt).toLocaleString('bn-BD')} · অবস্থা: {o.status}</p>
+                    <p>{(o.items && o.items.length ? o.items.map((it) => `${it.productTitle} x${it.quantity}`).join(', ') : o.productTitle)}</p>
+                    <p>মোট {formatTaka(o.totalAmount)} · পেমেন্ট: {o.paymentMethod}{o.paymentTrxId ? ` · TrxID: ${o.paymentTrxId}` : ''}</p>
+                    <p>ঠিকানা: {o.deliveryAddress}, {o.district}</p>
+                    {(o.paymentSplits || []).map((sp) => (
+                      <p key={sp.ownerId}>টাকার ভাগ — {sp.ownerName}: এডমিন {formatTaka(sp.adminAmount)} / এজেন্ট {formatTaka(sp.agentAmount)}</p>
+                    ))}
+                  </div>
+                ))}
+                {myRefunds.map((r) => (
+                  <p key={r.id} className="text-rose-600 dark:text-rose-400">
+                    ↩️ রিফান্ড {r.id} (অর্ডার {r.orderId}): {r.description} — ফেরত {formatTaka(r.refundAmount || 0)} — অবস্থা: {r.status}
+                  </p>
+                ))}
+                {myAudit.length > 0 && (
+                  <div className="space-y-0.5">
+                    <p className="font-bold">সময় অনুযায়ী ঘটনা:</p>
+                    {myAudit.map((e) => (
+                      <p key={e.id}>• {new Date(e.at).toLocaleString('bn-BD')} — {e.summary} <span className="text-slate-400">({e.actor})</span></p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};

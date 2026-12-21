@@ -237,3 +237,13 @@ export interface CartItem {
 
 export type ViewMode = 'showcase' | 'grid';
 export type AppTheme = 'light' | 'dark';
+
+export interface AuditEvent {
+  id: string;
+  at: string;
+  type: string;
+  actor: string;
+  orderId?: string;
+  customerPhone?: string;
+  summary: string;
+}

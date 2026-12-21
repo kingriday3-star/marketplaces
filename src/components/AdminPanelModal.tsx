@@ -44,6 +44,7 @@ import { playOrderAlertSound } from '../utils/orderAlert';
 import { exportOrdersToCSV } from '../utils/csvExport';
 import { AdminAnalyticsDashboard } from './AdminAnalyticsDashboard';
 import { AgentManagement } from './AgentManagement';
+import { CustomerHistory } from './CustomerHistory';
 import { submitRefundClaim } from '../utils/realtimeClient';
 
 interface AdminPanelModalProps {
@@ -63,7 +64,7 @@ interface AdminPanelModalProps {
   onUpdateOrderStatus: (orderId: string, status: Order['status'], trackingStep?: 1 | 2 | 3 | 4, cancelReason?: string) => void;
   onDeleteOrder: (orderId: string) => void;
   onAdminLoginSuccess?: (user: User) => void;
-  initialTab?: 'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds';
+  initialTab?: 'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history';
   refundClaims?: RefundClaim[];
   onUpdateRefundClaim?: (
     claimId: string,
@@ -96,7 +97,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onUpdateRefundClaim,
   onOpenSupportAiSetup
 }) => {
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history'>(initialTab);
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered' | 'cancelled'>('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
@@ -512,6 +513,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </span>
             )}
           </button>
+
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              activeTab === 'history'
+                ? 'bg-[#fb7701] text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span>🗂️ কাস্টমার হিস্ট্রি</span>
+          </button>
         </div>
 
         {/* Tab Body */}
@@ -529,6 +541,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               onSwitchTab={setActiveTab}
             />
           )}
+
+          {activeTab === 'history' && <CustomerHistory />}
 
           {/* TAB 2: Orders List with GPS Maps & Bookkeeping Export */}
           {activeTab === 'orders' && (

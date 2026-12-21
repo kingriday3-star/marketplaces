@@ -17,7 +17,8 @@ import type {
   SupportAgentConfig,
   AgentPermissions,
   SellerPaymentInfo,
-  PaymentSplit
+  PaymentSplit,
+  AuditEvent
 } from './src/types';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -55,6 +56,7 @@ interface StoreState {
   wallets: Record<string, WalletAccount>;
   refunds: RefundClaim[];
   supportConfig: SupportAgentConfig;
+  auditLog: AuditEvent[];
 }
 
 function defaultSupportConfig(): SupportAgentConfig {
@@ -449,7 +451,8 @@ function defaultStore(): StoreState {
     ],
     wallets: {},
     refunds: [],
-    supportConfig: defaultSupportConfig()
+    supportConfig: defaultSupportConfig(),
+    auditLog: []
   };
 }
 
@@ -490,7 +493,8 @@ function loadStore(): StoreState {
         supportConfig:
           parsed.supportConfig && typeof parsed.supportConfig === 'object'
             ? { ...defaultSupportConfig(), ...parsed.supportConfig }
-            : defaultSupportConfig()
+            : defaultSupportConfig(),
+        auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog.slice(0, 5000) : []
       };
     }
   } catch (err) {
@@ -513,6 +517,21 @@ function saveStore(state: StoreState) {
 }
 
 let store: StoreState = loadStore();
+
+function audit(type: string, actor: string, summary: string, orderId?: string, customerPhone?: string) {
+  store.auditLog = [
+    {
+      id: `AUD-${Date.now()}-${crypto.randomInt(100, 999)}`,
+      at: new Date().toISOString(),
+      type,
+      actor: cleanStr(actor, 120) || 'system',
+      orderId,
+      customerPhone: customerPhone ? normalizePhone(customerPhone) : undefined,
+      summary: cleanStr(summary, 500)
+    },
+    ...(store.auditLog || [])
+  ].slice(0, 5000);
+}
 const otpRecords = new Map<string, OtpRecord>();
 
 // SSE Clients registry
@@ -1131,6 +1150,8 @@ async function startServer() {
 
       const stockChanged = adjustStockForOrder(order, 'decrement');
       store.orders = [order, ...store.orders];
+      audit('order_placed', sessionUser ? `${sessionUser.role}:${sessionUser.identifier}` : `customer:${order.customerPhone}`,
+        `অর্ডার ${order.id} — ${order.productTitle} — মোট ${order.totalAmount}৳ — ${order.paymentMethod}`, order.id, order.customerPhone);
       saveStore(store);
       broadcastSSE('order:created', order);
       if (stockChanged) {
@@ -1182,6 +1203,8 @@ async function startServer() {
 
     store.orders = store.orders.map((o) => (o.id === id ? cancelledOrder : o));
     const stockRestored = adjustStockForOrder(cancelledOrder, 'restore');
+    audit('order_cancelled', isAdminSession ? 'admin' : `customer:${target.customerPhone}`,
+      `অর্ডার ${id} বাতিল — ${cancelledOrder.cancelReason || ''}`, id, target.customerPhone);
     saveStore(store);
     broadcastSSE('order:updated', cancelledOrder);
     if (stockRestored) {
@@ -1250,6 +1273,8 @@ async function startServer() {
       stockChanged = adjustStockForOrder(nextRef, 'decrement');
     }
 
+    audit('order_status', isAdminSession ? 'admin' : `agent:${getSessionUser(req)?.identifier || ''}`,
+      `অর্ডার ${id}: ${prevRef.status} → ${nextRef.status}`, id, nextRef.customerPhone);
     saveStore(store);
     broadcastSSE('order:updated', updatedOrder);
     if (stockChanged) {
@@ -1261,7 +1286,9 @@ async function startServer() {
   app.delete('/api/orders/:id', (req: Request, res: Response) => {
     if (!requireAdmin(req, res)) return;
     const { id } = req.params;
+    const deletedOrder = store.orders.find((o) => o.id === id);
     store.orders = store.orders.filter((o) => o.id !== id);
+    audit('order_deleted', 'admin', `অর্ডার ${id} মুছে ফেলা হয়েছে`, id, deletedOrder?.customerPhone);
     saveStore(store);
     broadcastSSE('order:deleted', { id });
     res.json({ ok: true, id });
@@ -2236,6 +2263,9 @@ async function startServer() {
     };
 
     store.refunds = [claim, ...store.refunds];
+    audit('refund_requested', `customer:${claim.customerPhone}`,
+      `রিফান্ড আবেদন ${claim.id} অর্ডার ${claim.orderId} — ${claim.description} — ফেরত ${claim.refundAmount}৳`,
+      claim.orderId, claim.customerPhone);
     saveStore(store);
     broadcastSSE('refund:created', claim);
     res.status(201).json({ ok: true, claim });
@@ -2293,9 +2323,73 @@ async function startServer() {
       broadcastSSE('wallet:updated', wallet);
     }
 
+    audit('refund_decision', 'admin',
+      `রিফান্ড ${claimRef.id} অর্ডার ${claimRef.orderId}: ${previousStatus} → ${claimRef.status}` +
+      (creditNow > 0 ? ` — ওয়ালেটে ${creditNow}৳` : '') + (claimRef.adminNote ? ` — ${claimRef.adminNote}` : ''),
+      claimRef.orderId, claimRef.customerPhone);
     saveStore(store);
     broadcastSSE('refund:updated', updatedClaim);
     res.json({ ok: true, claim: updatedClaim });
+  });
+
+  // --- ADMIN CUSTOMER HISTORY + CSV EXPORT (admin only) ---
+  const csvCell = (v: unknown) => {
+    let str = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`; // CSV formula-injection guard
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+  const ordersCsv = (list: Order[]): string => {
+    const headers = ['অর্ডার নম্বর','তারিখ ও সময়','কাস্টমারের নাম','মোবাইল নম্বর','ঠিকানা','জেলা','পণ্য','পরিমাণ','পণ্যের দাম (৳)','ডেলিভারি চার্জ (৳)','কুপন ছাড় (৳)','ক্রেডিট ব্যবহার (৳)','মোট টাকা (৳)','পেমেন্ট পদ্ধতি','TrxID','পাঠানো নম্বর','টাকার ভাগ (এডমিন/এজেন্ট)','অবস্থা','বাতিলের কারণ','নোট'];
+    const rows = list.map((o) => [
+      o.id, o.createdAt, o.customerName, `'${o.customerPhone}`, o.deliveryAddress, o.district,
+      (o.items && o.items.length ? o.items.map((it) => `${it.productTitle} x${it.quantity}`).join('; ') : o.productTitle),
+      o.quantity, o.productPrice, o.deliveryCharge, o.couponDiscount || 0, o.creditUsed || 0, o.totalAmount,
+      o.paymentMethod, o.paymentTrxId || '', o.paymentSenderPhone ? `'${o.paymentSenderPhone}` : '',
+      (o.paymentSplits || []).map((sp) => `${sp.ownerName}: এডমিন ${sp.adminAmount}৳ / এজেন্ট ${sp.agentAmount}৳`).join('; '),
+      o.status, o.cancelReason || '', o.notes || ''
+    ].map(csvCell).join(','));
+    return '\uFEFF' + [headers.map(csvCell).join(','), ...rows].join('\r\n');
+  };
+
+  app.get('/api/admin/history', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const byPhone = new Map<string, { phone: string; name: string; orderCount: number; totalSpent: number; lastOrderAt: string }>();
+    for (const o of store.orders) {
+      const phone = normalizePhone(o.customerPhone);
+      const cur = byPhone.get(phone) || { phone, name: o.customerName, orderCount: 0, totalSpent: 0, lastOrderAt: o.createdAt };
+      cur.orderCount += 1;
+      if (o.status !== 'cancelled') cur.totalSpent += o.totalAmount || 0;
+      if (o.createdAt > cur.lastOrderAt) { cur.lastOrderAt = o.createdAt; cur.name = o.customerName; }
+      byPhone.set(phone, cur);
+    }
+    res.json({
+      ok: true,
+      customers: Array.from(byPhone.values()).sort((a, b) => b.lastOrderAt.localeCompare(a.lastOrderAt)),
+      orders: store.orders,
+      refunds: store.refunds,
+      auditLog: (store.auditLog || []).slice(0, 1000)
+    });
+  });
+
+  app.get('/api/admin/export/orders.csv', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const phone = typeof req.query.phone === 'string' ? normalizePhone(req.query.phone) : '';
+    const list = phone ? store.orders.filter((o) => normalizePhone(o.customerPhone) === phone) : store.orders;
+    audit('history_export', 'admin', phone ? `কাস্টমার ${phone} এর হিস্ট্রি CSV ডাউনলোড` : 'সব অর্ডারের CSV ডাউনলোড');
+    saveStore(store);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="marketplaces-${phone ? 'customer-' + phone : 'all-orders'}-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(ordersCsv(list));
+  });
+
+  app.get('/api/admin/export/audit.csv', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const headers = ['সময়','ধরন','কে করেছে','অর্ডার নম্বর','কাস্টমার মোবাইল','বিবরণ'];
+    const rows = (store.auditLog || []).map((e) =>
+      [e.at, e.type, e.actor, e.orderId || '', e.customerPhone ? `'${e.customerPhone}` : '', e.summary].map(csvCell).join(','));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="marketplaces-audit-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send('\uFEFF' + [headers.map(csvCell).join(','), ...rows].join('\r\n'));
   });
 
   // --- SUPPORT CENTER AI AGENT API (Server-side @google/genai) ---
@@ -2672,6 +2766,7 @@ ${catalogDigest}`;
       <li>Processing Cash-on-Delivery (COD) and promotional coupon orders.</li>
       <li>Real-time order tracking notifications, buyer protection refund claims, and customer support.</li>
       <li>Preventing fraud and unauthorized access. We never sell personal data to third-party ad brokers.</li>
+      <li>Order records (order number, items, amount, payment method, delivery name/phone/address, status and refund history) are kept for order service, dispute handling and legal purposes. Only the shop admin can view/export the full customer history; agents see only their own orders, with customer details masked unless the admin grants permission.</li>
     </ul>
     <h2>3. Data Retention &amp; Deletion</h2>
     <p>You can permanently delete your Market places account inside the app under <strong>Settings → Delete Account</strong> or via our web portal at <a href="/delete-account">/delete-account</a>.</p>
