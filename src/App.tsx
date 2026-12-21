@@ -1964,7 +1964,7 @@ export default function App() {
   {isAdmin && (
     <button
       onClick={openAdminPanel}
-      className="fixed bottom-20 left-4 z-40 bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800 hover:brightness-110 text-white px-3.5 py-2.5 rounded-full shadow-2xl flex items-center gap-2 border-2 border-emerald-300/80 cursor-pointer active:scale-95 transition-all text-xs font-black backdrop-blur-md"
+      className="fixed bottom-[5.5rem] left-3 z-40 bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800 hover:brightness-110 text-white px-2.5 py-1.5 rounded-full shadow-lg flex items-center gap-1.5 border border-emerald-300/80 cursor-pointer active:scale-95 transition-all text-[11px] font-black backdrop-blur-md"
       title={t('adminDashboard', language)}
     >
       <ShieldCheck className="w-4 h-4 text-white" />
@@ -2223,18 +2223,7 @@ export default function App() {
         language={language}
       />
 
-      {/* Floating AI assistant button — visible to everyone, including guests */}
-      {!isSupportCenterOpen && (
-        <button
-          type="button"
-          onClick={openSupportCenter}
-          aria-label="AI সহকারী"
-          className="fixed bottom-24 right-4 z-[9999] flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-[0_8px_24px_rgba(5,150,105,0.45)] ring-2 ring-white/80 transition hover:bg-emerald-500 active:scale-95 sm:bottom-8"
-        >
-          <span aria-hidden="true" className="text-lg leading-none">🤖</span>
-          AI সহকারী
-        </button>
-      )}
+      {/* AI assistant lives in Profile (headset icon) — no floating button over products */}
 
       {/* Market places Support Center with Editable Store AI Agent */}
       <SupportCenterModal

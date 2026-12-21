@@ -318,12 +318,12 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
               <Bot className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="text-sm sm:text-base font-black flex flex-wrap items-baseline gap-x-1.5 leading-tight">
                   <BrandLockup size="sm" inverted />
                   <span>{S.support}</span>
                 </h3>
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-black uppercase shrink-0">
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-black uppercase shrink-0 whitespace-nowrap">
                   {supportConfig.enabled ? 'AI Live' : 'Offline'}
                 </span>
               </div>
@@ -339,7 +339,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowLangMenu(!showLangMenu)}
-                className="px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
                 title="Language / ভাষা"
                 aria-label="Choose language"
               >
