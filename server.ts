@@ -1064,13 +1064,18 @@ async function startServer() {
         cur.adminAmount += it.adminAmount;
         cur.agentAmount += it.agentAmount;
       } else {
+        const ownerUser = key !== 'admin' ? store.users.find((u) => u.id === key) : undefined;
         splitMap.set(key, {
           ownerId: key,
           ownerName: it.sellerName || 'Market places (এডমিন)',
           subtotal: it.adminAmount + it.agentAmount,
           commissionPercent: it.commissionPercent,
           adminAmount: it.adminAmount,
-          agentAmount: it.agentAmount
+          agentAmount: it.agentAmount,
+          bkashNumber: ownerUser?.bkashNumber,
+          nagadNumber: ownerUser?.nagadNumber,
+          shopBkashNumber: store.supportConfig.bkashNumber,
+          shopNagadNumber: store.supportConfig.nagadNumber
         });
       }
     }
@@ -1197,6 +1202,7 @@ async function startServer() {
     const cancelledOrder: Order = {
       ...target,
       status: 'cancelled',
+      cancelledAt: new Date().toISOString(),
       trackingStep: undefined,
       cancelReason: cleanStr(cancelReason, 300) || 'ক্রেতা নিজেই অর্ডারটি বাতিল করেছেন।'
     };
@@ -1250,11 +1256,15 @@ async function startServer() {
       previousOrder = o;
       const nextStatus = status || o.status;
       const newStep = trackingStep || (nextStatus === 'delivered' ? 4 : nextStatus === 'confirmed' ? 2 : 1);
+      const nowIso = new Date().toISOString();
       updatedOrder = {
         ...o,
         status: nextStatus,
         trackingStep: nextStatus === 'cancelled' ? undefined : newStep,
-        cancelReason: nextStatus === 'cancelled' ? cancelReason : o.cancelReason
+        cancelReason: nextStatus === 'cancelled' ? cancelReason : o.cancelReason,
+        confirmedAt: nextStatus === 'confirmed' && o.status !== 'confirmed' ? nowIso : o.confirmedAt,
+        deliveredAt: nextStatus === 'delivered' && o.status !== 'delivered' ? nowIso : o.deliveredAt,
+        cancelledAt: nextStatus === 'cancelled' && o.status !== 'cancelled' ? nowIso : o.cancelledAt
       };
       return updatedOrder;
     });
@@ -2295,7 +2305,8 @@ async function startServer() {
         adminNote: adminNote !== undefined ? cleanStr(adminNote, 500) : c.adminNote,
         refundCreditAmount: refundCreditAmount !== undefined
           ? Math.max(0, Math.min(cap, Math.round(Number(refundCreditAmount) || 0)))
-          : c.refundCreditAmount
+          : c.refundCreditAmount,
+        decidedAt: status && status !== c.status ? new Date().toISOString() : c.decidedAt
       };
       return updatedClaim;
     });
@@ -2338,16 +2349,38 @@ async function startServer() {
     if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`; // CSV formula-injection guard
     return `"${str.replace(/"/g, '""')}"`;
   };
+  const dhakaTime = (iso?: string) => iso
+    ? new Date(iso).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
+    : '';
   const ordersCsv = (list: Order[]): string => {
-    const headers = ['অর্ডার নম্বর','তারিখ ও সময়','কাস্টমারের নাম','মোবাইল নম্বর','ঠিকানা','জেলা','পণ্য','পরিমাণ','পণ্যের দাম (৳)','ডেলিভারি চার্জ (৳)','কুপন ছাড় (৳)','ক্রেডিট ব্যবহার (৳)','মোট টাকা (৳)','পেমেন্ট পদ্ধতি','TrxID','পাঠানো নম্বর','টাকার ভাগ (এডমিন/এজেন্ট)','অবস্থা','বাতিলের কারণ','নোট'];
-    const rows = list.map((o) => [
-      o.id, o.createdAt, o.customerName, `'${o.customerPhone}`, o.deliveryAddress, o.district,
-      (o.items && o.items.length ? o.items.map((it) => `${it.productTitle} x${it.quantity}`).join('; ') : o.productTitle),
-      o.quantity, o.productPrice, o.deliveryCharge, o.couponDiscount || 0, o.creditUsed || 0, o.totalAmount,
-      o.paymentMethod, o.paymentTrxId || '', o.paymentSenderPhone ? `'${o.paymentSenderPhone}` : '',
-      (o.paymentSplits || []).map((sp) => `${sp.ownerName}: এডমিন ${sp.adminAmount}৳ / এজেন্ট ${sp.agentAmount}৳`).join('; '),
-      o.status, o.cancelReason || '', o.notes || ''
-    ].map(csvCell).join(','));
+    const headers = ['অর্ডার নম্বর','অর্ডারের তারিখ ও সময় (ঢাকা)','কনফার্মের সময় (ঢাকা)','ডেলিভারি পাওয়ার সময় (ঢাকা)','বাতিলের সময় (ঢাকা)','কাস্টমারের নাম','মোবাইল নম্বর','সম্পূর্ণ ঠিকানা','জেলা','লোকেশন (GPS)','Google Maps লিংক','পণ্য (নাম x পরিমাণ, দাম)','মোট পরিমাণ','পণ্যের দাম (৳)','ডেলিভারি চার্জ (৳)','কুপন ছাড় (৳)','ক্রেডিট ব্যবহার (৳)','মোট টাকা (৳)','পেমেন্ট পদ্ধতি','কোন নম্বরে টাকা পাঠানো হয়েছে','যে নম্বর থেকে পাঠিয়েছেন','Transaction ID','টাকার ভাগ (এডমিন/এজেন্ট)','পণ্যের মালিক/এজেন্ট','অবস্থা','বাতিলের কারণ','নোট','রিফান্ড হিস্ট্রি'];
+    const rows = list.map((o) => {
+      const paidTo = o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি (ডেলিভারির সময় নগদ)' :
+        (o.paymentSplits || []).map((sp) => {
+          const shopNum = o.paymentMethod === 'bkash' ? sp.shopBkashNumber : sp.shopNagadNumber;
+          const agentNum = o.paymentMethod === 'bkash' ? sp.bkashNumber : sp.nagadNumber;
+          const parts: string[] = [];
+          if (sp.adminAmount > 0) parts.push(`এডমিন ${sp.adminAmount}৳ → ${shopNum || 'নম্বর দেওয়া হয়নি'}`);
+          if (sp.agentAmount > 0) parts.push(`এজেন্ট (${sp.ownerName}) ${sp.agentAmount}৳ → ${agentNum || 'নম্বর দেওয়া হয়নি'}`);
+          return parts.join('; ');
+        }).join(' | ');
+      const refundHist = store.refunds.filter((r) => r.orderId === o.id)
+        .map((r) => `${r.id}: ${r.description} — ফেরত ${r.refundAmount || 0}৳ — ${r.status} — আবেদন ${dhakaTime(r.createdAt)}${r.decidedAt ? ` — সিদ্ধান্ত ${dhakaTime(r.decidedAt)}` : ''}`)
+        .join(' | ');
+      return [
+        o.id, dhakaTime(o.createdAt), dhakaTime(o.confirmedAt), dhakaTime(o.deliveredAt), dhakaTime(o.cancelledAt),
+        o.customerName, `'${o.customerPhone}`, o.deliveryAddress, o.district,
+        o.location ? `${o.location.lat}, ${o.location.lng}` : '',
+        o.location ? `https://www.google.com/maps?q=${o.location.lat},${o.location.lng}` : '',
+        (o.items && o.items.length ? o.items.map((it) => `${it.productTitle} x${it.quantity} (${it.unitPrice}৳)`).join('; ') : o.productTitle),
+        o.quantity, o.productPrice, o.deliveryCharge, o.couponDiscount || 0, o.creditUsed || 0, o.totalAmount,
+        o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : o.paymentMethod === 'bkash' ? 'বিকাশ' : 'নগদ',
+        paidTo, o.paymentSenderPhone ? `'${o.paymentSenderPhone}` : '', o.paymentTrxId || '',
+        (o.paymentSplits || []).map((sp) => `${sp.ownerName}: এডমিন ${sp.adminAmount}৳ (${sp.commissionPercent}%) / এজেন্ট ${sp.agentAmount}৳`).join('; '),
+        (o.paymentSplits || []).map((sp) => sp.ownerName).join('; '),
+        o.status, o.cancelReason || '', o.notes || '', refundHist
+      ].map(csvCell).join(',');
+    });
     return '\uFEFF' + [headers.map(csvCell).join(','), ...rows].join('\r\n');
   };
 
@@ -2384,9 +2417,9 @@ async function startServer() {
 
   app.get('/api/admin/export/audit.csv', (req: Request, res: Response) => {
     if (!requireAdmin(req, res)) return;
-    const headers = ['সময়','ধরন','কে করেছে','অর্ডার নম্বর','কাস্টমার মোবাইল','বিবরণ'];
+    const headers = ['সময় (ঢাকা)','ধরন','কে করেছে','অর্ডার নম্বর','কাস্টমার মোবাইল','বিবরণ'];
     const rows = (store.auditLog || []).map((e) =>
-      [e.at, e.type, e.actor, e.orderId || '', e.customerPhone ? `'${e.customerPhone}` : '', e.summary].map(csvCell).join(','));
+      [dhakaTime(e.at), e.type, e.actor, e.orderId || '', e.customerPhone ? `'${e.customerPhone}` : '', e.summary].map(csvCell).join(','));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="marketplaces-audit-${new Date().toISOString().slice(0, 10)}.csv"`);
     res.send('\uFEFF' + [headers.map(csvCell).join(','), ...rows].join('\r\n'));

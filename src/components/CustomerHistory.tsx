@@ -44,6 +44,9 @@ export const CustomerHistory: React.FC = () => {
   const [openPhone, setOpenPhone] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
+  const dhaka = (iso?: string) => iso
+    ? new Date(iso).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })
+    : '—';
 
   useEffect(() => {
     fetch('/api/admin/history', { headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' })
@@ -119,7 +122,7 @@ export const CustomerHistory: React.FC = () => {
               <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 {c.name} · {c.phone}
                 <span className="block text-xs font-medium text-slate-500">
-                  অর্ডার {toBengaliNumber(c.orderCount)}টি · মোট কেনাকাটা {formatTaka(c.totalSpent)} · শেষ অর্ডার {new Date(c.lastOrderAt).toLocaleString('bn-BD')}
+                  অর্ডার {toBengaliNumber(c.orderCount)}টি · মোট কেনাকাটা {formatTaka(c.totalSpent)} · শেষ অর্ডার {dhaka(c.lastOrderAt)}
                 </span>
               </span>
               <span className="text-slate-400">{open ? '▲' : '▼'}</span>
@@ -134,25 +137,39 @@ export const CustomerHistory: React.FC = () => {
                 </button>
                 {myOrders.map((o) => (
                   <div key={o.id} className="border border-slate-100 dark:border-slate-700 rounded-lg p-2.5 space-y-0.5">
-                    <p className="font-bold">অর্ডার {o.id} · {new Date(o.createdAt).toLocaleString('bn-BD')} · অবস্থা: {o.status}</p>
-                    <p>{(o.items && o.items.length ? o.items.map((it) => `${it.productTitle} x${it.quantity}`).join(', ') : o.productTitle)}</p>
-                    <p>মোট {formatTaka(o.totalAmount)} · পেমেন্ট: {o.paymentMethod}{o.paymentTrxId ? ` · TrxID: ${o.paymentTrxId}` : ''}</p>
-                    <p>ঠিকানা: {o.deliveryAddress}, {o.district}</p>
+                    <p className="font-bold">অর্ডার {o.id} · অবস্থা: {o.status}</p>
+                    <p>🕐 অর্ডার করেছে: {dhaka(o.createdAt)}{o.confirmedAt ? ` · কনফার্ম: ${dhaka(o.confirmedAt)}` : ''}{o.deliveredAt ? ` · ✅ ডেলিভারি পেয়েছে: ${dhaka(o.deliveredAt)}` : ''}{o.cancelledAt ? ` · বাতিল: ${dhaka(o.cancelledAt)}` : ''}</p>
+                    <p>👤 {o.customerName} · 📱 {o.customerPhone}</p>
+                    <p>📍 ঠিকানা: {o.deliveryAddress}, {o.district}
+                      {o.location ? <> · <a className="underline text-[#fb7701] font-bold" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${o.location.lat},${o.location.lng}`}>Google Maps লোকেশন</a></> : null}
+                    </p>
+                    <p>🛍️ {(o.items && o.items.length ? o.items.map((it) => `${it.productTitle} x${it.quantity} (${formatTaka(it.unitPrice)})`).join(', ') : o.productTitle)}</p>
+                    <p>💰 মোট {formatTaka(o.totalAmount)} (পণ্য {formatTaka(o.productPrice)} + ডেলিভারি {formatTaka(o.deliveryCharge)}) · পেমেন্ট: {o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : o.paymentMethod === 'bkash' ? 'বিকাশ' : 'নগদ'}</p>
+                    {o.paymentMethod !== 'cod' && (
+                      <p>📲 যে নম্বর থেকে পাঠিয়েছে: {o.paymentSenderPhone || '—'} · Transaction ID: {o.paymentTrxId || '—'}</p>
+                    )}
                     {(o.paymentSplits || []).map((sp) => (
-                      <p key={sp.ownerId}>টাকার ভাগ — {sp.ownerName}: এডমিন {formatTaka(sp.adminAmount)} / এজেন্ট {formatTaka(sp.agentAmount)}</p>
+                      <p key={sp.ownerId}>
+                        টাকার ভাগ — {sp.ownerName}: এডমিন {formatTaka(sp.adminAmount)} ({toBengaliNumber(sp.commissionPercent)}%)
+                        {o.paymentMethod !== 'cod' && sp.adminAmount > 0 ? ` → ${(o.paymentMethod === 'bkash' ? sp.shopBkashNumber : sp.shopNagadNumber) || 'নম্বর দেওয়া হয়নি'}` : ''}
+                        {' / '}এজেন্ট {formatTaka(sp.agentAmount)}
+                        {o.paymentMethod !== 'cod' && sp.agentAmount > 0 ? ` → ${(o.paymentMethod === 'bkash' ? sp.bkashNumber : sp.nagadNumber) || 'নম্বর দেওয়া হয়নি'}` : ''}
+                      </p>
                     ))}
+                    {o.notes && <p>নোট: {o.notes}</p>}
+                    {o.cancelReason && <p>বাতিলের কারণ: {o.cancelReason}</p>}
                   </div>
                 ))}
                 {myRefunds.map((r) => (
                   <p key={r.id} className="text-rose-600 dark:text-rose-400">
-                    ↩️ রিফান্ড {r.id} (অর্ডার {r.orderId}): {r.description} — ফেরত {formatTaka(r.refundAmount || 0)} — অবস্থা: {r.status}
+                    ↩️ রিফান্ড {r.id} (অর্ডার {r.orderId}): {r.description} — ফেরত {formatTaka(r.refundAmount || 0)} — অবস্থা: {r.status} — আবেদন: {dhaka(r.createdAt)}{r.decidedAt ? ` — সিদ্ধান্ত: ${dhaka(r.decidedAt)}` : ''}
                   </p>
                 ))}
                 {myAudit.length > 0 && (
                   <div className="space-y-0.5">
                     <p className="font-bold">সময় অনুযায়ী ঘটনা:</p>
                     {myAudit.map((e) => (
-                      <p key={e.id}>• {new Date(e.at).toLocaleString('bn-BD')} — {e.summary} <span className="text-slate-400">({e.actor})</span></p>
+                      <p key={e.id}>• {dhaka(e.at)} — {e.summary} <span className="text-slate-400">({e.actor})</span></p>
                     ))}
                   </div>
                 )}

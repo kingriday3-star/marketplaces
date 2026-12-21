@@ -59,6 +59,10 @@ export interface PaymentSplit {
   commissionPercent: number;
   adminAmount: number;
   agentAmount: number;
+  bkashNumber?: string;
+  nagadNumber?: string;
+  shopBkashNumber?: string;
+  shopNagadNumber?: string;
 }
 
 export interface SellerPaymentInfo {
@@ -118,6 +122,9 @@ export interface Order {
   couponCode?: string;
   couponDiscount?: number;
   paymentSplits?: PaymentSplit[];
+  confirmedAt?: string;
+  deliveredAt?: string;
+  cancelledAt?: string;
 }
 
 export interface WalletTransaction {
@@ -154,6 +161,7 @@ export interface RefundClaim {
   adminNote?: string;
   refundCreditAmount?: number;
   createdAt: string;
+  decidedAt?: string;
 }
 
 export interface SupportAgentConfig {
