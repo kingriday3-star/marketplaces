@@ -33,7 +33,7 @@ export const LanguageSelectorModal: React.FC<LanguageSelectorModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+    <div className="mp-modal-root fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
       <div className="w-full h-[100dvh] sm:h-auto sm:max-w-lg bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl border-0 sm:border border-slate-200 dark:border-slate-800 shadow-none sm:shadow-2xl flex flex-col sm:max-h-[88vh] overflow-hidden">
         
         {/* Header */}

@@ -159,7 +159,7 @@ export const TemuSearchModal: React.FC<TemuSearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[999999] bg-white dark:bg-slate-950 flex flex-col overflow-hidden animate-in fade-in duration-200"
+      className="mp-modal-root fixed inset-0 z-[999999] bg-white dark:bg-slate-950 flex flex-col overflow-hidden animate-in fade-in duration-200"
       style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
     >
       {/* Top Header with Search Input */}

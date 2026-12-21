@@ -148,7 +148,7 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/70 sm:backdrop-blur-xs overflow-hidden">
+    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/70 sm:backdrop-blur-xs overflow-hidden">
       <div className="relative w-full h-[100dvh] sm:h-auto sm:max-w-2xl sm:max-h-[92vh] bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 flex flex-col animate-in fade-in duration-200">
         
         {/* Modal Header with Back button */}

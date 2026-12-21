@@ -345,7 +345,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/75 sm:backdrop-blur-xs overflow-y-auto">
+    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/75 sm:backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-6 animate-in fade-in duration-200">
         
         {/* Header with Back button */}

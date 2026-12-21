@@ -96,10 +96,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex ${isRtl ? 'justify-end' : 'justify-start'} bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200`}
+      className={`mp-modal-root fixed inset-0 z-50 flex ${isRtl ? 'justify-end' : 'justify-start'} bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200`}
     >
       {/* Backdrop click to close */}
-      <div className="fixed inset-0" onClick={onClose} />
+      <div className="mp-modal-root fixed inset-0" onClick={onClose} />
 
       {/* Sliding Drawer Container */}
       <div

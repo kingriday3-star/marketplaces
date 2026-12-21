@@ -358,7 +358,7 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-900/70 sm:backdrop-blur-xs overflow-y-auto">
+    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-900/70 sm:backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-xl bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-6 text-slate-900 dark:text-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60">

@@ -19,7 +19,7 @@ export const OrdersListModal: React.FC<OrdersListModalProps> = ({
   onClearAll
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white sm:bg-slate-900/60 sm:backdrop-blur-xs overflow-y-auto">
+    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white sm:bg-slate-900/60 sm:backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-3xl bg-white rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 overflow-hidden sm:my-6">
         
         {/* Header */}

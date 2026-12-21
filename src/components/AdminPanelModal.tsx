@@ -221,7 +221,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   // Show strict server-backed Owner Verification Gate whenever Bearer session is missing
   if (!isVerifiedOwner) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs overflow-y-auto">
+      <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs overflow-y-auto">
         <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 p-6 sm:p-8 animate-in fade-in duration-200">
           {/* Header with Back button */}
           <div className="flex items-center justify-between mb-4">
@@ -385,7 +385,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/70 sm:backdrop-blur-xs overflow-hidden">
+    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/70 sm:backdrop-blur-xs overflow-hidden">
       <div className="relative w-full h-[100dvh] sm:h-auto sm:max-w-5xl sm:max-h-[92vh] bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 flex flex-col animate-in fade-in duration-200">
         
         {/* Admin Header with Back Button */}
@@ -1456,7 +1456,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
       {/* Cancellation Reason Modal */}
       {cancellingOrder && (
-        <div className="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="mp-modal-root fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2 text-red-600">

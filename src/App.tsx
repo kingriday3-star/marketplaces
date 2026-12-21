@@ -49,7 +49,7 @@ import { getCartItemKey } from './utils/checkout';
 import { parseDeepLinkFromLocation } from './utils/storeUrl';
 import { formatTaka, toBengaliNumber } from './utils/bengali';
 import { SupportedLanguage, getSavedLanguage, saveLanguage, t, getProductTitle, isRtlLanguage, getBadgeLabel } from './utils/i18n';
-import { useBackNavigation, ModalKey } from './utils/useBackNavigation';
+import { useBackNavigation, ModalKey, NavTabKey } from './utils/useBackNavigation';
 import { broadcastNewOrder, broadcastOrderUpdate, broadcastProductsUpdate, subscribeToNewOrders, playOrderAlertSound } from './utils/orderAlert';
 import {
   fetchBootstrapState,
@@ -396,7 +396,7 @@ export default function App() {
     isHelpArticlesOpen;
 
   // Dispatcher to close a modal by key (called on popstate / back button)
-  const handleCloseModalByKey = useCallback((key: ModalKey) => {
+  const handleCloseModalByKey = useCallback((key: ModalKey, _tab?: NavTabKey) => {
     switch (key) {
       case 'search_modal':
         setIsSearchModalOpen(false);
@@ -458,28 +458,32 @@ export default function App() {
       case 'support_center':
         setIsSupportCenterOpen(false);
         break;
+      case 'help_articles':
+        setIsHelpArticlesOpen(false);
+        break;
+      case 'nav_tab':
+        setActiveNavTab('home');
+        break;
     }
   }, []);
 
-  // Back Navigation Hook: handles phone back button, Android navigation bar, swipe back gestures
-  const {
-    pushModal,
-    popModal,
-    showExitToast
-  } = useBackNavigation({
-    onCloseModal: handleCloseModalByKey,
-    isAnyModalOpen,
-    onRootBack: () => {
-      if (activeNavTab !== 'home') {
-        setActiveNavTab('home');
-        return true;
-      }
-      return false;
-    }
-  });
-
-  // Dedicated helper to ensure only ONE main modal or overlay is visible at a time
+  // Payloads of layers hidden under a newer layer, so phone-back can
+  // reopen the previous screen exactly as it was (step by step).
+  const layerSnapshotRef = useRef<any>({});
   const closeAllOverlays = useCallback(() => {
+    layerSnapshotRef.current = {
+      ...layerSnapshotRef.current,
+      ...(detailProduct ? { detailProduct } : {}),
+      ...(quickOrderProduct ? { quickOrderProduct, quickOrderVariant, quickOrderQuantity } : {}),
+      ...(reviewProduct ? { reviewProduct } : {}),
+      ...(variantSheetProduct ? { variantSheetProduct } : {}),
+      ...(confirmedOrder ? { confirmedOrder } : {}),
+      ...(productModalState.isOpen ? { productModalState } : {}),
+      ...(authModalConfig.isOpen ? { authModalConfig } : {}),
+      ...(trustModalState.isOpen ? { trustModalState } : {}),
+      messagesSection,
+      ...(checkoutSelection ? { checkoutSelection } : {})
+    };
     setIsSearchModalOpen(false);
     setIsUserProfileOpen(false);
     setIsCustomerOrdersOpen(false);
@@ -499,7 +503,76 @@ export default function App() {
     setTrustModalState((prev) => ({ ...prev, isOpen: false }));
     setIsSupportCenterOpen(false);
     setIsHelpArticlesOpen(false);
-  }, []);
+    setAuthModalConfig((prev) => ({ ...prev, isOpen: false }));
+    setProductModalState({ isOpen: false, product: null });
+  }, [detailProduct, quickOrderProduct, quickOrderVariant, quickOrderQuantity, reviewProduct,
+      variantSheetProduct, confirmedOrder, productModalState, authModalConfig, trustModalState,
+      messagesSection, checkoutSelection]);
+
+  // Reopen the layer underneath after the top layer is closed by back.
+  const handleRestoreModal = useCallback((key: ModalKey, tab?: NavTabKey) => {
+    const snap = layerSnapshotRef.current;
+    closeAllOverlays();
+    switch (key) {
+      case 'nav_tab': setActiveNavTab(tab || 'home'); break;
+      case 'search_modal': setIsSearchModalOpen(true); break;
+      case 'product_detail': if (snap.detailProduct) setDetailProduct(snap.detailProduct); break;
+      case 'menu_drawer': setIsMenuDrawerOpen(true); break;
+      case 'admin_panel': setIsAdminPanelOpen(true); break;
+      case 'agent_portal': setIsAgentPortalOpen(true); break;
+      case 'quick_order':
+        if (snap.quickOrderProduct) {
+          setQuickOrderVariant(snap.quickOrderVariant || null);
+          setQuickOrderQuantity(snap.quickOrderQuantity || 1);
+          setQuickOrderProduct(snap.quickOrderProduct);
+        }
+        break;
+      case 'order_confirmation': if (snap.confirmedOrder) setConfirmedOrder(snap.confirmedOrder); break;
+      case 'product_form': if (snap.productModalState) setProductModalState(snap.productModalState); break;
+      case 'auth_modal': if (snap.authModalConfig) setAuthModalConfig(snap.authModalConfig); break;
+      case 'customer_orders': setIsCustomerOrdersOpen(true); break;
+      case 'user_profile': setIsUserProfileOpen(true); break;
+      case 'review_modal': if (snap.reviewProduct) setReviewProduct(snap.reviewProduct); break;
+      case 'cart_drawer':
+        if (snap.checkoutSelection) setCheckoutSelection(snap.checkoutSelection);
+        setIsCartOpen(true);
+        break;
+      case 'download_modal': setIsDownloadModalOpen(true); break;
+      case 'variant_sheet': if (snap.variantSheetProduct) setVariantSheetProduct(snap.variantSheetProduct); break;
+      case 'messages_modal':
+        if (snap.messagesSection) setMessagesSection(snap.messagesSection);
+        setIsMessagesOpen(true);
+        break;
+      case 'settings_modal': setIsSettingsOpen(true); break;
+      case 'language_selector': setIsLanguageSelectorOpen(true); break;
+      case 'trust_protection':
+        setTrustModalState(snap.trustModalState?.isOpen ? snap.trustModalState : { isOpen: true, tab: 'privacy' });
+        break;
+      case 'support_center': setIsSupportCenterOpen(true); break;
+      case 'help_articles': setIsHelpArticlesOpen(true); break;
+    }
+  }, [closeAllOverlays]);
+
+  // Back Navigation Hook: handles phone back button, Android navigation bar, swipe back gestures
+  const {
+    pushModal,
+    pushNavTab,
+    popModal,
+    clearModalLayers,
+    showExitToast
+  } = useBackNavigation({
+    onCloseModal: handleCloseModalByKey,
+    onRestoreModal: handleRestoreModal,
+    isAnyModalOpen,
+    onRootBack: () => {
+      if (activeNavTab !== 'home') {
+        setActiveNavTab('home');
+        return true;
+      }
+      return false;
+    }
+  });
+
 
   const openVariantSheet = (prod: Product) => {
     closeAllOverlays();
@@ -536,6 +609,25 @@ export default function App() {
   };
   const closeSupportCenter = () => {
     popModal('support_center');
+  };
+
+  const openHelpArticles = () => {
+    closeAllOverlays();
+    setIsHelpArticlesOpen(true);
+    pushModal('help_articles');
+  };
+  const closeHelpArticles = () => {
+    popModal('help_articles');
+  };
+
+  // Tab change is its own back step: back returns to the previous tab.
+  const goToTab = (tab: NavTabKey) => {
+    if (tab === activeNavTab && !isAnyModalOpen) return;
+    closeAllOverlays();
+    clearModalLayers();
+    setActiveNavTab(tab);
+    pushNavTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openSettings = () => {
@@ -1351,14 +1443,8 @@ export default function App() {
             onAdminPanelClick={openAdminPanel}
             onAgentPortalClick={openAgentPortal}
             onMyOrdersClick={openCustomerOrders}
-            onUserProfileClick={() => {
-              closeAllOverlays();
-              setActiveNavTab('you');
-            }}
-            onCartClick={() => {
-              closeAllOverlays();
-              setActiveNavTab('cart');
-            }}
+            onUserProfileClick={() => goToTab('you')}
+            onCartClick={() => goToTab('cart')}
             onDownloadClick={openDownloadModal}
             cartCount={cartItems.reduce((sum, item) => sum + item.quantity, 0)}
             orderCount={orders.length}
@@ -1785,12 +1871,12 @@ export default function App() {
         products={approvedProducts}
         onSelectCategory={(category) => {
           setSelectedCategory(category);
-          setActiveNavTab('home');
+          goToTab('home');
         }}
         onOpenSearch={openSearchModal}
         onClaimFreeGift={() => {
           void handleClaimFreeGift();
-          setActiveNavTab('you');
+          goToTab('you');
         }}
         language={language}
       />
@@ -1824,11 +1910,11 @@ export default function App() {
         wishlistIds={wishlistIds}
         onToggleWishlist={toggleWishlist}
         onOpenWishlist={() => {
-          setActiveNavTab('home');
+          goToTab('home');
           setActiveSubTab('wishlist');
         }}
         onSelectPromoDeal={(tab) => {
-          setActiveNavTab('home');
+          goToTab('home');
           setActiveSubTab(tab);
         }}
         language={language}
@@ -1846,7 +1932,7 @@ export default function App() {
         onRemoveItem={handleRemoveCartItem}
         onClearCart={() => handleClearCart()}
         onCheckout={(selectedItems) => openCartWithSelection(selectedItems, true)}
-        onBackToHome={() => setActiveNavTab('home')}
+        onBackToHome={() => goToTab('home')}
         onProductClick={openProductDetail}
         onOrderClick={(p) => openQuickOrder(p)}
         onAddToCart={openVariantSheet}
@@ -1862,7 +1948,7 @@ export default function App() {
   {/* Floating Shopping Cart Trigger on Home if cart has items */}
   {activeNavTab === 'home' && cartItems.length > 0 && !isCartOpen && (
     <button
-      onClick={() => setActiveNavTab('cart')}
+      onClick={() => goToTab('cart')}
       className="fixed bottom-20 right-4 z-40 bg-[#fb7701] hover:bg-[#e65100] text-white p-3.5 rounded-full shadow-2xl flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
       title={t('cart', language)}
     >
@@ -1898,11 +1984,7 @@ export default function App() {
     cartCount={cartItems.reduce((sum, item) => sum + item.quantity, 0)}
     language={language}
     activeTab={activeNavTab}
-    onTabChange={(tab) => {
-      closeAllOverlays();
-      setActiveNavTab(tab);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }}
+    onTabChange={goToTab}
   />
 
   {/* Temu Variant Selection Bottom Sheet */}
@@ -1928,14 +2010,8 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         products={approvedProducts}
-        onProductClick={(prod) => {
-          closeSearchModal();
-          openProductDetail(prod);
-        }}
-        onOrderClick={(prod) => {
-          closeSearchModal();
-          openQuickOrder(prod);
-        }}
+        onProductClick={(prod) => openProductDetail(prod)}
+        onOrderClick={(prod) => openQuickOrder(prod)}
         onAddToCart={(prod) => handleAddToCart(prod)}
         language={language}
       />
@@ -1947,15 +2023,9 @@ export default function App() {
         allProducts={approvedProducts}
         currentUser={currentUser}
         onClose={closeProductDetail}
-        onOrderNow={(prod, variant, qty) => {
-          closeProductDetail();
-          openQuickOrder(prod, variant, qty);
-        }}
+        onOrderNow={(prod, variant, qty) => openQuickOrder(prod, variant, qty)}
         onAddToCart={(prod, variant, qty) => handleAddToCart(prod, variant, qty)}
-        onOpenReviews={(prod) => {
-          closeProductDetail();
-          openReviewModal(prod);
-        }}
+        onOpenReviews={(prod) => openReviewModal(prod)}
         onSelectProduct={openProductDetail}
         onOpenSearch={openSearchModal}
         onReviewAdded={() => setReviewsVersion((v) => v + 1)}
@@ -2113,10 +2183,7 @@ export default function App() {
         onQuickOrder={(p) => openQuickOrder(p)}
         onAddToCart={openVariantSheet}
         onOpenReviews={openReviewModal}
-        onOpenOrders={() => {
-          closeMessages();
-          openCustomerOrders();
-        }}
+        onOpenOrders={openCustomerOrders}
         onOpenSupportCenter={openSupportCenter}
         onOpenTrustTab={openTrustTab}
         language={language}
@@ -2135,8 +2202,8 @@ export default function App() {
         onOpenAdminPanel={openAdminPanel}
         onOpenTrustTab={openTrustTab}
         publicSiteUrl={supportConfig.publicSiteUrl}
-        onOpenLogin={() => { closeSettings(); openAuth('login', 'gmail'); }}
-        onOpenHelpArticles={() => { closeSettings(); setIsHelpArticlesOpen(true); }}
+        onOpenLogin={() => openAuth('login', 'gmail')}
+        onOpenHelpArticles={openHelpArticles}
       />
 
       {/* Security & Privacy / Guaranteed Refund / Delivery Guarantee Modal */}
@@ -2185,17 +2252,17 @@ export default function App() {
         onOpenWallet={() => openMessages('wallet')}
         onOpenLogin={() => { setPendingSupportAfterAuth(true); closeSupportCenter(); openAuth('login', 'gmail'); }}
         onOpenSignup={() => { setPendingSupportAfterAuth(true); closeSupportCenter(); openAuth('register', 'gmail'); }}
-        onOpenHelpArticles={() => { closeSupportCenter(); setIsHelpArticlesOpen(true); }}
+        onOpenHelpArticles={openHelpArticles}
         language={language}
       />
 
       <HelpArticlesModal
         isOpen={isHelpArticlesOpen}
-        onClose={() => setIsHelpArticlesOpen(false)}
+        onClose={closeHelpArticles}
         currentUser={currentUser}
-        onOpenLogin={() => { setPendingSupportAfterAuth(true); setIsHelpArticlesOpen(false); openAuth('login', 'gmail'); }}
-        onOpenSupport={() => { setIsHelpArticlesOpen(false); openSupportCenter(); }}
-        onOpenRecords={() => { setIsHelpArticlesOpen(false); openCustomerOrders(); }}
+        onOpenLogin={() => { setPendingSupportAfterAuth(true); closeHelpArticles(); openAuth('login', 'gmail'); }}
+        onOpenSupport={openSupportCenter}
+        onOpenRecords={openCustomerOrders}
       />
 
       {/* 108+ World Languages Selector Modal */}
@@ -2213,10 +2280,7 @@ export default function App() {
         currentUser={currentUser}
         orders={orders}
         products={approvedProducts}
-        onOpenOrders={() => {
-          closeUserProfile();
-          openCustomerOrders();
-        }}
+        onOpenOrders={openCustomerOrders}
         onOpenSearch={openSearchModal}
         onOpenAdminPanel={isAdmin ? openAdminPanel : undefined}
         onOpenAgentPortal={openAgentPortal}
@@ -2235,7 +2299,7 @@ export default function App() {
         onToggleWishlist={toggleWishlist}
         onOpenWishlist={() => {
           closeUserProfile();
-          setActiveNavTab('home');
+          goToTab('home');
           setActiveSubTab('wishlist');
         }}
         language={language}

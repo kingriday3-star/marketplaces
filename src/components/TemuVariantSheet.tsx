@@ -51,8 +51,8 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="fixed inset-0" onClick={onClose} />
+    <div className="mp-modal-root fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="mp-modal-root fixed inset-0" onClick={onClose} />
 
       <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-[32px] p-5 shadow-2xl z-10 max-h-[85vh] flex flex-col animate-in slide-in-from-bottom duration-300 text-slate-900 dark:text-slate-100">
         {/* Top Handle */}

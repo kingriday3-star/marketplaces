@@ -237,7 +237,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-950 sm:bg-slate-950/75 sm:backdrop-blur-xs overflow-hidden animate-in fade-in duration-150">
+    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-950 sm:bg-slate-950/75 sm:backdrop-blur-xs overflow-hidden animate-in fade-in duration-150">
       <div className="relative w-full h-[100dvh] sm:h-auto sm:max-h-[94vh] sm:max-w-2xl bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col text-slate-900 dark:text-slate-100">
         {/* Sticky Top Navigation Header (Temu Style: <  Overview | Reviews | Recommended  Search  Share) */}
         <div className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2 sm:px-4 h-12 flex items-center justify-between gap-1 shrink-0">

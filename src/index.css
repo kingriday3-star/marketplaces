@@ -64,3 +64,38 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Full-screen panels on phones, LTR and RTL alike.
+   No half-open drawers, no clipped text: every overlay root covers the
+   whole viewport and the page behind it can never scroll sideways. */
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.mp-modal-root {
+  position: fixed;
+  inset: 0;
+  width: 100dvw;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  transform: none;
+}
+
+@media (max-width: 639px) {
+  .mp-modal-root {
+    padding: 0 !important;
+  }
+  .mp-modal-root > * {
+    width: 100dvw !important;
+    max-width: 100dvw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+  }
+}

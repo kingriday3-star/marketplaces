@@ -178,7 +178,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#f7f7f7] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 font-sans animate-in slide-in-from-right duration-200">
+    <div className="mp-modal-root fixed inset-0 z-50 bg-[#f7f7f7] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 font-sans animate-in slide-in-from-right duration-200">
       
       {/* Top Bar */}
       <div className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 h-13 flex items-center justify-between shrink-0 shadow-xs">
@@ -668,7 +668,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
       {/* Edit Profile Sheet */}
       {isEditingProfile && currentUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-black/70 sm:backdrop-blur-xs animate-in fade-in duration-150 overflow-y-auto">
+        <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-black/70 sm:backdrop-blur-xs animate-in fade-in duration-150 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 border-0 sm:border border-slate-200 dark:border-slate-700 w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md rounded-none sm:rounded-3xl p-5 text-slate-900 dark:text-white shadow-none sm:shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-200">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-black text-sm flex items-center gap-2">
@@ -780,7 +780,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
       {/* Gift Alert Popup */}
       {showGiftAlert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 border border-amber-400 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl animate-in zoom-in-95">
             <span className="text-5xl block">🎁</span>
             <h4 className="text-base font-black text-slate-950 dark:text-white">

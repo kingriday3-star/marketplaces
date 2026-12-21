@@ -181,7 +181,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100000] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/75 sm:backdrop-blur-xs">
+    <div className="mp-modal-root fixed inset-0 z-[100000] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/75 sm:backdrop-blur-xs">
       <div className="relative w-full h-[100dvh] sm:h-auto sm:max-w-2xl sm:max-h-[92vh] bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in duration-200">
         {/* Top Green Trust Header */}
         <div className="bg-gradient-to-r from-[#007a4d] via-[#00965e] to-emerald-600 text-white p-4 sm:p-5 shrink-0">

@@ -21,6 +21,7 @@ import {
   t
 } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
+import { useSubLayerBack } from '../utils/useBackNavigation';
 
 interface CustomerOrdersModalProps {
   isOpen: boolean;
@@ -62,6 +63,9 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   const [cancelReasonInput, setCancelReasonInput] = useState('');
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // Phone back closes tracking/refund sheet first, not all of orders.
+  useSubLayerBack(isOpen && !!selectedTrackingOrder, () => setSelectedTrackingOrder(null));
+  useSubLayerBack(isOpen && showRefundModal, () => setShowRefundModal(false));
 
   if (!isOpen) return null;
 
@@ -131,7 +135,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   const dateLocale = isBn ? 'bn-BD' : isAr ? 'ar-SA' : 'en-GB';
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 font-sans animate-in slide-in-from-right duration-200">
+    <div className="mp-modal-root fixed inset-0 z-50 bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 font-sans animate-in slide-in-from-right duration-200">
       {/* Top Navigation Bar */}
       <div className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-4xl mx-auto px-4 h-12 flex items-center justify-between">
@@ -587,7 +591,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
 
       {/* Live Tracking Modal */}
       {selectedTrackingOrder && (
-        <div className="fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+        <div className="mp-modal-root fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
           <div className="w-full h-[100dvh] sm:h-auto sm:max-w-lg bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl p-5 border-0 sm:border border-slate-200 dark:border-slate-800 shadow-none sm:shadow-2xl sm:max-h-[85vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
@@ -684,7 +688,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
 
       {/* Refund Details Modal */}
       {showRefundModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="mp-modal-root fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
               <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-black text-sm">

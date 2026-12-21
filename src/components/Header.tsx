@@ -670,7 +670,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Camera / Visual Search Bottom Action Sheet (Screenshot 6) */}
       {isCameraSheetOpen && (
         <div
-          className="fixed inset-0 z-[100005] bg-black/55 backdrop-blur-xs flex items-end justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+          className="mp-modal-root fixed inset-0 z-[100005] bg-black/55 backdrop-blur-xs flex items-end justify-center p-0 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setIsCameraSheetOpen(false)}
         >
           <div

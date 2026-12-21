@@ -125,7 +125,7 @@ export const OfflineBlocker: React.FC<OfflineBlockerProps> = ({
       aria-modal="true"
       aria-labelledby="offline-title"
       aria-describedby="offline-desc"
-      className="fixed inset-0 z-[999999] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4 select-none overflow-y-auto"
+      className="mp-modal-root fixed inset-0 z-[999999] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4 select-none overflow-y-auto"
     >
       <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 text-center shadow-2xl border border-red-500/20 dark:border-red-500/30 animate-in fade-in zoom-in-95 duration-200 my-auto">
         <div className="relative mx-auto w-24 h-24 mb-6 flex items-center justify-center">

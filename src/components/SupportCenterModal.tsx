@@ -30,6 +30,7 @@ import {
 import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t } from '../utils/i18n';
 import { sendSupportAiMessage, updateSupportConfig } from '../utils/realtimeClient';
 import { BrandLockup } from './BrandLockup';
+import { useSubLayerBack } from '../utils/useBackNavigation';
 
 interface SupportCenterModalProps {
   isOpen: boolean;
@@ -132,6 +133,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   const [configSavedNotice, setConfigSavedNotice] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  // Phone back closes AI setup first, returning to the chat.
+  useSubLayerBack(isOpen && showAdminConfig, () => setShowAdminConfig(false));
 
   useEffect(() => {
     setCfgEnabled(supportConfig.enabled);
@@ -298,11 +301,11 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     st === 'delivered' ? S.delivered : st === 'cancelled' ? S.cancelled : st === 'confirmed' ? S.confirmed : S.pending;
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[100001] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="mp-modal-root fixed inset-0 z-[100001] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs">
       <div className="relative w-full h-[100dvh] sm:h-[90vh] sm:max-w-2xl sm:max-h-[760px] bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in duration-200">
         {/* Top Support Center Header */}
         <div className="bg-slate-900 text-white p-4 flex items-center justify-between gap-2 shrink-0 border-b border-slate-800">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={onClose}
@@ -341,7 +344,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 aria-label="Choose language"
               >
                 <Globe className="w-4 h-4" />
-                <span className="max-w-[76px] truncate">{activeLangObj.nativeName}</span>
+                <span className="max-w-[52px] sm:max-w-[76px] truncate">{activeLangObj.nativeName}</span>
                 <span className="text-[8px] opacity-70">▼</span>
               </button>
               {showLangMenu && (

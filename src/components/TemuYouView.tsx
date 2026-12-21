@@ -722,7 +722,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
       {/* Gift Alert Popup */}
       {showGiftAlert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl border border-amber-300 animate-in zoom-in-95">
             <span className="text-5xl block">🎁</span>
             <h4 className="text-base font-black text-slate-900 dark:text-white">

@@ -376,7 +376,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-xs transition-opacity animate-in fade-in">
+    <div className="mp-modal-root fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-xs transition-opacity animate-in fade-in">
       <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 h-[100dvh] shadow-2xl flex flex-col border-0 sm:border-l border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-250 text-slate-900 dark:text-slate-100">
         {/* Header */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/70">
