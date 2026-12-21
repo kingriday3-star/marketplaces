@@ -42,7 +42,48 @@ export interface OrderItem {
   unitPrice: number;
   quantity: number;
   variantSummary?: string;
+  sellerId?: string;
+  sellerName?: string;
+  commissionPercent?: number;
+  adminAmount?: number;
+  agentAmount?: number;
 }
+
+export interface PaymentSplit {
+  ownerId: string; // 'admin' or agent user id
+  ownerName: string;
+  subtotal: number;
+  commissionPercent: number;
+  adminAmount: number;
+  agentAmount: number;
+}
+
+export interface SellerPaymentInfo {
+  id: string;
+  name: string;
+  shopName?: string;
+  bkashNumber?: string;
+  nagadNumber?: string;
+  commissionPercent: number;
+}
+
+export interface AgentPermissions {
+  addEditProducts: boolean;
+  deleteProducts: boolean;
+  changePrice: boolean;
+  viewOrders: boolean;
+  manageOrders: boolean;
+  viewCustomerInfo: boolean;
+}
+
+export const DEFAULT_AGENT_PERMISSIONS: AgentPermissions = {
+  addEditProducts: true,
+  deleteProducts: false,
+  changePrice: true,
+  viewOrders: true,
+  manageOrders: false,
+  viewCustomerInfo: false
+};
 
 export interface Order {
   id: string;
@@ -73,6 +114,7 @@ export interface Order {
   variantSummary?: string;
   couponCode?: string;
   couponDiscount?: number;
+  paymentSplits?: PaymentSplit[];
 }
 
 export interface WalletTransaction {
@@ -152,6 +194,11 @@ export interface User {
   role: UserRole;
   shopName?: string;
   isApprovedAgent?: boolean;
+  bkashNumber?: string;
+  nagadNumber?: string;
+  commissionPercent?: number;
+  permissions?: AgentPermissions;
+  isDisabled?: boolean;
   avatar?: string;
   address?: string;
   district?: string;
