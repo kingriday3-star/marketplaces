@@ -684,6 +684,26 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               {description}
             </p>
 
+            {(product.quality || product.whatsIncluded || product.benefits) && (
+              <div className="space-y-2 text-xs sm:text-sm">
+                {product.quality && (
+                  <p className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                    <strong>⭐ মান:</strong> {product.quality}
+                  </p>
+                )}
+                {product.whatsIncluded && (
+                  <p className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                    <strong>📦 কি কি আছে:</strong> {product.whatsIncluded}
+                  </p>
+                )}
+                {product.benefits && (
+                  <p className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                    <strong>✅ সুবিধা:</strong> {product.benefits}
+                  </p>
+                )}
+              </div>
+            )}
+
             {product.features && product.features.length > 0 && (
               <ul className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 font-semibold pt-1">
                 {product.features.map((feat, i) => (
@@ -712,7 +732,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </button>
               {showWhatsIncluded && (
                 <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 space-y-1">
-                  <div>• {title} ({selectedColor}, {selectedModel}) × {toBengaliNumber(quantity, language)}</div>
+                  {product.whatsIncluded ? (
+                    <div>• {product.whatsIncluded}</div>
+                  ) : (
+                    <div>• {title} ({selectedColor}, {selectedModel}) × {toBengaliNumber(quantity, language)}</div>
+                  )}
                   <div>• {isBn ? 'অফিশিয়াল প্যাকেজিং ও ইনভয়েস স্লিপ' : 'Official sealed packaging & invoice slip'}</div>
                   <div>• {isBn ? 'হাতে পেয়ে চেক করে পেমেন্ট সুবিধা' : 'Inspection-on-delivery warranty coverage'}</div>
                 </div>
