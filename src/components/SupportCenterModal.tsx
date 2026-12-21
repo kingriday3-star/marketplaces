@@ -304,7 +304,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     <div dir={isRtl ? 'rtl' : 'ltr'} className="mp-modal-root fixed inset-0 z-[100001] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-xs">
       <div className="relative w-full h-[100dvh] sm:h-[90vh] sm:max-w-2xl sm:max-h-[760px] bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in fade-in duration-200">
         {/* Top Support Center Header */}
-        <div className="bg-slate-900 text-white p-4 flex items-center justify-between gap-2 shrink-0 border-b border-slate-800">
+        <div className="bg-slate-900 text-white p-3 sm:p-4 flex flex-wrap items-center gap-x-2 gap-y-2 shrink-0 border-b border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
@@ -319,7 +319,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h3 className="text-sm sm:text-base font-black truncate flex items-baseline gap-1.5">
+                <h3 className="text-sm sm:text-base font-black flex flex-wrap items-baseline gap-x-1.5 leading-tight">
                   <BrandLockup size="sm" inverted />
                   <span>{S.support}</span>
                 </h3>
@@ -327,13 +327,13 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                   {supportConfig.enabled ? 'AI Live' : 'Offline'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300 truncate">
+              <p className="text-[11px] text-slate-300 leading-snug">
                 {supportConfig.agentName} · 24/7
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 ms-auto">
             {/* Language selector — all app languages, remembered */}
             <div className="relative">
               <button
@@ -344,7 +344,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 aria-label="Choose language"
               >
                 <Globe className="w-4 h-4" />
-                <span className="max-w-[52px] sm:max-w-[76px] truncate">{activeLangObj.nativeName}</span>
+                <span className="whitespace-nowrap">{activeLangObj.nativeName}</span>
                 <span className="text-[8px] opacity-70">▼</span>
               </button>
               {showLangMenu && (
@@ -583,11 +583,11 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
           </form>
         ) : !currentUser ? (
           /* Guests must log in / sign up before using the AI assistant */
-          <div className="flex-1 overflow-y-auto p-4 bg-[#f7f7f7] dark:bg-slate-950">
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+          <div className="flex-1 overflow-y-auto p-0 sm:p-4 bg-white sm:bg-[#f7f7f7] dark:bg-slate-900 sm:dark:bg-slate-950 flex flex-col">
+            <div className="bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden shadow-none sm:shadow-xs w-full flex-1">
               <div className="bg-[#0a8a3c] text-white px-4 py-2.5 text-[12px] sm:text-[13px] font-bold flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span className="truncate">{S.guarantee}</span>
+                <span className="leading-snug">{S.guarantee}</span>
                 <ChevronRight className="w-4 h-4 shrink-0 ms-auto" />
               </div>
               <div className="p-6 space-y-4 text-center">
@@ -613,12 +613,12 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
         ) : (
           /* Customer Interactive AI Chat Body */
           <>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#f7f7f7] dark:bg-slate-950">
+            <div className="flex-1 overflow-y-auto p-0 sm:p-4 space-y-0 sm:space-y-3 bg-white sm:bg-[#f7f7f7] dark:bg-slate-900 sm:dark:bg-slate-950 flex flex-col">
               {/* Temu-style support home: guarantee bar, ask box, cards, orders */}
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+              <div className="bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden shadow-none sm:shadow-xs w-full flex-1">
                 <div className="bg-[#0a8a3c] text-white px-4 py-2.5 text-[12px] sm:text-[13px] font-bold flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{S.guarantee}</span>
+                  <span className="leading-snug">{S.guarantee}</span>
                   <ChevronRight className="w-4 h-4 shrink-0 ms-auto" />
                 </div>
                 <div className="p-4 space-y-4">

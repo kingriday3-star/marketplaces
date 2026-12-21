@@ -812,6 +812,62 @@ function toPublicUser(u: StoredUser): User {
   return rest;
 }
 
+
+// ---- SEO: sitemap, robots, crawler snapshot, product meta (free, honest) ----
+const SITE_URL = 'https://market-placesbd.onrender.com';
+const escHtml = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+function seoProducts() {
+  return (store.products || []).filter((pr: any) => pr && pr.id && pr.approvalStatus !== 'pending' && pr.approvalStatus !== 'rejected');
+}
+function productJsonLd(pr: any) {
+  return {
+    '@context': 'https://schema.org', '@type': 'Product',
+    name: pr.titleEn || pr.title, description: pr.descriptionEn || pr.description || '',
+    image: pr.image ? [pr.image] : undefined, category: pr.category || undefined,
+    url: `${SITE_URL}/p/${encodeURIComponent(pr.id)}`,
+    offers: { '@type': 'Offer', url: `${SITE_URL}/p/${encodeURIComponent(pr.id)}`, priceCurrency: 'BDT', price: Number(pr.price) || 0,
+      availability: pr.stockStatus === 'out_of_stock' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock' }
+  };
+}
+function itemListJsonLd() {
+  const items = seoProducts().slice(0, 50).map((pr: any, i: number) => ({ '@type': 'ListItem', position: i + 1, item: productJsonLd(pr) }));
+  return { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Market places — অনলাইন দোকান বাংলাদেশ', itemListElement: items };
+}
+const BOT_RE = /(googlebot|bingbot|duckduckbot|yandex|baiduspider|facebookexternalhit|twitterbot|whatsapp|telegrambot|linkedinbot|slackbot|discordbot)/i;
+function seoSnapshotHtml(productId?: string) {
+  const prods = seoProducts();
+  const one = productId ? prods.find((pr: any) => pr.id === productId) : undefined;
+  const list = (one ? [one] : prods).map((pr: any) =>
+    `<article><h2><a href="/p/${encodeURIComponent(pr.id)}">${escHtml(pr.title)}</a></h2>` +
+    (pr.image ? `<img src="${escHtml(pr.image)}" alt="${escHtml(pr.title)}" loading="lazy" />` : '') +
+    `<p>${escHtml(pr.description || '')}</p><p>দাম: ৳${escHtml(pr.price)} · ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট</p></article>`).join('\n');
+  return `<main><h1>Market places — অনলাইন দোকান বাংলাদেশ</h1><p>ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্টে সারা দেশে হোম ডেলিভারি। Online shop in Bangladesh with cash on delivery.</p>${list}</main>`;
+}
+function injectSeo(html: string, reqPath: string, isBot: boolean) {
+  const m = reqPath.match(/^\/p\/([^/]+)/);
+  const productId = m ? decodeURIComponent(m[1]) : undefined;
+  const pr: any = productId ? seoProducts().find((x: any) => x.id === productId) : undefined;
+  let out = html;
+  const ld = pr ? productJsonLd(pr) : itemListJsonLd();
+  out = out.replace('</head>', `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script></head>`);
+  if (pr) {
+    const title = `${pr.title} — ৳${pr.price} | Market places`;
+    const desc = String(pr.description || pr.descriptionEn || '').slice(0, 155);
+    const url = `${SITE_URL}/p/${encodeURIComponent(pr.id)}`;
+    out = out.replace(/<title>[^<]*<\/title>/, `<title>${escHtml(title)}</title>`)
+      .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${escHtml(desc)}" />`)
+      .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${url}" />`)
+      .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${escHtml(title)}" />`)
+      .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${escHtml(desc)}" />`)
+      .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${url}" />`)
+      .replace(/<meta property="og:type"[^>]*>/, '<meta property="og:type" content="product" />');
+    if (pr.image) out = out.replace(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${escHtml(pr.image)}" />`);
+  }
+  if (isBot) out = out.replace('<div id="root"></div>', `<div id="root">${seoSnapshotHtml(productId)}</div>`);
+  else out = out.replace('<div id="root"></div>', `<div id="root"></div><noscript>${seoSnapshotHtml(productId)}</noscript>`);
+  return out;
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
@@ -870,6 +926,24 @@ async function startServer() {
       res.status(400).json({ error: 'ভুল তথ্য পাঠানো হয়েছে।' }); return;
     }
     next(err);
+  });
+
+
+  // SEO endpoints (dynamic sitemap from real approved products)
+  app.get('/robots.txt', (_req: Request, res: Response) => {
+    res.type('text/plain').setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+  });
+  app.get('/sitemap.xml', (_req: Request, res: Response) => {
+    const urls = [
+      { loc: `${SITE_URL}/`, freq: 'daily', pri: '1.0' },
+      ...seoProducts().map((pr: any) => ({ loc: `${SITE_URL}/p/${encodeURIComponent(pr.id)}`, freq: 'weekly', pri: '0.8' })),
+      { loc: `${SITE_URL}/privacy-policy`, freq: 'monthly', pri: '0.3' },
+      { loc: `${SITE_URL}/terms`, freq: 'monthly', pri: '0.3' }
+    ];
+    res.type('application/xml').setHeader('Cache-Control', 'public, max-age=3600');
+    res.send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+      urls.map((u) => `  <url><loc>${escHtml(u.loc)}</loc><changefreq>${u.freq}</changefreq><priority>${u.pri}</priority></url>`).join('\n') + '\n</urlset>\n');
   });
 
   // Health Check
@@ -3061,13 +3135,23 @@ export class ErrorOverlay {}
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir, {
-      dotfiles: 'deny',
+      dotfiles: 'deny', index: false,
       setHeaders: (res, filePath) => {
-        if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        else if (/\.(png|jpg|jpeg|webp|svg|ico)$/i.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=604800');
+        else if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
       }
     }));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    let indexCache = '';
+    app.get('*', (req, res) => {
+      try {
+        if (!indexCache) indexCache = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+        const isBot = BOT_RE.test(String(req.headers['user-agent'] || ''));
+        res.setHeader('Cache-Control', 'no-cache');
+        res.type('html').send(injectSeo(indexCache, req.path, isBot));
+      } catch {
+        res.sendFile(path.join(distDir, 'index.html'));
+      }
     });
   }
 

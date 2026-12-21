@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://market-placesbd.onrender.com/</loc>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>
+  <url><loc>https://market-placesbd.onrender.com/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-acer-earbuds</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-tactical-jacket</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-side-table</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-smartwatch-touch</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-safety-shoes</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-honey-raw</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-leather-bag-01</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-baggy-cargo</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-mens-tshirt-pack</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-women-kurti-set</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-school-bagpack</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-bracelet-mens</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/p/prod-kids-cotton-dress</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/privacy-policy</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://market-placesbd.onrender.com/terms</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>
