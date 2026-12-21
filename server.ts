@@ -2500,12 +2500,6 @@ async function startServer() {
   });
 
   // --- CREDIT BALANCE / WALLET API ---
-  const PROMO_BONUS_CATALOG: Record<string, { amount: number; label: string }> = {
-    PROMO_250: { amount: 250, label: 'Special Promotional Bonus Credit' },
-    FREE_GIFT_50: { amount: 50, label: "Today's Free Gift Bonus Credit" },
-    WELCOME_100: { amount: 100, label: 'Welcome Shopping Credit Bonus' }
-  };
-
   app.get('/api/wallet', (req: Request, res: Response) => {
     const walletKey = typeof req.query.walletKey === 'string' ? req.query.walletKey : '';
     if (!walletKey || !walletAccessOk(req, walletKey)) {
@@ -2519,38 +2513,6 @@ async function startServer() {
     // Free bonus credits are not offered; wallet credit only comes from approved refunds/admin.
     res.status(410).json({ error: 'ফ্রি বোনাস ক্রেডিট দেওয়া হয় না। কুপন কোড চেকআউটে ব্যবহার করুন (WELCOME10, MEGA100, FREESHIP)।' });
     return;
-    const { walletKey, promoId } = req.body as { walletKey?: string; promoId?: string };
-    const promo = promoId ? PROMO_BONUS_CATALOG[promoId] : undefined;
-    if (!promo || !promoId) {
-      res.status(400).json({ error: 'Invalid promotional bonus code.' });
-      return;
-    }
-
-    if (!walletKey || !walletAccessOk(req, walletKey)) {
-      res.status(403).json({ error: 'এই ওয়ালেটে ক্রেডিট নেওয়ার অনুমতি নেই।' }); return;
-    }
-    if (rateLimited(`walletclaim:${clientIp(req)}`, 20, 60 * 60_000)) { tooMany(res); return; }
-    const wallet = getOrCreateWallet(store, walletKey);
-    if (wallet.claimedPromos.includes(promoId)) {
-      res.status(409).json({ error: 'This promotional credit has already been claimed.', wallet });
-      return;
-    }
-
-    wallet.balance += promo.amount;
-    wallet.claimedPromos.push(promoId);
-    wallet.transactions.unshift({
-      id: `TXN-${Date.now()}`,
-      type: 'credit',
-      amount: promo.amount,
-      reason: promo.label,
-      promoId,
-      createdAt: new Date().toISOString()
-    });
-    wallet.updatedAt = new Date().toISOString();
-
-    saveStore(store);
-    broadcastSSE('wallet:updated', wallet);
-    res.json({ ok: true, wallet, creditedAmount: promo.amount });
   });
 
   app.post('/api/wallet/adjust', (req: Request, res: Response) => {

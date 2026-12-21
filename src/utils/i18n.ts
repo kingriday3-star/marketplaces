@@ -1610,7 +1610,7 @@ export function getDistrictLabel(district: string, lang: SupportedLanguage = 'bn
     'ফরিদপুর': 'Faridpur',
     'শরীয়তপুর': 'Shariatpur',
     'চট্টগ্রাম': 'Chattogram',
-    'কক্সবাজার': 'Cox's Bazar',
+    'কক্সবাজার': "Cox's Bazar",
     'রাঙ্গামাটি': 'Rangamati',
     'বান্দরবান': 'Bandarban',
     'খাগড়াছড়ি': 'Khagrachhari',
