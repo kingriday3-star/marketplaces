@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Product } from '../types';
-import { formatTaka, toBengaliNumber, buildWhatsAppOrderUrl } from '../utils/bengali';
+import { formatTaka, toBengaliNumber, buildWhatsAppOrderUrl, isRealBdNumber } from '../utils/bengali';
 import { getProductRatingStats, getProductReviews } from '../utils/reviews';
 import { SupportedLanguage, t } from '../utils/i18n';
 import {
@@ -46,6 +46,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const reviews = getProductReviews(product.id);
   const latestReview = reviews.length > 0 ? reviews[0] : null;
 
+  const hasRealPhone = isRealBdNumber(product.sellerPhone);
+  const hasRealWhatsApp = isRealBdNumber(product.whatsappNumber || product.sellerPhone);
   const whatsappUrl = buildWhatsAppOrderUrl(product.whatsappNumber || product.sellerPhone, product.title, product.price);
 
   const handleCopyPhone = (e: React.MouseEvent) => {
@@ -180,7 +182,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             )}
           </div>
 
-          {/* Seller Phone Section with direct tel and copy action */}
+          {/* Seller Phone Section (only when a real number is set) */}
+          {hasRealPhone && (
           <div className="seller-phone flex items-center flex-wrap gap-2 text-sm sm:text-base text-[#fb7701] font-medium mb-3">
             <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1.5 font-bold">
               <Phone className="w-4 h-4 text-[#fb7701]" />
@@ -200,6 +203,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               {copiedPhone ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
           </div>
+          )}
 
           {/* Product Description */}
           <p className="product-description text-slate-600 dark:text-slate-300 text-sm sm:text-[15px] leading-relaxed mb-4">
@@ -226,9 +230,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 <span className="text-xs font-bold text-slate-900 dark:text-white">
                   ক্রেতাদের মতামত ও রিভিউ
                 </span>
+                {stats.count > 0 && (
                 <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold bg-amber-100/70 dark:bg-amber-900/40 px-1.5 py-0.2 rounded">
                   ★ {stats.average} / ৫
                 </span>
+                )}
               </div>
 
               <button
@@ -274,7 +280,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {/* Action Buttons: WhatsApp direct order + Cash on Delivery */}
         <div>
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            {/* Main WhatsApp order button */}
+            {/* Main WhatsApp order button (only with a real number) */}
+            {hasRealWhatsApp && (
             <a
               href={whatsappUrl}
               target="_blank"
@@ -284,6 +291,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5 fill-white/20" />
               <span>হোয়াটসঅ্যাপে অর্ডার করুন</span>
             </a>
+            )}
 
             {/* Instant Cash on Delivery / সরাসরি অর্ডার বাটন */}
             <button

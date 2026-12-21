@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { CartItem, Order, User, SellerPaymentInfo } from '../types';
 import { buildPaymentGroups } from '../utils/paymentSplits';
 import { PaymentSplitNotice } from './PaymentSplitNotice';
-import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { formatTaka, toBengaliNumber, isRealBdNumber } from '../utils/bengali';
 import {
   SupportedLanguage,
   t,
@@ -72,8 +72,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   walletBalance = 0,
   walletKey = 'guest-default',
   isOnline = true,
-  bkashNumber = '01700-000000',
-  nagadNumber = '01700-000000',
+  bkashNumber = '',
+  nagadNumber = '',
   sellers = [],
   language = 'bn'
 }) => {
@@ -614,10 +614,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       { id: 'bkash', labelBn: 'বিকাশ (bKash)', labelEn: 'bKash' },
                       { id: 'nagad', labelBn: 'নগদ (Nagad)', labelEn: 'Nagad' }
                     ] as const
-                  ).map((opt) => (
+                  ).map((opt) => {
+                    const optDisabled = opt.id !== 'cod' && !isRealBdNumber(opt.id === 'bkash' ? bkashNumber : nagadNumber) && !sellers.some((x) => isRealBdNumber(opt.id === 'bkash' ? x.bkashNumber : x.nagadNumber));
+                    return (
                     <button
                       key={opt.id}
                       type="button"
+                      disabled={optDisabled}
+                      title={optDisabled ? (isBn ? 'নম্বর এখনো সেট করা হয়নি' : 'Number not set yet') : undefined}
                       onClick={() => setPaymentMethod(opt.id)}
                       className={`py-2 px-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
                         paymentMethod === opt.id
@@ -627,8 +631,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     >
                       {isBn ? opt.labelBn : opt.labelEn}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
+                {(!isRealBdNumber(bkashNumber) && !isRealBdNumber(nagadNumber)) && (
+                  <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">{isBn ? 'ℹ️ বিকাশ/নগদ নম্বর এখনো সেট করা হয়নি — আপাতত ক্যাশ অন ডেলিভারিতে অর্ডার করুন।' : 'ℹ️ bKash/Nagad numbers are not set yet — please order with Cash on Delivery for now.'}</p>
+                )}
                 {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
                   <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
                     <PaymentSplitNotice

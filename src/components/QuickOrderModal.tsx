@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Product, Order, User, OrderLocation, SellerPaymentInfo } from '../types';
 import { buildPaymentGroups } from '../utils/paymentSplits';
 import { PaymentSplitNotice } from './PaymentSplitNotice';
-import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { formatTaka, toBengaliNumber, isRealBdNumber } from '../utils/bengali';
 import { DISTRICTS } from '../data/initialProducts';
 import {
   SupportedLanguage,
@@ -66,8 +66,8 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   initialVariant = null,
   initialQuantity = 1,
   isOnline = true,
-  bkashNumber = '01700-000000',
-  nagadNumber = '01700-000000',
+  bkashNumber = '',
+  nagadNumber = '',
   sellers = [],
   language = 'bn'
 }) => {
@@ -639,10 +639,13 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
                 ] as const
               ).map((opt) => {
                 const active = paymentMethod === opt.id;
+                const optDisabled = opt.id !== 'cod' && !isRealBdNumber(opt.id === 'bkash' ? bkashNumber : nagadNumber) && !sellers.some((x) => isRealBdNumber(opt.id === 'bkash' ? x.bkashNumber : x.nagadNumber));
                 return (
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={optDisabled}
+                    title={optDisabled ? (isBn ? 'নম্বর এখনো সেট করা হয়নি' : 'Number not set yet') : undefined}
                     onClick={() => setPaymentMethod(opt.id)}
                     className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
                       active
@@ -656,6 +659,9 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
               })}
             </div>
 
+            {(!isRealBdNumber(bkashNumber) && !isRealBdNumber(nagadNumber)) && (
+              <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">{isBn ? 'ℹ️ বিকাশ/নগদ নম্বর এখনো সেট করা হয়নি — আপাতত ক্যাশ অন ডেলিভারিতে অর্ডার করুন।' : 'ℹ️ bKash/Nagad numbers are not set yet — please order with Cash on Delivery for now.'}</p>
+            )}
             {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
               <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
                 <PaymentSplitNotice

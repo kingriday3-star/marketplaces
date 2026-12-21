@@ -543,7 +543,7 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
               🎁
             </div>
             <h4 className="text-lg font-black text-slate-900 dark:text-white">
-              {isBn ? '🎉 অভিনন্দন! আজকের স্পেশাল সারপ্রাইজ উপহার' : "🎉 Congratulations! Today's Special Gift"}
+              {isBn ? '🎉 আজকের অফার' : "🎉 Today's Offers"}
             </h4>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {isBn
@@ -552,13 +552,10 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => {
-                setShowGiftModal(false);
-                onClaimFreeGift?.();
-              }}
+              onClick={() => setShowGiftModal(false)}
               className="w-full py-3 bg-[#fb7701] hover:bg-[#e65100] text-white font-black text-xs rounded-xl shadow-md cursor-pointer"
             >
-              {isBn ? 'উপহার সংগ্রহ করুন' : 'Claim Gift & Shop Deals'}
+              {isBn ? 'ঠিক আছে, কেনাকাটা করি' : 'OK, shop deals'}
             </button>
           </div>
         </div>

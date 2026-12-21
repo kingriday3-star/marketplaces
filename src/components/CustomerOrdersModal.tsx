@@ -245,10 +245,10 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
             <span className="text-emerald-300 dark:text-emerald-700">|</span>
             <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
               {isBn
-                ? 'দেরি হলে ক্ষতিপূরণ • ক্ষতিগ্রস্ত হলে রিটার্ন • ৫০ দিন ফ্রি রিটার্ন'
+                ? 'সমস্যা হলে অর্ডার নম্বর দিয়ে রিফান্ড আবেদন • রিফান্ড = দামের ৭০%'
                 : isAr
-                ? 'تعويض التأخير • استرجاع مجاني لمدة 50 يوماً'
-                : 'Credit for delay • Return if damaged • 50-day free return'}
+                ? 'طلب استرداد برقم الطلب • الاسترداد ٧٠٪ من السعر'
+                : 'Refund with order number • Refund = 70% of price'}
             </span>
           </div>
           <ChevronRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -710,35 +710,35 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {isBn
-                ? 'Market places-এর ৫০ দিনের ফ্রি রিটার্ন পলিসি অনুযায়ী পণ্য হাতে পাওয়ার পর যেকোনো কারণে সম্পূর্ণ রিফান্ড বা পণ্য পরিবর্তন করতে পারবেন।'
+                ? 'পণ্যে সমস্যা থাকলে অর্ডার নম্বর ও সমস্যার বিবরণ দিয়ে রিফান্ড আবেদন করুন। অনুমোদন হলে পণ্যের দামের ৩০% বাদ দিয়ে ৭০% রিফান্ড পাবেন।'
                 : isAr
-                ? 'تقدم Market places سياسة إرجاع مجانية لمدة 50 يوماً. إذا كان المنتج تالفاً أو متأخراً، ستحصل على استرداد كامل.'
-                : 'Market places offers 50-day free returns. If your item is damaged or delayed, you receive a full credit balance refund.'}
+                ? 'إذا كانت هناك مشكلة، قدّم طلب استرداد برقم الطلب. عند الموافقة تحصل على ٧٠٪ من سعر المنتج.'
+                : 'If there is a problem, apply for a refund with your order number and the issue. If approved, you receive 70% of the product price (30% deducted).'}
             </p>
             <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 font-bold space-y-1">
               <div>
                 ✔{' '}
                 {isBn
-                  ? 'ডেলিভারিতে বিলম্ব হলে ক্রেডিট রিফান্ড'
+                  ? 'অর্ডার নম্বর ও সমস্যা লিখে আবেদন'
                   : isAr
-                  ? 'تعويض عند تأخر التوصيل'
-                  : 'Credit for delivery delays'}
+                  ? 'التقديم برقم الطلب ووصف المشكلة'
+                  : 'Apply with order number + problem'}
               </div>
               <div>
                 ✔{' '}
                 {isBn
-                  ? 'ক্ষতিগ্রস্ত হলে বিনামূল্যে রিটার্ন ও পিকআপ'
+                  ? 'রিফান্ড = পণ্যের দাম − ৩০%'
                   : isAr
-                  ? 'إرجاع واستلام مجاني للمنتجات التالفة'
-                  : 'Free return & home pickup for damaged items'}
+                  ? 'الاسترداد = السعر − ٣٠٪'
+                  : 'Refund = price − 30%'}
               </div>
               <div>
                 ✔{' '}
                 {isBn
-                  ? 'ইনস্ট্যান্ট ওয়ালেট রিফান্ড ট্রান্সফার'
+                  ? 'অনুমোদনের পর ওয়ালেটে রিফান্ড'
                   : isAr
-                  ? 'تحويل فوري لرصيد المحفظة'
-                  : 'Instant credit balance deposit'}
+                  ? 'الاسترداد في المحفظة بعد الموافقة'
+                  : 'Wallet refund after approval'}
               </div>
             </div>
             <button

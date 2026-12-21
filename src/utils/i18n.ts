@@ -169,7 +169,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     cart: 'কার্ট',
     shoppingCart: 'শপিং কার্ট',
     freeShipping: 'ফ্রি শিপিং',
-    deliveryGuarantee: 'ডেলিভারি নিশ্চয়তা',
+    deliveryGuarantee: 'ডেলিভারি তথ্য',
     securePrivacy: 'নিরাপদ ও বিশ্বস্ত',
     specialForYou: 'আপনার জন্য স্পেশাল অফার',
     refundForIssue: 'যেকোনো সমস্যায় রিফান্ড গ্যারান্টি',
@@ -279,10 +279,10 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     cart: 'Cart',
     shoppingCart: 'Shopping Cart',
     freeShipping: 'Free shipping',
-    deliveryGuarantee: 'Delivery guarantee',
+    deliveryGuarantee: 'Delivery info',
     securePrivacy: 'Secure privacy',
     specialForYou: 'Special offers for you',
-    refundForIssue: 'Guaranteed refund for any issue',
+    refundForIssue: 'Refund for any issue',
     whyChoose: 'Why choose Market places?',
     lightningDeals: 'Lightning deals',
     limitedTimeOffers: 'Limited-time offers',
@@ -1584,30 +1584,80 @@ export function t(key: string, lang: SupportedLanguage = 'bn'): string {
 export function getDistrictLabel(district: string, lang: SupportedLanguage = 'bn'): string {
   const baseLang = resolveBaseLang(lang);
   if (baseLang === 'bn') return district;
-  const isInside = district.includes('ঢাকার ভিতরে');
-  if (isInside) {
-    if (baseLang === 'ar') return 'داخل دكا (رسوم التوصيل ৳80)';
-    if (baseLang === 'hi') return 'ढाका के अंदर (৳80)';
-    if (baseLang === 'ur') return 'ڈھاکہ کے اندر (৳80)';
-    return 'Dhaka City (Inside Dhaka - ৳80)';
-  }
+  const fee = district.includes('ঢাকার ভিতরে') ? 60 : (district.includes('গাজীপুর') || district.includes('নারায়ণগঞ্জ') || district.includes('নারায়ণগঞ্জ')) ? 100 : 120;
   const cleanName = district.replace(/\s*\([^)]*\)/g, '').trim();
   const map: Record<string, string> = {
-    'চট্টগ্রাম': 'Chattogram',
-    'সিলেট': 'Sylhet',
-    'রাজশাহী': 'Rajshahi',
-    'খুলনা': 'Khulna',
-    'বরিশাল': 'Barishal',
-    'রংপুর': 'Rangpur',
-    'ময়মনসিংহ': 'Mymensingh',
-    'কুমিল্লা': 'Cumilla',
-    'নারায়ণগঞ্জ': 'Narayanganj',
+    'ঢাকা': 'Dhaka',
     'গাজীপুর': 'Gazipur',
+    'নারায়ণগঞ্জ': 'Narayanganj',
+    'নরসিংদী': 'Narsingdi',
+    'টাঙ্গাইল': 'Tangail',
+    'কিশোরগঞ্জ': 'Kishoreganj',
+    'মানিকগঞ্জ': 'Manikganj',
+    'মুন্সীগঞ্জ': 'Munshiganj',
+    'রাজবাড়ী': 'Rajbari',
+    'মাদারীপুর': 'Madaripur',
+    'গোপালগঞ্জ': 'Gopalganj',
+    'ফরিদপুর': 'Faridpur',
+    'শরীয়তপুর': 'Shariatpur',
+    'চট্টগ্রাম': 'Chattogram',
+    'কক্সবাজার': 'Cox's Bazar',
+    'রাঙ্গামাটি': 'Rangamati',
+    'বান্দরবান': 'Bandarban',
+    'খাগড়াছড়ি': 'Khagrachhari',
+    'ফেনী': 'Feni',
+    'নোয়াখালী': 'Noakhali',
+    'লক্ষ্মীপুর': 'Lakshmipur',
+    'কুমিল্লা': 'Cumilla',
+    'চাঁদপুর': 'Chandpur',
+    'ব্রাহ্মণবাড়িয়া': 'Brahmanbaria',
+    'রাজশাহী': 'Rajshahi',
+    'নাটোর': 'Natore',
+    'নওগাঁ': 'Naogaon',
+    'চাঁপাইনবাবগঞ্জ': 'Chapai Nawabganj',
+    'পাবনা': 'Pabna',
+    'সিরাজগঞ্জ': 'Sirajganj',
+    'বগুড়া': 'Bogura',
+    'জয়পুরহাট': 'Joypurhat',
+    'খুলনা': 'Khulna',
+    'বাগেরহাট': 'Bagerhat',
+    'সাতক্ষীরা': 'Satkhira',
+    'যশোর': 'Jashore',
+    'ঝিনাইদহ': 'Jhenaidah',
+    'মাগুরা': 'Magura',
+    'নড়াইল': 'Narail',
+    'কুষ্টিয়া': 'Kushtia',
+    'চুয়াডাঙ্গা': 'Chuadanga',
+    'মেহেরপুর': 'Meherpur',
+    'বরিশাল': 'Barishal',
+    'ঝালকাঠি': 'Jhalokati',
+    'পিরোজপুর': 'Pirojpur',
+    'পটুয়াখালী': 'Patuakhali',
+    'বরগুনা': 'Barguna',
+    'ভোলা': 'Bhola',
+    'সিলেট': 'Sylhet',
+    'মৌলভীবাজার': 'Moulvibazar',
+    'হবিগঞ্জ': 'Habiganj',
+    'সুনামগঞ্জ': 'Sunamganj',
+    'রংপুর': 'Rangpur',
+    'দিনাজপুর': 'Dinajpur',
+    'কুড়িগ্রাম': 'Kurigram',
+    'গাইবান্ধা': 'Gaibandha',
+    'নীলফামারী': 'Nilphamari',
+    'পঞ্চগড়': 'Panchagarh',
+    'ঠাকুরগাঁও': 'Thakurgaon',
+    'লালমনিরহাট': 'Lalmonirhat',
+    'ময়মনসিংহ': 'Mymensingh',
+    'জামালপুর': 'Jamalpur',
+    'শেরপুর': 'Sherpur',
+    'নেত্রকোণা': 'Netrokona',
+    'নারায়ণগঞ্জ': 'Narayanganj',
     'অন্যান্য জেলা': 'Other District'
   };
   const enName = map[cleanName] || cleanName;
-  if (baseLang === 'ar') return `${enName} (خارج دكا - ৳130)`;
-  return `${enName} (Outside Dhaka - ৳130)`;
+  if (district.includes('ঢাকার ভিতরে')) return `Dhaka (Inside Dhaka - ৳${fee})`;
+  if (district.includes('ঢাকার বাইরে')) return `Dhaka (Outside Dhaka - ৳${fee})`;
+  return `${enName} (৳${fee})`;
 }
 
 export function getCategoryName(category: string, lang: SupportedLanguage = 'bn'): string {

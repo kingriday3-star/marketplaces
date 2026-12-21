@@ -78,13 +78,13 @@ function defaultSupportConfig(): SupportAgentConfig {
     greetingBn:
       'আসসালামু আলাইকুম! 👋 আমি Market places-এর সহকারী। পণ্যের দাম ও বিস্তারিত, ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট বা রিফান্ড — যেকোনো প্রশ্ন করুন, আমি সাহায্য করছি।',
     greetingEn:
-      'Hello! I am the Market places AI Support Agent. Ask me about order tracking, delivery guarantee, guaranteed refunds, credit balance, or any product!',
+      'Hello! I am the Market places assistant. Ask me about products, prices, delivery, orders or refunds.',
     customInstructions:
-      'You are the official customer support AI agent for Market places online shopping marketplace. Be polite, concise, trustworthy, and helpful. Delivery SLA: Inside Dhaka 24-48 hours, Nationwide 64 districts 2-4 business days, Cash on Delivery (pay after checking parcel). Buyer Protection: 30-day & 7-day guaranteed full refund or free replacement for any damaged, wrong, or undelivered issue. Customers can claim promotional bonuses into their Protected Wallet Credit Balance and apply credits at checkout. Always respond in the exact language the customer writes in or their selected app language.',
-    supportPhone: '01700000000',
-    supportWhatsapp: '8801700000000',
-    bkashNumber: '01700000000',
-    nagadNumber: '01700000000',
+      'You are the customer support assistant for Market places online shop. Be polite, concise and honest; never invent offers, numbers or guarantees. Delivery usually 24-48 hours inside Dhaka, 2-4 working days nationwide; delivery charge shown at checkout, free on orders of 1500 BDT or more. Cash on Delivery available. Refund: customer applies with order number and the problem; if approved, refund is product price minus 30% (70% back) to wallet. bKash/Nagad only to numbers shown at checkout; never ask for PIN/OTP. Coupons WELCOME10, MEGA100, FREESHIP apply per their rules. Always respond in the exact language the customer writes in.',
+    supportPhone: '',
+    supportWhatsapp: '',
+    bkashNumber: '',
+    nagadNumber: '',
     publicSiteUrl: '',
     updatedAt: new Date().toISOString()
   };
@@ -115,6 +115,16 @@ function normalizePhone(phone: string): string {
     cleaned = cleaned.substring(2);
   }
   return cleaned;
+}
+
+const PLACEHOLDER_NUMBERS = new Set(['01700000000','8801700000000','01711223344','8801711223344','01899887766','8801899887766','01922334455','8801922334455','01811223344']);
+function isRealBdNumber(phone?: string | null): boolean {
+  const d = (phone || '').replace(/\D/g, '');
+  const local = d.startsWith('880') && d.length === 13 ? d.slice(2) : d;
+  return /^01[3-9]\d{8}$/.test(local) && !PLACEHOLDER_NUMBERS.has(local) && !PLACEHOLDER_NUMBERS.has(d);
+}
+function cleanConfigNumber(v?: string | null): string {
+  return isRealBdNumber(v) ? String(v).trim() : '';
 }
 
 function isEmailAddress(str: string): boolean {
@@ -501,16 +511,26 @@ function loadStore(): StoreState {
       }
 
       return {
-        products: Array.isArray(parsed.products) && parsed.products.length > 0 ? parsed.products : fallback.products,
+        products: (Array.isArray(parsed.products) && parsed.products.length > 0 ? parsed.products : fallback.products).map((prod: any) => ({
+          ...prod,
+          sellerPhone: cleanConfigNumber(prod.sellerPhone),
+          whatsappNumber: cleanConfigNumber(prod.whatsappNumber)
+        })),
         orders: Array.isArray(parsed.orders) ? parsed.orders : [],
         agents: Array.isArray(parsed.agents) && parsed.agents.length > 0 ? parsed.agents : fallback.agents,
         users: sanitizedUsers,
         wallets: parsed.wallets && typeof parsed.wallets === 'object' ? parsed.wallets : {},
         refunds: Array.isArray(parsed.refunds) ? parsed.refunds : [],
-        supportConfig:
-          parsed.supportConfig && typeof parsed.supportConfig === 'object'
+        supportConfig: (() => {
+          const cfg = parsed.supportConfig && typeof parsed.supportConfig === 'object'
             ? { ...defaultSupportConfig(), ...parsed.supportConfig }
-            : defaultSupportConfig(),
+            : defaultSupportConfig();
+          cfg.supportPhone = cleanConfigNumber(cfg.supportPhone);
+          cfg.supportWhatsapp = cleanConfigNumber(cfg.supportWhatsapp);
+          cfg.bkashNumber = cleanConfigNumber(cfg.bkashNumber);
+          cfg.nagadNumber = cleanConfigNumber(cfg.nagadNumber);
+          return cfg;
+        })(),
         auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog.slice(0, 5000) : [],
         itemRequests: Array.isArray((parsed as any).itemRequests) ? (parsed as any).itemRequests.slice(0, 1000) : [],
         safetyReports: Array.isArray((parsed as any).safetyReports) ? (parsed as any).safetyReports.slice(0, 1000) : [],
@@ -1292,6 +1312,18 @@ async function startServer() {
       paymentSplits: Array.from(splitMap.values())
     };
 
+    if (paymentMethod === 'bkash' || paymentMethod === 'nagad') {
+      const shopNum = paymentMethod === 'bkash' ? store.supportConfig.bkashNumber : store.supportConfig.nagadNumber;
+      const missing = (order.paymentSplits || []).some((sp) => {
+        if (sp.adminAmount > 0 && !isRealBdNumber(shopNum)) return true;
+        if (sp.ownerId !== 'admin' && sp.agentAmount > 0 && !isRealBdNumber(paymentMethod === 'bkash' ? sp.bkashNumber : sp.nagadNumber)) return true;
+        return false;
+      });
+      if (missing) {
+        res.status(400).json({ error: 'বিকাশ/নগদ নম্বর এখনো সেট করা হয়নি। অনুগ্রহ করে ক্যাশ অন ডেলিভারিতে অর্ডার করুন।' });
+        return;
+      }
+    }
     if (order.paymentTrxId && store.orders.some((o) => o.paymentTrxId === order.paymentTrxId && o.status !== 'cancelled')) {
       res.status(409).json({ error: 'এই Transaction ID দিয়ে আগেই অর্ডার করা হয়েছে।' });
       return;
@@ -2484,6 +2516,9 @@ async function startServer() {
   });
 
   app.post('/api/wallet/claim', (req: Request, res: Response) => {
+    // Free bonus credits are not offered; wallet credit only comes from approved refunds/admin.
+    res.status(410).json({ error: 'ফ্রি বোনাস ক্রেডিট দেওয়া হয় না। কুপন কোড চেকআউটে ব্যবহার করুন (WELCOME10, MEGA100, FREESHIP)।' });
+    return;
     const { walletKey, promoId } = req.body as { walletKey?: string; promoId?: string };
     const promo = promoId ? PROMO_BONUS_CATALOG[promoId] : undefined;
     if (!promo || !promoId) {
@@ -2984,8 +3019,12 @@ async function startServer() {
       // Payment bKash/Nagad
       if (has('বিকাশ','নগদ','bkash','nagad','পেমেন্ট','payment','টাকা পাঠা','send money')) {
         return isBn
-          ? `💳 বিকাশ ও নগদে পেমেন্ট করা যাবে। চেকআউটে বিকাশ/নগদ বেছে নিলে কোন নম্বরে কত টাকা পাঠাতে হবে তা স্পষ্ট দেখানো হবে — যার পণ্য, টাকা তারই বিকাশে যাবে, আর এডমিনের পার্সেন্টেজ থাকলে সেটাও আলাদা করে দেখানো হবে। টাকা পাঠিয়ে আপনার নম্বর ও TrxID দিন।\nদোকানের বিকাশ: ${cfg.bkashNumber || '-'} · নগদ: ${cfg.nagadNumber || '-'}`
-          : `💳 bKash and Nagad are accepted. At checkout you will see exactly which number to send how much to — payment goes to the product owner's own bKash, with any admin percentage shown separately. Then enter your sender number and TrxID.\nShop bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`;
+          ? (isRealBdNumber(cfg.bkashNumber) || isRealBdNumber(cfg.nagadNumber)
+              ? `💳 বিকাশ ও নগদে পেমেন্ট করা যাবে। চেকআউটে বিকাশ/নগদ বেছে নিলে কোন নম্বরে কত টাকা পাঠাতে হবে তা স্পষ্ট দেখানো হবে — যার পণ্য, টাকা তারই বিকাশে যাবে, আর এডমিনের পার্সেন্টেজ থাকলে সেটাও আলাদা করে দেখানো হবে। টাকা পাঠিয়ে আপনার নম্বর ও TrxID দিন।\nদোকানের বিকাশ: ${cfg.bkashNumber || '-'} · নগদ: ${cfg.nagadNumber || '-'}`
+              : '💳 বিকাশ/নগদ নম্বর এখনো সেট করা হয়নি। আপাতত ক্যাশ অন ডেলিভারিতে অর্ডার করুন — পণ্য হাতে পেয়ে টাকা দিলেই হবে।')
+          : (isRealBdNumber(cfg.bkashNumber) || isRealBdNumber(cfg.nagadNumber)
+              ? `💳 bKash and Nagad are accepted. At checkout you will see exactly which number to send how much to — payment goes to the product owner's own bKash, with any admin percentage shown separately. Then enter your sender number and TrxID.\nShop bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`
+              : '💳 bKash/Nagad numbers are not set yet. Please order with Cash on Delivery for now — pay when you receive the parcel.');
       }
       // Order status
       if (has('অর্ডার','order','ট্র্যাক','track')) {
@@ -3175,7 +3214,7 @@ ${catalogDigest}`;
     <h2>2. How We Use Data</h2>
     <ul>
       <li>Processing Cash-on-Delivery (COD) and promotional coupon orders.</li>
-      <li>Real-time order tracking notifications, buyer protection refund claims, and customer support.</li>
+      <li>Order status, refund applications with order number, and customer support.</li>
       <li>Preventing fraud and unauthorized access. We never sell personal data to third-party ad brokers.</li>
       <li>Order records (order number, items, amount, payment method, delivery name/phone/address, status and refund history) are kept for order service, dispute handling and legal purposes. Only the shop admin can view/export the full customer history; agents see only their own orders, with customer details masked unless the admin grants permission.</li>
     </ul>
@@ -3225,7 +3264,7 @@ ${catalogDigest}`;
     <h2>2. Coupons, Wallet Credits &amp; Returns</h2>
     <ul>
       <li>Promotional coupons (WELCOME10, MEGA100, FREESHIP) apply according to minimum order rules.</li>
-      <li>Eligible damaged, wrong, or undelivered orders qualify for 50-day free returns and buyer protection wallet credits.</li>
+      <li>If there is a problem with an order, apply for a refund with the order number and the issue. If approved, the refund is the product price minus 30% (70% back), credited to the wallet.</li>
     </ul>
     <h2>3. Seller Portal</h2>
     <p>Multi-vendor seller listings require administrator verification and compliance with local commerce laws.</p>

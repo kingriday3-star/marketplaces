@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Order } from '../types';
-import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { formatTaka, toBengaliNumber, isRealBdNumber } from '../utils/bengali';
 import { SupportedLanguage, getDistrictLabel, resolveBaseLang, t } from '../utils/i18n';
 import { CheckCircle, Copy, Check, MessageCircle, Printer, X } from 'lucide-react';
 
@@ -13,7 +13,7 @@ interface OrderConfirmationModalProps {
 
 function formatWhatsAppTarget(rawPhone?: string): string {
   const digits = (rawPhone || '').replace(/\D/g, '');
-  if (!digits) return '8801700000000';
+  if (!digits) return '';
   if (digits.startsWith('01') && digits.length === 11) return `88${digits}`;
   return digits;
 }
@@ -155,7 +155,7 @@ ${order.deliveryAddress}, ${getDistrictLabel(order.district, language)}`;
           </div>
 
           {/* Action buttons */}
-          <div className="pt-2 grid grid-cols-3 gap-2">
+          <div className="pt-2 grid grid-cols-2 sm:grid-cols-3 gap-2">
             <button
               type="button"
               onClick={handleCopy}
@@ -184,6 +184,7 @@ ${order.deliveryAddress}, ${getDistrictLabel(order.district, language)}`;
               <Printer className="w-3.5 h-3.5" />
               <span className="truncate">{isBn ? 'প্রিন্ট' : 'Print'}</span>
             </button>
+            {isRealBdNumber(supportWhatsapp) && (
             <a
               href={whatsappNotifyUrl}
               target="_blank"
@@ -193,6 +194,7 @@ ${order.deliveryAddress}, ${getDistrictLabel(order.district, language)}`;
               <MessageCircle className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{t('whatsappOrder', language)}</span>
             </a>
+            )}
           </div>
 
           <div className="pt-2">

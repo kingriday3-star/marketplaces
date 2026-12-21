@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { PaymentGroup } from '../utils/paymentSplits';
-import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { formatTaka, toBengaliNumber, isRealBdNumber } from '../utils/bengali';
 
 interface Props {
   groups: PaymentGroup[];
@@ -13,7 +13,8 @@ interface Props {
 export const PaymentSplitNotice: React.FC<Props> = ({ groups, method, shopBkash, shopNagad, isBn }) => {
   const [copied, setCopied] = useState('');
   const label = method === 'bkash' ? (isBn ? 'বিকাশে' : 'bKash') : isBn ? 'নগদে' : 'Nagad';
-  const shopNumber = method === 'bkash' ? shopBkash : shopNagad;
+  const rawShopNumber = method === 'bkash' ? shopBkash : shopNagad;
+  const shopNumber = isRealBdNumber(rawShopNumber) ? rawShopNumber : undefined;
   const copy = (num?: string) => {
     if (!num) return;
     navigator.clipboard?.writeText(num.replace(/\D/g, '')).catch(() => {});
@@ -28,7 +29,7 @@ export const PaymentSplitNotice: React.FC<Props> = ({ groups, method, shopBkash,
           {copied === num ? '✓ কপি হয়েছে' : num}
         </button>
       ) : (
-        <span className="text-[11px] text-red-500 font-bold">নম্বর দেওয়া হয়নি</span>
+        <span className="text-[11px] text-red-500 font-bold">{isBn ? 'নম্বর এখনো সেট করা হয়নি — ক্যাশ অন ডেলিভারি নিন' : 'Number not set yet — please use Cash on Delivery'}</span>
       )}
     </div>
   );
@@ -50,7 +51,7 @@ export const PaymentSplitNotice: React.FC<Props> = ({ groups, method, shopBkash,
           {g.ownerId !== 'admin' && g.agentAmount > 0 &&
             row(
               `${isBn ? 'এজেন্টের' : 'Agent'} ${formatTaka(g.agentAmount)} ${label} ${isBn ? 'পাঠান' : 'send'}:`,
-              method === 'bkash' ? g.bkashNumber : g.nagadNumber,
+              isRealBdNumber(method === 'bkash' ? g.bkashNumber : g.nagadNumber) ? (method === 'bkash' ? g.bkashNumber : g.nagadNumber) : undefined,
               'agent'
             )}
         </div>

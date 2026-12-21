@@ -260,16 +260,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
-                      {claimedPromos.includes('PROMO_250')
-                        ? isBn
-                          ? 'প্রমোশনাল পণ্য ও ফ্ল্যাশ অফার দেখুন'
-                          : 'Tap to shop discounted promotional deals'
-                        : isBn
-                        ? `বিশেষ প্রমোশনাল বোনাস: ${formatMoney(250, language)} সংগ্রহ করুন`
-                        : isAr
-                        ? `عرض استرداد نقدي: ${formatMoney(250, language)}`
-                        : `Special promotional bonus: ${formatMoney(250, language)}`}
-                    </div>
+                      {isBn ? 'কুপন: WELCOME10 • MEGA100 • FREESHIP' : 'Coupons: WELCOME10 • MEGA100 • FREESHIP'}</div>
                   </div>
                 </div>
 
@@ -334,7 +325,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                         ? 'সুরক্ষিত ওয়ালেট, রিফান্ড ও ডিসকাউন্ট ক্রেডিট'
                         : isAr
                         ? 'حماية الاسترداد والمحفظة'
-                        : 'Protected wallet & refund credits'}
+                        : 'Wallet & refund balance'}
                     </div>
                   </div>
                 </div>
@@ -450,31 +441,11 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-orange-100 uppercase">
-                    {isBn ? 'বিশেষ প্রমোশনাল ওয়ালেট বোনাস' : 'Special Promotional Bonus'}
+                    {isBn ? 'কুপন কোড (চেকআউটে ব্যবহার করুন)' : 'Coupon codes (use at checkout)'}
                   </div>
-                  <div className="text-lg font-black tabular-nums">{formatMoney(250, language)}</div>
+                  <div className="text-sm sm:text-lg font-black">WELCOME10 • MEGA100 • FREESHIP</div>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={claimedPromos.includes('PROMO_250') || claimingPromoId === 'PROMO_250'}
-                onClick={() => void handleClaimBonus('PROMO_250')}
-                className={`px-4 py-2 rounded-xl text-xs font-black shrink-0 cursor-pointer transition-all min-h-[40px] ${
-                  claimedPromos.includes('PROMO_250')
-                    ? 'bg-emerald-500 text-white cursor-default'
-                    : 'bg-white text-[#fb7701] hover:bg-orange-50 shadow-md active:scale-95'
-                }`}
-              >
-                {claimedPromos.includes('PROMO_250')
-                  ? isBn
-                    ? 'সংগ্রহ হয়েছে ✓'
-                    : 'Claimed ✓'
-                  : claimingPromoId === 'PROMO_250'
-                  ? '...'
-                  : isBn
-                  ? 'বোনাস নিন'
-                  : 'Claim Now'}
-              </button>
             </div>
 
             <div className="flex items-center justify-between">
@@ -615,71 +586,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                   )}
                 </>
               )}
-            </div>
-
-            {/* Claimable Bonus Credits Row */}
-            <div className="px-4 py-4 space-y-2.5 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wide">
-                {isBn ? 'ফ্রি বোনাস ক্রেডিট সংগ্রহ করুন' : 'Claim Available Bonus Credits'}
-              </h3>
-
-              {[
-                {
-                  id: 'PROMO_250' as const,
-                  amount: 250,
-                  titleBn: 'বিশেষ প্রমোশনাল বোনাস',
-                  titleEn: 'Special Promotional Bonus'
-                },
-                {
-                  id: 'WELCOME_100' as const,
-                  amount: 100,
-                  titleBn: 'ওয়েলকাম শপিং ক্রেডিট',
-                  titleEn: 'Welcome Shopping Credit'
-                },
-                {
-                  id: 'FREE_GIFT_50' as const,
-                  amount: 50,
-                  titleBn: 'আজকের ফ্রি উপহার বোনাস',
-                  titleEn: "Today's Free Gift Bonus"
-                }
-              ].map((b) => {
-                const isClaimed = claimedPromos.includes(b.id);
-                return (
-                  <div
-                    key={b.id}
-                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="text-xs font-black text-slate-900 dark:text-white">
-                        {isBn ? b.titleBn : b.titleEn}
-                      </div>
-                      <div className="text-xs font-bold text-[#fb7701] tabular-nums">
-                        +{formatMoney(b.amount, language)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isClaimed || claimingPromoId === b.id}
-                      onClick={() => void handleClaimBonus(b.id)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer transition-colors min-h-[38px] ${
-                        isClaimed
-                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 cursor-default'
-                          : 'bg-[#fb7701] hover:bg-[#e65100] text-white shadow-xs'
-                      }`}
-                    >
-                      {isClaimed
-                        ? isBn
-                          ? 'সংগ্রহ হয়েছে ✓'
-                          : 'Claimed ✓'
-                        : claimingPromoId === b.id
-                        ? '...'
-                        : isBn
-                        ? 'সংগ্রহ করুন'
-                        : 'Claim'}
-                    </button>
-                  </div>
-                );
-              })}
             </div>
 
             {/* Recommended Products Grid right below Credit Balance (Screenshot 4) */}

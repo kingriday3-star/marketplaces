@@ -205,18 +205,18 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                       : 'Security & Privacy Center'
                     : activeTab === 'refund'
                     ? isBn
-                      ? 'গ্যারান্টেড রিফান্ড ও ক্রেতা সুরক্ষা'
+                      ? 'রিফান্ড ও ক্রেতা সুরক্ষা'
                       : isAr
                       ? 'ضمان الاسترداد وحماية المشتري'
-                      : 'Guaranteed Refund Protection'
+                      : 'Refund & Buyer Protection'
                     : isBn
-                    ? 'ডেলিভারি গ্যারান্টি ও সময়সীমা'
+                    ? 'ডেলিভারি ও সময়'
                     : isAr
                     ? 'ضمان التوصيل في الموعد'
-                    : 'Delivery Guarantee & SLA'}
+                    : 'Delivery & Timing'}
                 </h3>
                 <p className="text-[11px] text-emerald-100 truncate">
-                  Market places Verified Buyer Protection Program
+                  Market places Buyer Protection
                 </p>
               </div>
             </div>
@@ -254,7 +254,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{isBn ? 'গ্যারান্টেড রিফান্ড' : isAr ? 'استرداد مضمون' : 'Refund Guarantee'}</span>
+              <span className="truncate">{isBn ? 'রিফান্ড' : isAr ? 'الاسترداد' : 'Refund'}</span>
             </button>
             <button
               type="button"
@@ -281,17 +281,17 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                 <div className="text-xs leading-relaxed">
                   <div className="font-black text-emerald-900 dark:text-emerald-300 mb-0.5">
                     {isBn
-                      ? 'আন্তর্জাতিক ই-কমার্স স্ট্যান্ডার্ড প্রাইভেসি সুরক্ষা'
+                      ? 'আপনার তথ্যের সুরক্ষা'
                       : isAr
                       ? 'معيار الأمان والخصوصية للتجارة الإلكترونية العالمية'
-                      : 'International E-Commerce Privacy & Security Standards'}
+                      : 'How we protect your information'}
                   </div>
                   <p className="text-slate-600 dark:text-slate-300">
                     {isBn
-                      ? 'Market places আপনার অ্যাকাউন্ট, ফোন নম্বর, জিমেইল, লোকেশন এবং অর্ডার তথ্য সর্বোচ্চ এনক্রিপশনের মাধ্যমে সুরক্ষিত রাখে। আপনার অনুমতি ছাড়া কোনো তথ্য তৃতীয় পক্ষের সাথে শেয়ার বা বিক্রি করা হয় না।'
+                      ? 'Market places আপনার অ্যাকাউন্ট ও অর্ডারের তথ্য সুরক্ষিত রাখে — পাসওয়ার্ড হ্যাশ করে রাখা হয়, কাস্টমার শুধু নিজের অর্ডার দেখতে পায়। আপনার তথ্য বিক্রি করা হয় না।'
                       : isAr
                       ? 'تحمي Market places بيانات حسابك ورقم هاتفك وعنوانك بتشفير كامل ولا تشارك بياناتك مع أي طرف ثالث بدون إذنك.'
-                      : 'Market places protects your account credentials, contact details, delivery address, and payment records using industry-standard encryption. We never sell or rent personal data to third-party advertisers.'}
+                      : 'Market places protects your account and order information — passwords are hashed and customers only see their own orders. We never sell your personal data.'}
                   </p>
                 </div>
               </div>
@@ -307,12 +307,12 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                       'We collect only the name, phone/Gmail, and delivery address needed to fulfill your order, verify OTP login, and process refunds.'
                   },
                   {
-                    titleBn: '২. SSL/TLS এনক্রিপশন ও OTP সুরক্ষা',
-                    titleEn: '2. TLS Encryption & OTP Protection',
+                    titleBn: '২. HTTPS ও পাসওয়ার্ড সুরক্ষা',
+                    titleEn: '2. HTTPS & Password Protection',
                     descBn:
-                      'সকল ডেটা ট্রান্সফার এনক্রিপ্টেড এবং নতুন একাউন্ট তৈরিতে ৬-ডিজিট OTP যাচাই ও পাসওয়ার্ড সুরক্ষা ব্যবস্থা কার্যকর থাকে।',
+                      'সাইট HTTPS-এ চলে, পাসওয়ার্ড হ্যাশ করে রাখা হয় এবং বারবার ভুল লগইনে সাময়িক লক হয়।',
                     descEn:
-                      'All API traffic runs over encrypted HTTPS/TLS. Accounts require 6-digit OTP verification and password protection.'
+                      'The site runs over HTTPS, passwords are hashed, and repeated failed logins are temporarily locked.'
                   },
                   {
                     titleBn: '৩. ক্যাশ অন ডেলিভারি ও ওয়ালেট নিরাপত্তা',
@@ -430,13 +430,13 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                     titleBn: 'ভুল পণ্য বা সাইজ',
                     titleEn: 'Wrong Item Received',
                     subBn: 'অর্ডার নম্বর ও সমস্যা লিখে আবেদন করুন',
-                    subEn: 'Free Pickup & Instant Refund'
+                    subEn: 'Apply with order number + problem'
                   },
                   {
                     titleBn: 'পণ্য না পৌঁছালে',
                     titleEn: 'Item Not Delivered',
                     subBn: 'অর্ডার নম্বর দিয়ে রিফান্ড আবেদন করুন',
-                    subEn: 'Full Guarantee Backed to Wallet'
+                    subEn: 'Refund = price minus 30% to wallet'
                   }
                 ].map((item, i) => (
                   <div
@@ -467,10 +467,10 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                         ? 'সরাসরি রিফান্ড / রিটার্ন আবেদন করুন'
                         : isAr
                         ? 'تقديم طلب استرداد أو إرجاع'
-                        : 'Submit Instant Refund / Issue Claim'}
+                        : 'Submit Refund / Issue Claim'}
                     </span>
                   </h4>
-                  <span className="text-[10px] font-bold text-emerald-600">24h Review SLA</span>
+                  <span className="text-[10px] font-bold text-emerald-600"></span>
                 </div>
 
                 {myOrders.length > 0 && (
@@ -609,7 +609,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                         : 'Submitting...'
                       : isBn
                       ? 'গ্যারান্টেড রিফান্ড ক্লেইম জমা দিন'
-                      : 'Submit Refund Guarantee Claim'}
+                      : 'Submit Refund Claim'}
                   </span>
                 </button>
               </form>
@@ -662,15 +662,15 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                 <div className="text-xs leading-relaxed">
                   <div className="font-black text-slate-900 dark:text-white text-sm mb-1">
                     {isBn
-                      ? 'সময়মতো ডেলিভারি গ্যারান্টি (সারা দেশ ও আন্তর্জাতিক মান)'
+                      ? 'ডেলিভারির সময়'
                       : isAr
                       ? 'ضمان التوصيل السريع وفي الموعد'
-                      : 'Verified On-Time Delivery Guarantee'}
+                      : 'Delivery Timing'}
                   </div>
                   <p className="text-slate-600 dark:text-slate-300">
                     {isBn
-                      ? 'অর্ডার কনফার্ম হওয়ার সাথে সাথেই রিয়েল-টাইম প্যাকেজিং ও কুরিয়ার ট্র্যাকিং চালু হয়। নির্ধারিত সময়ের বেশি দেরি হলে ওয়ালেটে ক্রেডিট বোনাস ক্ষতিপূরণ পাবেন।'
-                      : 'Live order tracking starts the second you confirm checkout. Delays beyond the guaranteed window qualify for instant Wallet Credit compensation.'}
+                      ? 'অর্ডারের অবস্থা "আমার অর্ডার" থেকে দেখতে পারবেন। ঢাকার ভিতরে সাধারণত ২৪–৪৮ ঘণ্টা, সারাদেশে ২–৪ কর্মদিবস লাগে; দেরি হলে সাপোর্টে জানান, সাহায্য করা হবে।'
+                      : 'Track your order status from My Orders after checkout. Delivery usually takes 24-48 hours inside Dhaka and 2-4 working days nationwide; delays can happen, and support will help if your parcel is late.'}
                   </p>
                 </div>
               </div>
@@ -695,8 +695,8 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300">
                     {isBn
-                      ? 'দেশের যেকোনো জেলায় দ্রুত ও নিরাপদ কুরিয়ার হোম ডেলিভারি ও পিকআপ পয়েন্ট সুবিধা।'
-                      : 'Tracked nationwide courier coverage across every district with zero hidden fees.'}
+                      ? 'জেলায় হোম ডেলিভারি; ডেলিভারি চার্জ চেকআউটে স্পষ্ট দেখানো হয়।'
+                      : 'Home delivery across districts; delivery charge is shown clearly at checkout.'}
                   </p>
                 </div>
               </div>

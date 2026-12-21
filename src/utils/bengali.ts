@@ -65,8 +65,16 @@ export function cleanPhoneForUrl(phone: string): string {
   return clean;
 }
 
+const PLACEHOLDER_NUMBERS = new Set(['01700000000','8801700000000','01711223344','8801711223344','01899887766','8801899887766','01922334455','8801922334455','01811223344']);
+/** True only for a real-looking BD mobile number that is not a known placeholder/demo number. */
+export function isRealBdNumber(phone?: string | null): boolean {
+  const d = (phone || '').replace(/\D/g, '');
+  const local = d.startsWith('880') && d.length === 13 ? d.slice(2) : d;
+  return /^01[3-9]\d{8}$/.test(local) && !PLACEHOLDER_NUMBERS.has(local) && !PLACEHOLDER_NUMBERS.has(d);
+}
+
 export function buildWhatsAppOrderUrl(whatsappNumber: string, productTitle: string, price: number): string {
-  const cleanNumber = cleanPhoneForUrl(whatsappNumber || '01700000000');
+  const cleanNumber = cleanPhoneForUrl(whatsappNumber || '');
   const message = `আসসালামু আলাইকুম, আমি আপনার পণ্য প্রদর্শন থেকে এই পণ্যটি অর্ডার করতে চাই:
 📦 পণ্য: ${productTitle}
 💰 মূল্য: ${formatTaka(price)}

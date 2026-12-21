@@ -39,8 +39,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [stockLeft, setStockLeft] = useState<number | string>(
     typeof product?.stockLeft === 'number' ? product.stockLeft : 25
   );
-  const [sellerPhone, setSellerPhone] = useState(product?.sellerPhone || '01700000000');
-  const [whatsappNumber, setWhatsappNumber] = useState(product?.whatsappNumber || '8801700000000');
+  const [sellerPhone, setSellerPhone] = useState(product?.sellerPhone || '');
+  const [whatsappNumber, setWhatsappNumber] = useState(product?.whatsappNumber || '');
   const [description, setDescription] = useState(product?.description || '');
   const [image, setImage] = useState(product?.image || PRESET_IMAGES[0].url);
   const [featuresText, setFeaturesText] = useState(
@@ -132,10 +132,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     const numPrice = Number(price);
     if (isNaN(numPrice) || numPrice <= 0) {
       setError('সঠিক পণ্যের মূল্য প্রদান করুন');
-      return;
-    }
-    if (!sellerPhone.trim()) {
-      setError('সেলার ফোন নম্বর প্রদান করুন');
       return;
     }
 

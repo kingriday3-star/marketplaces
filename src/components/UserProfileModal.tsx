@@ -329,7 +329,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
             <div>
               <div className="text-base font-black text-slate-950 dark:text-white">
-                {activeLangObj.currency} {toBengaliNumber(walletBalance.toFixed(2), language)}
+                ৳ {toBengaliNumber(walletBalance.toFixed(2), language)}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                 {baseLang === 'bn' ? 'ক্রেডিট ব্যালেন্স' : baseLang === 'ar' ? 'رصيد الائتمان' : 'Credit balance'}
@@ -337,7 +337,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
             <div>
               <div className="text-base font-black text-slate-950 dark:text-white">
-                {toBengaliNumber(5, language)}
+                {toBengaliNumber(3, language)}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                 {baseLang === 'bn' ? 'কুপন ও অফার' : baseLang === 'ar' ? 'القسائم والعروض' : 'Coupons & offers'}
@@ -345,27 +345,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
           </div>
 
-          {/* Grab Free Gift Banner */}
-          <div className="mt-3.5 bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 border border-amber-200 dark:border-amber-800/80 rounded-2xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-2xl shrink-0">🎁</span>
-              <div className="min-w-0">
-                <h4 className="text-xs font-black text-slate-950 dark:text-white uppercase truncate">
-                  {baseLang === 'bn' ? 'আজকের ফ্রি উপহার গ্রহণ করুন!' : baseLang === 'ar' ? 'احصل على هديتك المجانية اليوم!' : "GRAB YOUR TODAY'S FREE GIFT!"}
-                </h4>
-                <p className="text-[10px] text-slate-600 dark:text-slate-400 truncate">
-                  {baseLang === 'bn' ? 'যোগ্য অর্ডারের সাথে নিশ্চিত বোনাস উপহার' : 'With qualifying order(s)'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowGiftAlert(true)}
-              className="px-4 py-1.5 bg-[#fb7701] hover:bg-[#ff5000] text-white text-xs font-black rounded-full cursor-pointer shadow-xs active:scale-95 shrink-0"
-            >
-              {baseLang === 'bn' ? 'সংগ্রহ' : baseLang === 'ar' ? 'احصل عليها' : 'Get'}
-            </button>
-          </div>
         </div>
 
         {/* Shortcuts List */}
