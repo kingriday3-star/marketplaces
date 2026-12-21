@@ -13,7 +13,10 @@ import type {
   User,
   WalletAccount,
   RefundClaim,
-  SupportAgentConfig
+  SupportAgentConfig,
+  AgentPermissions,
+  SellerPaymentInfo,
+  PaymentSplit
 } from './src/types';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -190,6 +193,42 @@ function requireAdmin(req: Request, res: Response): AuthSessionPayload | null {
     return null;
   }
   return session;
+}
+
+function sanitizePermissions(raw: unknown): AgentPermissions {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    addEditProducts: r.addEditProducts !== false,
+    deleteProducts: r.deleteProducts === true,
+    changePrice: r.changePrice !== false,
+    viewOrders: r.viewOrders !== false,
+    manageOrders: r.manageOrders === true,
+    viewCustomerInfo: r.viewCustomerInfo === true
+  };
+}
+
+function clampPercent(raw: unknown): number {
+  const n = Math.round(Number(raw) || 0);
+  return Math.min(100, Math.max(0, n));
+}
+
+function sellerPaymentInfos(state: StoreState): SellerPaymentInfo[] {
+  return state.users
+    .filter((u) => u.role === 'agent')
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      shopName: u.shopName,
+      bkashNumber: u.bkashNumber,
+      nagadNumber: u.nagadNumber,
+      commissionPercent: clampPercent(u.commissionPercent)
+    }));
+}
+
+function getSessionUser(req: Request): StoredUser | null {
+  const session = getAuthSession(req);
+  if (!session) return null;
+  return store.users.find((u) => u.id === session.sub) || null;
 }
 
 function isValidBdPhone(phone: string): boolean {
@@ -614,6 +653,7 @@ async function startServer() {
       products: store.products,
       orders: store.orders,
       agents: store.agents,
+      sellers: sellerPaymentInfos(store),
       refunds: store.refunds,
       supportConfig: store.supportConfig,
       serverTime: new Date().toISOString()
@@ -754,12 +794,55 @@ async function startServer() {
     const serverDiscount = pricing.couponDiscount;
     const rawTotalBeforeCredit = Math.max(0, subtotal - serverDiscount + serverDelivery);
 
+    const enrichedItems = lineItems.map((item) => {
+      const catalogProd = store.products.find((p) => p.id === item.productId);
+      const qty = Math.max(1, Math.min(99, Math.round(Number(item.quantity) || 1)));
+      const unitPrice = catalogProd ? Number(catalogProd.price) : Math.max(0, Number(item.unitPrice || 0));
+      const owner =
+        catalogProd?.sellerRole === 'agent' && catalogProd.sellerId
+          ? store.users.find((u) => u.id === catalogProd.sellerId && u.role === 'agent')
+          : undefined;
+      const itemSubtotal = Math.round(unitPrice * qty);
+      const percent = owner ? clampPercent(owner.commissionPercent) : 100;
+      const adminAmount = owner ? Math.round((itemSubtotal * percent) / 100) : itemSubtotal;
+      return {
+        ...item,
+        unitPrice,
+        quantity: qty,
+        sellerId: owner ? owner.id : 'admin',
+        sellerName: owner ? owner.shopName || owner.name : 'Market places (এডমিন)',
+        commissionPercent: percent,
+        adminAmount,
+        agentAmount: itemSubtotal - adminAmount
+      };
+    });
+    const splitMap = new Map<string, PaymentSplit>();
+    for (const it of enrichedItems) {
+      const key = it.sellerId || 'admin';
+      const cur = splitMap.get(key);
+      if (cur) {
+        cur.subtotal += it.adminAmount + it.agentAmount;
+        cur.adminAmount += it.adminAmount;
+        cur.agentAmount += it.agentAmount;
+      } else {
+        splitMap.set(key, {
+          ownerId: key,
+          ownerName: it.sellerName || 'Market places (এডমিন)',
+          subtotal: it.adminAmount + it.agentAmount,
+          commissionPercent: it.commissionPercent,
+          adminAmount: it.adminAmount,
+          agentAmount: it.agentAmount
+        });
+      }
+    }
+
     const order: Order = {
       ...incoming,
+      paymentSplits: Array.from(splitMap.values()),
       id: incoming.id || `ORD-${Date.now().toString().slice(-6)}`,
       productPrice: subtotal,
       quantity: Math.max(1, totalUnits),
-      items: lineItems,
+      items: enrichedItems,
       paymentMethod,
       paymentTrxId: paymentMethod !== 'cod' ? incoming.paymentTrxId?.trim().toUpperCase() : undefined,
       paymentSenderPhone: paymentMethod !== 'cod' ? incoming.paymentSenderPhone?.trim() : undefined,
@@ -857,8 +940,28 @@ async function startServer() {
   });
 
   app.patch('/api/orders/:id', (req: Request, res: Response) => {
-    if (!requireAdmin(req, res)) return;
+    const session = getAuthSession(req);
+    const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
     const { id } = req.params;
+    if (!isAdminSession) {
+      const agentUser = getSessionUser(req);
+      const targetOrder = store.orders.find((o) => o.id === id);
+      const ownsItem = Boolean(
+        targetOrder &&
+          ((targetOrder.items || []).some((it) => it.sellerId === agentUser?.id) ||
+            targetOrder.sellerId === agentUser?.id)
+      );
+      if (
+        !agentUser ||
+        agentUser.role !== 'agent' ||
+        agentUser.isDisabled ||
+        !agentUser.permissions?.manageOrders ||
+        !ownsItem
+      ) {
+        res.status(401).json({ error: 'এই অর্ডার পরিবর্তনের অনুমতি নেই।' });
+        return;
+      }
+    }
     const { status, trackingStep, cancelReason } = req.body as Partial<Order>;
     let updatedOrder: Order | null = null;
     let previousOrder: Order | null = null;
@@ -918,12 +1021,31 @@ async function startServer() {
 
     const session = getAuthSession(req);
     const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
+    const sessionUser = getSessionUser(req);
+    const isPermittedAgent = Boolean(
+      sessionUser &&
+        sessionUser.role === 'agent' &&
+        !sessionUser.isDisabled &&
+        sessionUser.permissions?.addEditProducts
+    );
     const isAgentPendingSubmission =
       incoming.sellerRole === 'agent' && incoming.approvalStatus === 'pending' && Boolean(incoming.sellerId);
 
-    if (!isAdminSession && !isAgentPendingSubmission) {
-      res.status(401).json({ error: 'Admin authorization required to publish or edit products.' });
+    if (!isAdminSession && !isPermittedAgent && !isAgentPendingSubmission) {
+      res.status(401).json({ error: 'পণ্য যোগ করার অনুমতি নেই।' });
       return;
+    }
+    if (isPermittedAgent && !isAdminSession) {
+      incoming.sellerId = sessionUser!.id;
+      incoming.sellerRole = 'agent';
+      incoming.sellerName = sessionUser!.shopName || sessionUser!.name;
+      if (!sessionUser!.permissions?.changePrice) {
+        const existingProd = store.products.find((p) => p.id === incoming.id);
+        if (existingProd) {
+          incoming.price = existingProd.price;
+          incoming.originalPrice = existingProd.originalPrice;
+        }
+      }
     }
 
     const safeImage = isSafeImageUrl(incoming.image)
@@ -934,13 +1056,13 @@ async function startServer() {
       ...incoming,
       title: incoming.title.trim(),
       image: safeImage,
-      approvalStatus: isAdminSession ? incoming.approvalStatus || 'approved' : 'pending',
+      approvalStatus: isAdminSession || isPermittedAgent ? incoming.approvalStatus || 'approved' : 'pending',
       updatedAt: incoming.updatedAt || new Date().toISOString()
     };
     const idx = store.products.findIndex((p) => p.id === product.id);
     if (idx >= 0) {
-      if (!isAdminSession) {
-        res.status(403).json({ error: 'Only admin can edit existing products.' });
+      if (!isAdminSession && !(isPermittedAgent && store.products[idx].sellerId === sessionUser!.id)) {
+        res.status(403).json({ error: 'শুধু নিজের পণ্য সম্পাদনা করা যাবে।' });
         return;
       }
       store.products[idx] = product;
@@ -953,9 +1075,28 @@ async function startServer() {
   });
 
   app.put('/api/products/:id', (req: Request, res: Response) => {
-    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
     const updates = req.body as Partial<Product>;
+    const session = getAuthSession(req);
+    const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
+    if (!isAdminSession) {
+      const agentUser = getSessionUser(req);
+      const existing = store.products.find((p) => p.id === id);
+      if (
+        !agentUser || agentUser.role !== 'agent' || agentUser.isDisabled ||
+        !agentUser.permissions?.addEditProducts || !existing || existing.sellerId !== agentUser.id
+      ) {
+        res.status(401).json({ error: 'এই পণ্য সম্পাদনার অনুমতি নেই।' });
+        return;
+      }
+      if (!agentUser.permissions?.changePrice) {
+        delete updates.price;
+        delete updates.originalPrice;
+      }
+      delete updates.sellerId;
+      delete updates.sellerRole;
+      delete updates.approvalStatus;
+    }
     if (updates.image && !isSafeImageUrl(updates.image)) {
       delete updates.image;
     }
@@ -968,8 +1109,20 @@ async function startServer() {
   });
 
   app.delete('/api/products/:id', (req: Request, res: Response) => {
-    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
+    const session = getAuthSession(req);
+    const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
+    if (!isAdminSession) {
+      const agentUser = getSessionUser(req);
+      const existing = store.products.find((p) => p.id === id);
+      if (
+        !agentUser || agentUser.role !== 'agent' || agentUser.isDisabled ||
+        !agentUser.permissions?.deleteProducts || !existing || existing.sellerId !== agentUser.id
+      ) {
+        res.status(401).json({ error: 'এই পণ্য মোছার অনুমতি নেই।' });
+        return;
+      }
+    }
     store.products = store.products.filter((p) => p.id !== id);
     saveStore(store);
     broadcastSSE('products:updated', store.products);
@@ -1002,6 +1155,111 @@ async function startServer() {
     saveStore(store);
     broadcastSSE('agents:updated', store.agents);
     res.json({ ok: true, agents: store.agents });
+  });
+
+  // --- ADMIN-MANAGED AGENT ACCOUNTS (permissions + bKash/Nagad + commission) ---
+  const validateAgentPayload = (body: Record<string, unknown>, isCreate: boolean): string | null => {
+    if (isCreate) {
+      if (!String(body.name || '').trim()) return 'এজেন্টের নাম দিন।';
+      if (!String(body.identifier || '').trim()) return 'এজেন্টের ইমেইল বা মোবাইল নম্বর দিন।';
+      if (!String(body.password || '') || String(body.password).length < 6)
+        return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
+    } else if (body.password !== undefined && String(body.password) && String(body.password).length < 6) {
+      return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
+    }
+    for (const [field, label] of [['bkashNumber', 'বিকাশ'], ['nagadNumber', 'নগদ']] as const) {
+      const val = body[field];
+      if (val !== undefined && String(val).trim() && !isValidBdPhone(String(val))) {
+        return `সঠিক ১১ সংখ্যার ${label} নম্বর দিন (যেমন: 017xxxxxxxx)।`;
+      }
+    }
+    if (body.commissionPercent !== undefined) {
+      const n = Number(body.commissionPercent);
+      if (Number.isNaN(n) || n < 0 || n > 100) return 'পার্সেন্টেজ ০ থেকে ১০০-এর মধ্যে হতে হবে।';
+    }
+    return null;
+  };
+
+  app.get('/api/admin/agents', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    res.json({ ok: true, agents: store.users.filter((u) => u.role === 'agent').map(toPublicUser) });
+  });
+
+  app.post('/api/admin/agents', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const body = req.body as Record<string, unknown>;
+    const err = validateAgentPayload(body, true);
+    if (err) { res.status(400).json({ error: err }); return; }
+    const rawId = String(body.identifier).trim();
+    const { key, type } = normalizeIdentifier(rawId);
+    const cleanIdentifier = type === 'email' ? key : normalizePhone(rawId);
+    if (cleanIdentifier.toLowerCase() === ADMIN_EMAIL) {
+      res.status(400).json({ error: 'এডমিনের ইমেইল দিয়ে এজেন্ট বানানো যাবে না।' });
+      return;
+    }
+    if (store.users.some((u) => u.identifier.toLowerCase() === cleanIdentifier.toLowerCase())) {
+      res.status(409).json({ error: 'এই ইমেইল/নম্বরে আগেই একাউন্ট আছে।' });
+      return;
+    }
+    const agent: StoredUser = {
+      id: `agent-${Date.now()}`,
+      name: String(body.name).trim(),
+      identifier: cleanIdentifier,
+      type,
+      role: 'agent',
+      shopName: String(body.shopName || '').trim() || undefined,
+      isApprovedAgent: true,
+      bkashNumber: String(body.bkashNumber || '').trim() ? normalizePhone(String(body.bkashNumber)) : undefined,
+      nagadNumber: String(body.nagadNumber || '').trim() ? normalizePhone(String(body.nagadNumber)) : undefined,
+      commissionPercent: clampPercent(body.commissionPercent),
+      permissions: sanitizePermissions(body.permissions),
+      isDisabled: body.isDisabled === true,
+      verified: true,
+      createdAt: new Date().toISOString(),
+      passwordHash: hashPassword(String(body.password).trim())
+    };
+    store.users.push(agent);
+    saveStore(store);
+    broadcastSSE('sellers:updated', sellerPaymentInfos(store));
+    res.status(201).json({ ok: true, agent: toPublicUser(agent) });
+  });
+
+  app.patch('/api/admin/agents/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const body = req.body as Record<string, unknown>;
+    const err = validateAgentPayload(body, false);
+    if (err) { res.status(400).json({ error: err }); return; }
+    const idx = store.users.findIndex((u) => u.id === req.params.id && u.role === 'agent');
+    if (idx === -1) { res.status(404).json({ error: 'এজেন্ট পাওয়া যায়নি।' }); return; }
+    const cur = store.users[idx];
+    store.users[idx] = {
+      ...cur,
+      name: body.name !== undefined ? String(body.name).trim() || cur.name : cur.name,
+      shopName: body.shopName !== undefined ? String(body.shopName).trim() || undefined : cur.shopName,
+      bkashNumber: body.bkashNumber !== undefined
+        ? (String(body.bkashNumber).trim() ? normalizePhone(String(body.bkashNumber)) : undefined)
+        : cur.bkashNumber,
+      nagadNumber: body.nagadNumber !== undefined
+        ? (String(body.nagadNumber).trim() ? normalizePhone(String(body.nagadNumber)) : undefined)
+        : cur.nagadNumber,
+      commissionPercent: body.commissionPercent !== undefined ? clampPercent(body.commissionPercent) : cur.commissionPercent,
+      permissions: body.permissions !== undefined ? sanitizePermissions(body.permissions) : cur.permissions,
+      isDisabled: body.isDisabled !== undefined ? body.isDisabled === true : cur.isDisabled,
+      passwordHash: body.password ? hashPassword(String(body.password).trim()) : cur.passwordHash
+    };
+    saveStore(store);
+    broadcastSSE('sellers:updated', sellerPaymentInfos(store));
+    res.json({ ok: true, agent: toPublicUser(store.users[idx]) });
+  });
+
+  app.delete('/api/admin/agents/:id', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const before = store.users.length;
+    store.users = store.users.filter((u) => !(u.id === req.params.id && u.role === 'agent'));
+    if (store.users.length === before) { res.status(404).json({ error: 'এজেন্ট পাওয়া যায়নি।' }); return; }
+    saveStore(store);
+    broadcastSSE('sellers:updated', sellerPaymentInfos(store));
+    res.json({ ok: true, id: req.params.id });
   });
 
   // --- OTP & VERIFIED AUTH API ---
@@ -1359,6 +1617,11 @@ async function startServer() {
       return;
     }
 
+    if (found.isDisabled) {
+      res.status(403).json({ error: 'আপনার একাউন্ট বন্ধ করা হয়েছে। এডমিনের সাথে যোগাযোগ করুন।' });
+      return;
+    }
+
     const token = signAuthToken(found);
     res.json({ ok: true, user: toPublicUser(found), token });
   });
@@ -1409,13 +1672,23 @@ async function startServer() {
       return;
     }
 
+    const session = getAuthSession(req);
+    const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
+    const safeUpdates: Partial<User> = { ...updates };
+    if (!isAdminSession) {
+      delete safeUpdates.role;
+      delete safeUpdates.permissions;
+      delete safeUpdates.commissionPercent;
+      delete safeUpdates.isDisabled;
+      delete safeUpdates.isApprovedAgent;
+    }
     let updatedUser: StoredUser | null = null;
     store.users = store.users.map((u) => {
       if ((id && u.id === id) || (identifier && u.identifier.toLowerCase() === identifier.toLowerCase())) {
         const isOwner = u.identifier.toLowerCase() === ADMIN_EMAIL;
         updatedUser = {
           ...u,
-          ...updates,
+          ...safeUpdates,
           role: isOwner ? 'admin' : u.role
         };
         return updatedUser;
