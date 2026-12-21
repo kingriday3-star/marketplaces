@@ -2121,6 +2121,19 @@ export default function App() {
         language={language}
       />
 
+      {/* Floating AI assistant button — visible to everyone, including guests */}
+      {!isSupportCenterOpen && (
+        <button
+          type="button"
+          onClick={openSupportCenter}
+          aria-label="AI সহকারী"
+          className="fixed bottom-24 right-4 z-[9999] flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-[0_8px_24px_rgba(5,150,105,0.45)] ring-2 ring-white/80 transition hover:bg-emerald-500 active:scale-95 sm:bottom-8"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">🤖</span>
+          AI সহকারী
+        </button>
+      )}
+
       {/* Market places Support Center with Editable Store AI Agent */}
       <SupportCenterModal
         isOpen={isSupportCenterOpen}
