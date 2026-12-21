@@ -356,7 +356,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             className="hover:bg-slate-50 dark:hover:bg-slate-800/60 py-1 rounded-l-xl transition-colors cursor-pointer"
           >
             <div className="text-sm font-black text-[#fb7701]">
-              {activeLangObj.currency} {toBengaliNumber(walletBalance.toFixed(2), language)}
+              ৳ {toBengaliNumber(walletBalance.toFixed(2), language)}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
               {baseLang === 'bn' ? 'ক্রেডিট ব্যালেন্স' : baseLang === 'ar' ? 'رصيد الائتمان' : 'Credit balance'}
@@ -368,67 +368,11 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             className="hover:bg-slate-50 dark:hover:bg-slate-800/60 py-1 rounded-r-xl transition-colors cursor-pointer"
           >
             <div className="text-sm font-black text-slate-900 dark:text-white">
-              {toBengaliNumber(5, language)}
+              {toBengaliNumber(3, language)}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
               {baseLang === 'bn' ? 'কুপন ও অফার' : baseLang === 'ar' ? 'القسائم والعروض' : 'Coupons & offers'}
             </div>
-          </button>
-        </div>
-
-        {/* Free Gift Promo Banner */}
-        <div className="mt-3.5 bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 border border-amber-200/80 dark:border-amber-800/80 rounded-2xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-2xl shrink-0">🎁</span>
-            <div className="min-w-0">
-              <h4 className="text-xs font-black text-slate-950 dark:text-white uppercase truncate">
-                {baseLang === 'bn' ? 'আজকের ফ্রি উপহার গ্রহণ করুন!' : baseLang === 'ar' ? 'احصل على هديتك المجانية!' : "GRAB YOUR TODAY'S FREE GIFT!"}
-              </h4>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {baseLang === 'bn'
-                  ? `৳৫০ ওয়ালেট ক্রেডিট বোনাস যোগ করুন`
-                  : 'Claim free bonus credit into your wallet'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={claimingGift || freeGiftClaimed}
-            onClick={async () => {
-              if (onClaimFreeGift) {
-                setClaimingGift(true);
-                const ok = await onClaimFreeGift();
-                setClaimingGift(false);
-                if (ok) {
-                  setShowGiftAlert(true);
-                } else {
-                  showToast(
-                    baseLang === 'bn'
-                      ? 'এই ফ্রি উপহার বোনাসটি ইতিমধ্যে সংগ্রহ করা হয়েছে।'
-                      : 'Free gift credit bonus already claimed.'
-                  );
-                }
-              } else {
-                setShowGiftAlert(true);
-              }
-            }}
-            className={`px-4 py-1.5 text-white text-xs font-black rounded-full cursor-pointer shadow-xs active:scale-95 shrink-0 ${
-              freeGiftClaimed
-                ? 'bg-emerald-600 cursor-default'
-                : 'bg-[#fb7701] hover:bg-[#ff5000]'
-            }`}
-          >
-            {freeGiftClaimed
-              ? baseLang === 'bn'
-                ? 'সংগৃহীত ✓'
-                : 'Claimed ✓'
-              : claimingGift
-              ? '...'
-              : baseLang === 'bn'
-              ? 'সংগ্রহ'
-              : baseLang === 'ar'
-              ? 'احصل'
-              : 'Get'}
           </button>
         </div>
 

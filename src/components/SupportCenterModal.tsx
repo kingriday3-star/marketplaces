@@ -135,8 +135,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   const [cfgInstructions, setCfgInstructions] = useState(supportConfig.customInstructions);
   const [cfgPhone, setCfgPhone] = useState(supportConfig.supportPhone);
   const [cfgWhatsapp, setCfgWhatsapp] = useState(supportConfig.supportWhatsapp);
-  const [cfgBkash, setCfgBkash] = useState(supportConfig.bkashNumber || '01700-000000');
-  const [cfgNagad, setCfgNagad] = useState(supportConfig.nagadNumber || '01700-000000');
+  const [cfgBkash, setCfgBkash] = useState(supportConfig.bkashNumber || '');
+  const [cfgNagad, setCfgNagad] = useState(supportConfig.nagadNumber || '');
   const [cfgPublicUrl, setCfgPublicUrl] = useState(supportConfig.publicSiteUrl || '');
   const [savingConfig, setSavingConfig] = useState(false);
   const [configSavedNotice, setConfigSavedNotice] = useState('');
@@ -153,8 +153,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     setCfgInstructions(supportConfig.customInstructions);
     setCfgPhone(supportConfig.supportPhone);
     setCfgWhatsapp(supportConfig.supportWhatsapp);
-    setCfgBkash(supportConfig.bkashNumber || '01700-000000');
-    setCfgNagad(supportConfig.nagadNumber || '01700-000000');
+    setCfgBkash(supportConfig.bkashNumber || '');
+    setCfgNagad(supportConfig.nagadNumber || '');
     setCfgPublicUrl(supportConfig.publicSiteUrl || '');
   }, [supportConfig]);
 
@@ -392,6 +392,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 <span className="hidden sm:inline">{isBn ? 'AI সেটআপ' : 'AI Setup'}</span>
               </button>
             )}
+            {supportConfig.supportPhone && (
             <a
               href={`tel:${supportConfig.supportPhone}`}
               className="p-2 rounded-full bg-white/10 hover:bg-[#fb7701] text-white transition-colors"
@@ -399,6 +400,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             >
               <Phone className="w-4 h-4" />
             </a>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -753,15 +755,17 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <div>{errorMsg}</div>
+                    {supportConfig.supportPhone && (
                     <a
                       href={`tel:${supportConfig.supportPhone}`}
                       className="inline-flex items-center gap-1 text-[11px] font-black underline"
                     >
                       <Phone className="w-3 h-3" />
                       <span>
-                        {isBn ? 'সরাসরি হেল্পলাইনে কল করুন:' : 'Call 24/7 Helpline:'} {supportConfig.supportPhone}
+                        {isBn ? 'সরাসরি হেল্পলাইনে কল করুন:' : 'Call helpline:'} {supportConfig.supportPhone}
                       </span>
                     </a>
+                    )}
                   </div>
                 </div>
               )}

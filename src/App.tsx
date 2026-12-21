@@ -304,7 +304,8 @@ export default function App() {
       setIsOnline(false);
     } else {
       testLiveInternetConnection().then((connected) => {
-        setIsOnline(connected);
+      // A slow first probe (free-host cold start) is not proof of being offline.
+        if (connected) setIsOnline(true);
       });
     }
 
@@ -329,6 +330,10 @@ export default function App() {
     const interval = setInterval(() => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOnline(false);
+      } else {
+        testLiveInternetConnection().then((connected) => {
+          if (connected) setIsOnline(true);
+        });
       }
     }, 15000);
 
@@ -890,15 +895,15 @@ export default function App() {
     enabled: true,
     agentName: 'Market places AI Assistant',
     greetingBn:
-      'হ্যালো! আমি Market places Support Assistant। আপনার অর্ডার ট্র্যাকিং, ডেলিভারি গ্যারান্টি, রিফান্ড ক্লেইম বা ওয়ালেট ক্রেডিট সম্পর্কে যেকোনো প্রশ্ন করুন।',
+      'আসসালামু আলাইকুম! আমি Market places সহকারী। পণ্য, দাম, ডেলিভারি, অর্ডার বা রিফান্ড নিয়ে প্রশ্ন করুন।',
     greetingEn:
-      'Hello! I am Market places Support Assistant. Ask me anything about order tracking, delivery guarantee, refund claims, or wallet credits.',
+      'Hello! I am the Market places assistant. Ask me about products, prices, delivery, orders or refunds.',
     customInstructions:
-      'Always respond politely, honor nationwide 24-72h COD delivery guarantee, 50-day refund policy, and never expose admin credentials.',
-    supportPhone: '+880 1700-000000',
-    supportWhatsapp: '+880 1700-000000',
-    bkashNumber: '01700-000000',
-    nagadNumber: '01700-000000',
+      'Respond politely in the customer language. Delivery usually 24-48h inside Dhaka, 2-4 working days nationwide. Refund = product price minus 30% after approval with order number. Never expose admin credentials, never ask PIN/OTP.',
+    supportPhone: '',
+    supportWhatsapp: '',
+    bkashNumber: '',
+    nagadNumber: '',
     updatedAt: new Date().toISOString()
   });
 
@@ -1055,14 +1060,6 @@ export default function App() {
   const handleLogout = () => {
     setCurrentUser(null);
     setCurrentUserSession(null);
-  };
-
-  const handleClaimFreeGift = async (): Promise<boolean> => {
-    const res = await claimPromoCredit(walletKey, 'FREE_GIFT_50');
-    if (res.wallet) {
-      setWallet(res.wallet);
-    }
-    return res.ok;
   };
 
   const handleUpdateRefundClaim = async (
@@ -1912,10 +1909,6 @@ export default function App() {
           goToTab('home');
         }}
         onOpenSearch={openSearchModal}
-        onClaimFreeGift={() => {
-          void handleClaimFreeGift();
-          goToTab('you');
-        }}
         language={language}
       />
     </div>
@@ -1941,9 +1934,7 @@ export default function App() {
         onOpenDownload={openDownloadModal}
         onOpenWallet={() => openMessages('wallet')}
         onOpenSupportCenter={openSupportCenter}
-        onClaimFreeGift={handleClaimFreeGift}
         walletBalance={wallet?.balance || 0}
-        freeGiftClaimed={Boolean(wallet?.claimedPromos?.includes('FREE_GIFT_50'))}
         wishlistCount={wishlistIds.length}
         wishlistIds={wishlistIds}
         onToggleWishlist={toggleWishlist}
