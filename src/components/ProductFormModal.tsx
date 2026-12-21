@@ -53,6 +53,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [badge, setBadge] = useState(product?.badge || '');
   const [unit, setUnit] = useState(product?.unit || 'পিস');
   const [error, setError] = useState('');
+  const [quality, setQuality] = useState(product?.quality || '');
+  const [whatsIncluded, setWhatsIncluded] = useState(product?.whatsIncluded || '');
+  const [benefits, setBenefits] = useState(product?.benefits || '');
   const [ownerId, setOwnerId] = useState(product?.sellerRole === 'agent' && product?.sellerId ? product.sellerId : 'admin');
 
   useEffect(() => {
@@ -188,6 +191,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           ? 'Market places'
           : sellers.find((x) => x.id === ownerId)?.shopName || sellers.find((x) => x.id === ownerId)?.name,
       approvalStatus: product?.approvalStatus || 'approved',
+      quality: quality.trim() || undefined,
+      whatsIncluded: whatsIncluded.trim() || undefined,
+      benefits: benefits.trim() || undefined,
       unit: unit.trim() || 'পিস',
       updatedAt: new Date().toISOString()
     };
@@ -392,6 +398,29 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               className="w-4 h-4 accent-[#fb7701] cursor-pointer"
             />
           </label>
+
+          {/* Rich product details: মান / কি কি আছে / সুবিধা */}
+          <div className="space-y-3 p-3.5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800">
+            <p className="text-xs font-black text-emerald-800 dark:text-emerald-200">পণ্যের বিস্তারিত (কাস্টমার ও AI সহকারী এগুলো বলবে)</p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">⭐ মান (কোয়ালিটি কেমন)</label>
+              <input type="text" value={quality} onChange={(e) => setQuality(e.target.value)}
+                placeholder="যেমন: প্রিমিয়াম কোয়ালিটি, টেকসই, আসল পণ্য"
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">📦 কি কি আছে (প্যাকেজে যা থাকবে)</label>
+              <input type="text" value={whatsIncluded} onChange={(e) => setWhatsIncluded(e.target.value)}
+                placeholder="যেমন: পণ্য ১টি, চার্জার, কেবল, ওয়ারেন্টি কার্ড"
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">✅ কেমন সুবিধা (কেন কিনবে)</label>
+              <input type="text" value={benefits} onChange={(e) => setBenefits(e.target.value)}
+                placeholder="যেমন: ব্যাটারি ২ দিন চলে, পানিতে নষ্ট হয় না"
+                className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
 
           {/* Product owner: admin or agent (যার মাল, তার বিকাশ) */}
           <div>
