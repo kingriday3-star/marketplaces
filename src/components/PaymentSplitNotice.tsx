@@ -56,6 +56,9 @@ export const PaymentSplitNotice: React.FC<Props> = ({ groups, method, shopBkash,
         </div>
       ))}
       <p className="text-[10px] text-slate-500">{isBn ? 'নম্বরে চাপ দিলে কপি হবে। ডেলিভারি চার্জ থাকলে তা এডমিনের নম্বরে যোগ করে পাঠান।' : 'Tap a number to copy. Add any delivery charge to the admin number.'}</p>
+      <p className="text-[10px] font-bold text-red-600 dark:text-red-400">🔒 {isBn
+        ? 'সতর্কতা: বিকাশ/নগদ PIN বা OTP কাউকে দেবেন না। দোকানের কেউ কখনো PIN/OTP চাইবে না। শুধু উপরের নম্বরে টাকা পাঠিয়ে TrxID দিন।'
+        : 'Warning: never share your bKash/Nagad PIN or OTP with anyone. Our staff will never ask. Only send money to the number above and enter the TrxID.'}</p>
     </div>
   );
 };

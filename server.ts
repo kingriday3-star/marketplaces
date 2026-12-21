@@ -151,21 +151,33 @@ interface AuthSessionPayload {
 }
 
 function signAuthToken(user: { id: string; identifier: string; role: 'admin' | 'agent' | 'customer' }): string {
+  const ttl = user.role === 'customer' ? 7 * 24 * 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
   const payload: AuthSessionPayload = {
     sub: user.id,
     email: user.identifier.trim().toLowerCase(),
     role: user.role,
-    exp: Date.now() + 7 * 24 * 60 * 60 * 1000
+    exp: Date.now() + ttl
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
+function setSessionCookie(req: Request, res: Response, token: string, role: string) {
+  const maxAge = role === 'customer' ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
+  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader('Set-Cookie',
+    `mp_session=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure ? '; Secure' : ''}`);
+}
+
 function getAuthSession(req: Request): AuthSessionPayload | null {
   const authHeader = req.headers.authorization || '';
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
+  let token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token && req.headers.cookie) {
+    const m = req.headers.cookie.match(/(?:^|;\s*)mp_session=([^;]+)/);
+    if (m) { try { token = decodeURIComponent(m[1]); } catch { token = ''; } }
+  }
+  if (!token) return null;
   const dotIdx = token.indexOf('.');
   if (dotIdx <= 0) return null;
   const encoded = token.slice(0, dotIdx);
@@ -189,7 +201,9 @@ function getAuthSession(req: Request): AuthSessionPayload | null {
 
 function requireAdmin(req: Request, res: Response): AuthSessionPayload | null {
   const session = getAuthSession(req);
-  if (!session || session.role !== 'admin' || session.email.toLowerCase() !== ADMIN_EMAIL) {
+  const dbUser = session ? store.users.find((u) => u.id === session.sub) : undefined;
+  if (!session || session.role !== 'admin' || session.email.toLowerCase() !== ADMIN_EMAIL ||
+      !dbUser || dbUser.role !== 'admin' || dbUser.identifier.toLowerCase() !== ADMIN_EMAIL || dbUser.isDisabled) {
     res.status(401).json({ error: 'এডমিন সেশন অনুমোদিত নয়। অনুগ্রহ করে এডমিন প্যানেলে পুনরায় লগইন করুন।' });
     return null;
   }
@@ -238,8 +252,122 @@ function isValidBdPhone(phone: string): boolean {
 }
 
 function isSafeImageUrl(url?: string): boolean {
-  if (!url) return false;
-  return /^(https?:\/\/|\/|data:image\/)/i.test(url.trim());
+  if (!url || typeof url !== 'string' || url.length > 2_800_000) return false;
+  const u = url.trim();
+  if (/^data:image\//i.test(u)) {
+    return /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(u) && u.length <= 2_800_000;
+  }
+  return /^(https:\/\/|\/(?!\/))/i.test(u);
+}
+
+function cleanStr(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.trim().slice(0, max) : '';
+}
+function cleanNum(v: unknown, min: number, max: number): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
+}
+function timingSafeStrEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a); const bb = Buffer.from(b);
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
+// --- Rate limiting (in-memory; per IP + key) ---
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+function rateLimited(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  if (rateBuckets.size > 20000) {
+    for (const [k, v] of rateBuckets) if (v.resetAt <= now) rateBuckets.delete(k);
+  }
+  const b = rateBuckets.get(key);
+  if (!b || b.resetAt <= now) { rateBuckets.set(key, { count: 1, resetAt: now + windowMs }); return false; }
+  b.count += 1;
+  return b.count > limit;
+}
+function clientIp(req: Request): string {
+  return (req.ip || req.socket.remoteAddress || 'unknown').toString();
+}
+function tooMany(res: Response) {
+  res.status(429).json({ error: 'অনেক বেশি চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।' });
+}
+
+// --- Visibility filtering: never leak other people's orders/refunds ---
+function sessionDbUser(req: Request): StoredUser | null {
+  const session = getAuthSession(req);
+  if (!session) return null;
+  const u = store.users.find((x) => x.id === session.sub);
+  if (!u || u.isDisabled) return null;
+  return u;
+}
+function isAdminUser(u: StoredUser | null): boolean {
+  return Boolean(u && u.role === 'admin' && u.identifier.toLowerCase() === ADMIN_EMAIL);
+}
+function maskOrderForAgent(order: Order, agent: StoredUser): Order {
+  if (agent.permissions?.viewCustomerInfo) return order;
+  return {
+    ...order,
+    customerName: 'কাস্টমার',
+    customerPhone: order.customerPhone ? `${order.customerPhone.slice(0, 3)}****${order.customerPhone.slice(-3)}` : '',
+    deliveryAddress: '—',
+    paymentSenderPhone: undefined,
+    paymentTrxId: undefined,
+    location: undefined,
+    notes: undefined
+  };
+}
+function visibleOrders(req: Request): Order[] {
+  const u = sessionDbUser(req);
+  if (!u) return [];
+  if (isAdminUser(u)) return store.orders;
+  if (u.role === 'agent') {
+    if (!u.permissions?.viewOrders && !u.permissions?.manageOrders) return [];
+    return store.orders
+      .filter((o) => (o.items || []).some((it) => it.sellerId === u.id) || o.sellerId === u.id)
+      .map((o) => maskOrderForAgent(o, u));
+  }
+  return store.orders.filter(
+    (o) => o.customerId === u.id ||
+      o.customerPhone.replace(/\D/g, '').slice(-10) === u.identifier.replace(/\D/g, '').slice(-10) && u.type === 'phone'
+  );
+}
+function canSeeOrder(req: Request, order: Order): boolean {
+  const u = sessionDbUser(req);
+  if (!u) return false;
+  if (isAdminUser(u)) return true;
+  if (u.role === 'agent') return (order.items || []).some((it) => it.sellerId === u.id) || order.sellerId === u.id;
+  return order.customerId === u.id;
+}
+function visibleRefunds(req: Request): RefundClaim[] {
+  const u = sessionDbUser(req);
+  if (!u) return [];
+  if (isAdminUser(u)) return store.refunds;
+  if (u.role === 'agent') {
+    const myOrderIds = new Set(visibleOrders(req).map((o) => o.id));
+    return store.refunds.filter((r) => myOrderIds.has(r.orderId));
+  }
+  const myOrderIds = new Set(visibleOrders(req).map((o) => o.id));
+  return store.refunds.filter((r) => myOrderIds.has(r.orderId) ||
+    r.customerPhone.replace(/\D/g, '').slice(-10) === u.identifier.replace(/\D/g, '').slice(-10) && u.type === 'phone');
+}
+function visibleProducts(req: Request): Product[] {
+  const u = sessionDbUser(req);
+  if (isAdminUser(u)) return store.products;
+  return store.products.filter((p) =>
+    !p.approvalStatus || p.approvalStatus === 'approved' || (u && p.sellerId === u.id));
+}
+function visibleAgents(req: Request): AgentApplication[] {
+  const u = sessionDbUser(req);
+  if (isAdminUser(u)) return store.agents;
+  if (u) return store.agents.filter((a) => a.userId === u.id);
+  return [];
+}
+function walletAccessOk(req: Request, walletKey: string): boolean {
+  const key = normalizeWalletKey(walletKey);
+  if (/^guest-[A-Za-z0-9_-]{20,}$/.test(key)) return true; // unguessable guest key = possession
+  const u = sessionDbUser(req);
+  if (!u) return false;
+  if (isAdminUser(u)) return true;
+  return key === u.identifier.trim().toLowerCase() || key === normalizePhone(u.identifier);
 }
 
 function computeServerOrderPricing(
@@ -388,13 +516,36 @@ let store: StoreState = loadStore();
 const otpRecords = new Map<string, OtpRecord>();
 
 // SSE Clients registry
-const sseClients = new Set<Response>();
+const sseClients = new Map<Response, Request>();
+
+function ssePayloadFor(req: Request, eventName: string, payload: unknown): unknown | null {
+  const u = sessionDbUser(req);
+  if (eventName === 'products:updated') return visibleProducts(req);
+  if (eventName === 'sellers:updated' || eventName === 'support:config') return payload;
+  if (eventName === 'agents:updated') return isAdminUser(u) ? payload : null;
+  if (eventName === 'order:created' || eventName === 'order:updated') {
+    const order = payload as Order;
+    if (!canSeeOrder(req, order)) return null;
+    return u && u.role === 'agent' ? maskOrderForAgent(order, u) : order;
+  }
+  if (eventName === 'order:deleted') return isAdminUser(u) ? payload : null;
+  if (eventName === 'wallet:updated') {
+    const w = payload as WalletAccount;
+    return walletAccessOk(req, w.walletKey) ? payload : null;
+  }
+  if (eventName === 'refund:created' || eventName === 'refund:updated') {
+    const claim = payload as RefundClaim;
+    return visibleRefunds(req).some((r) => r.id === claim.id) || isAdminUser(u) ? payload : null;
+  }
+  return null;
+}
 
 function broadcastSSE(eventName: string, payload: unknown) {
-  const data = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const client of sseClients) {
+  for (const [client, req] of sseClients) {
     try {
-      client.write(data);
+      const filtered = ssePayloadFor(req, eventName, payload);
+      if (filtered === null) continue;
+      client.write(`event: ${eventName}\ndata: ${JSON.stringify(filtered)}\n\n`);
     } catch {
       sseClients.delete(client);
     }
@@ -641,7 +792,63 @@ function toPublicUser(u: StoredUser): User {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '15mb' }));
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use((req: Request, res: Response, next) => {
+    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self), payment=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    res.setHeader('Content-Security-Policy', [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https:",
+      "media-src 'self' data: blob: https:",
+      "connect-src 'self' https:",
+      "worker-src 'self' blob:",
+      "manifest-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'"
+    ].join('; '));
+    if (proto === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    // CORS: same-origin only. Cross-origin browsers get no ACAO header.
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        if (new URL(origin).host === req.headers.host) {
+          res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Vary', 'Origin');
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+          res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        }
+      } catch { /* ignore malformed origin */ }
+    }
+    if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+    if (req.path.startsWith('/api/') && rateLimited(`api:${clientIp(req)}`, 600, 60_000)) {
+      tooMany(res); return;
+    }
+    next();
+  });
+  app.use(express.json({ limit: '4mb' }));
+  app.use((err: unknown, _req: Request, res: Response, next: (e?: unknown) => void) => {
+    if (err && typeof err === 'object' && (err as { type?: string }).type === 'entity.too.large') {
+      res.status(413).json({ error: 'পাঠানো তথ্য অনেক বড়।' }); return;
+    }
+    if (err instanceof SyntaxError) {
+      res.status(400).json({ error: 'ভুল তথ্য পাঠানো হয়েছে।' }); return;
+    }
+    next(err);
+  });
 
   // Health Check
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -649,13 +856,14 @@ async function startServer() {
   });
 
   // Bootstrap initial state for zero-lag sync across all phones/devices
-  app.get('/api/bootstrap', (_req: Request, res: Response) => {
+  app.get('/api/bootstrap', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
-      products: store.products,
-      orders: store.orders,
-      agents: store.agents,
+      products: visibleProducts(req),
+      orders: visibleOrders(req),
+      agents: visibleAgents(req),
       sellers: sellerPaymentInfos(store),
-      refunds: store.refunds,
+      refunds: visibleRefunds(req),
       supportConfig: store.supportConfig,
       serverTime: new Date().toISOString()
     });
@@ -669,8 +877,9 @@ async function startServer() {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
+    if (rateLimited(`sse:${clientIp(req)}`, 30, 60_000)) { res.status(429).end(); return; }
     res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, serverTime: new Date().toISOString() })}\n\n`);
-    sseClients.add(res);
+    sseClients.set(res, req);
 
     const heartbeat = setInterval(() => {
       try {
@@ -723,7 +932,8 @@ async function startServer() {
   };
 
   app.post('/api/orders', (req: Request, res: Response) => {
-    const incoming = req.body as Order;
+    if (rateLimited(`order:${clientIp(req)}`, 30, 60 * 60_000)) { tooMany(res); return; }
+    const incoming = (req.body || {}) as Order;
     if (!incoming || !incoming.customerName?.trim() || !incoming.customerPhone?.trim() || !incoming.deliveryAddress?.trim()) {
       res.status(400).json({ error: 'নাম, মোবাইল নম্বর এবং ডেলিভারি ঠিকানা সঠিকভাবে দিন।' });
       return;
@@ -762,6 +972,10 @@ async function startServer() {
             }
           ];
 
+    if (!Array.isArray(lineItems) || lineItems.length === 0 || lineItems.length > 50) {
+      res.status(400).json({ error: 'অর্ডারে পণ্য ঠিকভাবে দিন।' });
+      return;
+    }
     let authoritativeSubtotal = 0;
     let totalUnits = 0;
     const requestedPerProduct = new Map<string, number>();
@@ -770,7 +984,11 @@ async function startServer() {
       const qty = Math.max(1, Math.min(99, Math.round(Number(item.quantity) || 1)));
       requestedPerProduct.set(item.productId, (requestedPerProduct.get(item.productId) || 0) + qty);
       const catalogProd = store.products.find((p) => p.id === item.productId);
-      const unitPrice = catalogProd ? Number(catalogProd.price) : Math.max(0, Number(item.unitPrice || 0));
+      if (!catalogProd || (catalogProd.approvalStatus && catalogProd.approvalStatus !== 'approved')) {
+        res.status(400).json({ error: 'অর্ডারের একটি পণ্য পাওয়া যায়নি। পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।' });
+        return;
+      }
+      const unitPrice = Math.max(0, Number(catalogProd.price) || 0);
       authoritativeSubtotal += unitPrice * qty;
       totalUnits += qty;
     }
@@ -790,15 +1008,14 @@ async function startServer() {
 
     const subtotal = Math.max(0, Math.round(authoritativeSubtotal));
     const pricing = computeServerOrderPricing(subtotal, incoming.district, incoming.couponCode);
-    const serverDelivery =
-      subtotal > 0 ? pricing.deliveryCharge : Math.max(0, Number(incoming.deliveryCharge || 0));
+    const serverDelivery = pricing.deliveryCharge;
     const serverDiscount = pricing.couponDiscount;
     const rawTotalBeforeCredit = Math.max(0, subtotal - serverDiscount + serverDelivery);
 
     const enrichedItems = lineItems.map((item) => {
-      const catalogProd = store.products.find((p) => p.id === item.productId);
+      const catalogProd = store.products.find((p) => p.id === item.productId)!;
       const qty = Math.max(1, Math.min(99, Math.round(Number(item.quantity) || 1)));
-      const unitPrice = catalogProd ? Number(catalogProd.price) : Math.max(0, Number(item.unitPrice || 0));
+      const unitPrice = Math.max(0, Number(catalogProd.price) || 0);
       const owner =
         catalogProd?.sellerRole === 'agent' && catalogProd.sellerId
           ? store.users.find((u) => u.id === catalogProd.sellerId && u.role === 'agent')
@@ -807,7 +1024,9 @@ async function startServer() {
       const percent = owner ? clampPercent(owner.commissionPercent) : 100;
       const adminAmount = owner ? Math.round((itemSubtotal * percent) / 100) : itemSubtotal;
       return {
-        ...item,
+        productId: catalogProd.id,
+        productTitle: catalogProd.title,
+        variantSummary: cleanStr(item.variantSummary, 200) || undefined,
         unitPrice,
         quantity: qty,
         sellerId: owner ? owner.id : 'admin',
@@ -837,27 +1056,58 @@ async function startServer() {
       }
     }
 
+    const sessionUser = sessionDbUser(req);
+    const firstItem = enrichedItems[0];
     const order: Order = {
-      ...incoming,
-      paymentSplits: Array.from(splitMap.values()),
-      id: incoming.id || `ORD-${Date.now().toString().slice(-6)}`,
+      id: `ORD-${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`,
+      productId: firstItem.productId,
+      productTitle: firstItem.productTitle,
       productPrice: subtotal,
       quantity: Math.max(1, totalUnits),
       items: enrichedItems,
-      paymentMethod,
-      paymentTrxId: paymentMethod !== 'cod' ? incoming.paymentTrxId?.trim().toUpperCase() : undefined,
-      paymentSenderPhone: paymentMethod !== 'cod' ? incoming.paymentSenderPhone?.trim() : undefined,
       deliveryCharge: serverDelivery,
-      couponCode: pricing.normalizedCoupon,
-      couponDiscount: serverDiscount > 0 ? serverDiscount : undefined,
-      totalAmount: subtotal > 0 ? rawTotalBeforeCredit : Math.max(0, Number(incoming.totalAmount || 0)),
+      totalAmount: rawTotalBeforeCredit,
+      customerName: cleanStr(incoming.customerName, 100),
+      customerPhone: normalizePhone(incoming.customerPhone),
+      deliveryAddress: cleanStr(incoming.deliveryAddress, 500),
+      district: cleanStr(incoming.district, 100),
+      notes: cleanStr(incoming.notes, 500) || undefined,
+      paymentMethod,
+      paymentTrxId: paymentMethod !== 'cod' ? cleanStr(incoming.paymentTrxId, 40).toUpperCase() : undefined,
+      paymentSenderPhone: paymentMethod !== 'cod' ? normalizePhone(incoming.paymentSenderPhone || '') : undefined,
       status: 'pending',
       trackingStep: 1,
-      createdAt: incoming.createdAt || new Date().toISOString()
+      location:
+        incoming.location &&
+        Number.isFinite(Number(incoming.location.lat)) && Math.abs(Number(incoming.location.lat)) <= 90 &&
+        Number.isFinite(Number(incoming.location.lng)) && Math.abs(Number(incoming.location.lng)) <= 180
+          ? {
+              lat: Number(incoming.location.lat),
+              lng: Number(incoming.location.lng),
+              address: cleanStr(incoming.location.address, 300) || undefined,
+              accuracy: cleanNum(incoming.location.accuracy, 0, 100000) || undefined
+            }
+          : undefined,
+      createdAt: new Date().toISOString(),
+      customerId: sessionUser?.id,
+      sellerId: firstItem.sellerId,
+      creditUsed: cleanNum(incoming.creditUsed, 0, 1000000) || undefined,
+      walletKey: incoming.walletKey ? normalizeWalletKey(incoming.walletKey) : undefined,
+      variantSummary: cleanStr(incoming.variantSummary, 200) || undefined,
+      couponCode: pricing.normalizedCoupon,
+      couponDiscount: serverDiscount > 0 ? serverDiscount : undefined,
+      paymentSplits: Array.from(splitMap.values())
     };
 
-    if (!store.orders.some((o) => o.id === order.id)) {
-      if (order.creditUsed && order.creditUsed > 0 && order.walletKey) {
+    if (order.paymentTrxId && store.orders.some((o) => o.paymentTrxId === order.paymentTrxId && o.status !== 'cancelled')) {
+      res.status(409).json({ error: 'এই Transaction ID দিয়ে আগেই অর্ডার করা হয়েছে।' });
+      return;
+    }
+    {
+      if (order.creditUsed && order.creditUsed > 0 && (!order.walletKey || !walletAccessOk(req, order.walletKey))) {
+        order.creditUsed = 0;
+      }
+      if (order.creditUsed && order.creditUsed > 0 && order.walletKey && walletAccessOk(req, order.walletKey)) {
         const wallet = getOrCreateWallet(store, order.walletKey);
         const applied = Math.min(wallet.balance, Math.max(0, Math.round(order.creditUsed)), order.totalAmount);
         if (applied > 0) {
@@ -894,9 +1144,8 @@ async function startServer() {
   // Customer self-cancel for pending orders only
   app.post('/api/orders/:id/cancel', (req: Request, res: Response) => {
     const { id } = req.params;
-    const { customerPhone, customerId, cancelReason } = req.body as {
+    const { customerPhone, cancelReason } = req.body as {
       customerPhone?: string;
-      customerId?: string;
       cancelReason?: string;
     };
 
@@ -911,7 +1160,8 @@ async function startServer() {
     const phoneMatch =
       customerPhone &&
       normalizePhone(customerPhone).slice(-10) === normalizePhone(target.customerPhone).slice(-10);
-    const userMatch = customerId && target.customerId && customerId === target.customerId;
+    const sessUser = sessionDbUser(req);
+    const userMatch = Boolean(sessUser && target.customerId && sessUser.id === target.customerId);
 
     if (!isAdminSession && !phoneMatch && !userMatch) {
       res.status(403).json({ error: 'অর্ডারটি বাতিল করার অনুমতি নেই।' });
@@ -927,7 +1177,7 @@ async function startServer() {
       ...target,
       status: 'cancelled',
       trackingStep: undefined,
-      cancelReason: (cancelReason || 'ক্রেতা নিজেই অর্ডারটি বাতিল করেছেন।').trim()
+      cancelReason: cleanStr(cancelReason, 300) || 'ক্রেতা নিজেই অর্ডারটি বাতিল করেছেন।'
     };
 
     store.orders = store.orders.map((o) => (o.id === id ? cancelledOrder : o));
@@ -963,7 +1213,12 @@ async function startServer() {
         return;
       }
     }
-    const { status, trackingStep, cancelReason } = req.body as Partial<Order>;
+    const rawPatch = (req.body || {}) as Partial<Order>;
+    const status = ['pending', 'confirmed', 'delivered', 'cancelled'].includes(rawPatch.status as string)
+      ? rawPatch.status : undefined;
+    const trackingStep = [1, 2, 3, 4].includes(rawPatch.trackingStep as number)
+      ? rawPatch.trackingStep : undefined;
+    const cancelReason = cleanStr(rawPatch.cancelReason, 300) || undefined;
     let updatedOrder: Order | null = null;
     let previousOrder: Order | null = null;
 
@@ -1012,6 +1267,51 @@ async function startServer() {
     res.json({ ok: true, id });
   });
 
+  const sanitizeProduct = (raw: Partial<Product>, base?: Product): Product => {
+    const r = (raw || {}) as Record<string, unknown>;
+    const strArr = (v: unknown, maxItems: number, maxLen: number) =>
+      Array.isArray(v) ? v.slice(0, maxItems).map((x) => cleanStr(x, maxLen)).filter(Boolean) : undefined;
+    const price = Math.round(cleanNum(r.price ?? base?.price, 0, 10_000_000));
+    const originalPrice = r.originalPrice !== undefined || base?.originalPrice
+      ? Math.round(cleanNum(r.originalPrice ?? base?.originalPrice, 0, 10_000_000)) || undefined
+      : undefined;
+    return {
+      id: cleanStr(r.id ?? base?.id, 80) || `prod-${Date.now()}`,
+      title: cleanStr(r.title ?? base?.title, 200),
+      titleEn: cleanStr(r.titleEn ?? base?.titleEn, 200) || undefined,
+      category: cleanStr(r.category ?? base?.category, 80) || 'সাধারণ',
+      price,
+      originalPrice: originalPrice && originalPrice > price ? originalPrice : undefined,
+      sellerPhone: isValidBdPhone(String(r.sellerPhone ?? base?.sellerPhone ?? ''))
+        ? normalizePhone(String(r.sellerPhone ?? base?.sellerPhone)) : (base?.sellerPhone || ''),
+      whatsappNumber: isValidBdPhone(String(r.whatsappNumber ?? base?.whatsappNumber ?? ''))
+        ? normalizePhone(String(r.whatsappNumber ?? base?.whatsappNumber)) : (base?.whatsappNumber || ''),
+      description: cleanStr(r.description ?? base?.description, 3000),
+      descriptionEn: cleanStr(r.descriptionEn ?? base?.descriptionEn, 3000) || undefined,
+      image: isSafeImageUrl(String(r.image ?? '')) ? String(r.image).trim()
+        : base?.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80',
+      features: strArr(r.features ?? base?.features, 20, 200),
+      stockStatus: ['in_stock', 'limited', 'preorder'].includes(String(r.stockStatus ?? base?.stockStatus))
+        ? (String(r.stockStatus ?? base?.stockStatus) as Product['stockStatus']) : 'in_stock',
+      badge: cleanStr(r.badge ?? base?.badge, 40) || undefined,
+      unit: cleanStr(r.unit ?? base?.unit, 40) || undefined,
+      stockLeft: r.stockLeft !== undefined || base?.stockLeft !== undefined
+        ? Math.round(cleanNum(r.stockLeft ?? base?.stockLeft, 0, 1_000_000)) : undefined,
+      lightningDeal: (r.lightningDeal ?? base?.lightningDeal) === true || undefined,
+      sellerId: cleanStr(r.sellerId ?? base?.sellerId, 80) || undefined,
+      sellerName: cleanStr(r.sellerName ?? base?.sellerName, 120) || undefined,
+      sellerRole: (r.sellerRole ?? base?.sellerRole) === 'agent' ? 'agent' : 'admin',
+      approvalStatus: ['approved', 'pending', 'rejected'].includes(String(r.approvalStatus ?? base?.approvalStatus))
+        ? (String(r.approvalStatus ?? base?.approvalStatus) as Product['approvalStatus']) : 'approved',
+      updatedAt: new Date().toISOString(),
+      colors: strArr(r.colors ?? base?.colors, 20, 40),
+      sizes: strArr(r.sizes ?? base?.sizes, 20, 40),
+      quality: cleanStr(r.quality ?? base?.quality, 500) || undefined,
+      whatsIncluded: cleanStr(r.whatsIncluded ?? base?.whatsIncluded, 1000) || undefined,
+      benefits: cleanStr(r.benefits ?? base?.benefits, 1000) || undefined
+    };
+  };
+
   // --- PRODUCTS API ---
   app.post('/api/products', (req: Request, res: Response) => {
     const incoming = req.body as Product;
@@ -1029,8 +1329,14 @@ async function startServer() {
         !sessionUser.isDisabled &&
         sessionUser.permissions?.addEditProducts
     );
-    const isAgentPendingSubmission =
-      incoming.sellerRole === 'agent' && incoming.approvalStatus === 'pending' && Boolean(incoming.sellerId);
+    const isAgentPendingSubmission = Boolean(
+      sessionUser && !sessionUser.isDisabled &&
+      incoming.sellerRole === 'agent' && incoming.approvalStatus === 'pending'
+    );
+    if (isAgentPendingSubmission && !isAdminSession && !isPermittedAgent) {
+      incoming.sellerId = sessionUser!.id;
+      incoming.sellerName = sessionUser!.shopName || sessionUser!.name;
+    }
 
     if (!isAdminSession && !isPermittedAgent && !isAgentPendingSubmission) {
       res.status(401).json({ error: 'পণ্য যোগ করার অনুমতি নেই।' });
@@ -1049,17 +1355,19 @@ async function startServer() {
       }
     }
 
-    const safeImage = isSafeImageUrl(incoming.image)
-      ? incoming.image.trim()
-      : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80';
-
-    const product: Product = {
+    if (isAdminSession && incoming.sellerRole === 'agent' && incoming.sellerId &&
+        !store.users.some((u) => u.id === incoming.sellerId && u.role === 'agent')) {
+      res.status(400).json({ error: 'বেছে নেওয়া এজেন্ট পাওয়া যায়নি।' });
+      return;
+    }
+    const product = sanitizeProduct({
       ...incoming,
-      title: incoming.title.trim(),
-      image: safeImage,
-      approvalStatus: isAdminSession || isPermittedAgent ? incoming.approvalStatus || 'approved' : 'pending',
-      updatedAt: incoming.updatedAt || new Date().toISOString()
-    };
+      approvalStatus: isAdminSession || isPermittedAgent ? incoming.approvalStatus || 'approved' : 'pending'
+    });
+    if (!product.title || product.price <= 0) {
+      res.status(400).json({ error: 'পণ্যের নাম ও সঠিক দাম দিন।' });
+      return;
+    }
     const idx = store.products.findIndex((p) => p.id === product.id);
     if (idx >= 0) {
       if (!isAdminSession && !(isPermittedAgent && store.products[idx].sellerId === sessionUser!.id)) {
@@ -1098,12 +1406,19 @@ async function startServer() {
       delete updates.sellerRole;
       delete updates.approvalStatus;
     }
-    if (updates.image && !isSafeImageUrl(updates.image)) {
-      delete updates.image;
+    const existingProd = store.products.find((p) => p.id === id);
+    if (!existingProd) { res.status(404).json({ error: 'পণ্য পাওয়া যায়নি।' }); return; }
+    if (isAdminSession && updates.sellerRole === 'agent' && updates.sellerId &&
+        !store.users.some((u) => u.id === updates.sellerId && u.role === 'agent')) {
+      res.status(400).json({ error: 'বেছে নেওয়া এজেন্ট পাওয়া যায়নি।' });
+      return;
     }
-    store.products = store.products.map((p) =>
-      p.id === id ? { ...p, ...updates, updatedAt: updates.updatedAt || new Date().toISOString() } : p
-    );
+    const merged = sanitizeProduct({ ...updates, id }, existingProd);
+    if (!merged.title || merged.price <= 0) {
+      res.status(400).json({ error: 'পণ্যের নাম ও সঠিক দাম দিন।' });
+      return;
+    }
+    store.products = store.products.map((p) => (p.id === id ? merged : p));
     saveStore(store);
     broadcastSSE('products:updated', store.products);
     res.json({ ok: true, products: store.products });
@@ -1132,26 +1447,47 @@ async function startServer() {
 
   // --- AGENTS API ---
   app.post('/api/agents', (req: Request, res: Response) => {
-    const appData = req.body as AgentApplication;
-    if (!appData || !appData.userName?.trim() || !appData.shopName?.trim()) {
+    if (rateLimited(`agentapp:${clientIp(req)}`, 10, 60 * 60_000)) { tooMany(res); return; }
+    const sessionUser = sessionDbUser(req);
+    if (!sessionUser) {
+      res.status(401).json({ error: 'এজেন্ট আবেদনের জন্য আগে লগইন করুন।' });
+      return;
+    }
+    const appData = (req.body || {}) as AgentApplication;
+    if (!appData.userName?.trim() || !appData.shopName?.trim()) {
       res.status(400).json({ error: 'Name and shop name are required' });
       return;
     }
+    if (store.agents.some((a) => a.userId === sessionUser.id && a.status === 'pending')) {
+      res.status(409).json({ error: 'আপনার একটি আবেদন ইতিমধ্যে অপেক্ষমাণ আছে।' });
+      return;
+    }
     const sanitized: AgentApplication = {
-      ...appData,
+      id: `agent-app-${Date.now()}`,
+      userId: sessionUser.id,
+      userName: cleanStr(appData.userName, 100),
+      userPhone: isValidBdPhone(appData.userPhone || '') ? normalizePhone(appData.userPhone) : '',
+      userEmail: isEmailAddress(appData.userEmail || '') ? cleanStr(appData.userEmail, 120).toLowerCase() : '',
+      shopName: cleanStr(appData.shopName, 120),
+      shopCategory: cleanStr(appData.shopCategory, 80),
+      address: cleanStr(appData.address, 300),
       status: 'pending',
-      createdAt: appData.createdAt || new Date().toISOString()
+      createdAt: new Date().toISOString()
     };
     store.agents = [sanitized, ...store.agents];
     saveStore(store);
     broadcastSSE('agents:updated', store.agents);
-    res.status(201).json({ ok: true, agents: store.agents });
+    res.status(201).json({ ok: true, agents: visibleAgents(req) });
   });
 
   app.patch('/api/agents/:id', (req: Request, res: Response) => {
     if (!requireAdmin(req, res)) return;
     const { id } = req.params;
-    const { status } = req.body as { status: AgentApplication['status'] };
+    const rawStatus = (req.body || {}).status as string;
+    if (!['pending', 'approved', 'rejected'].includes(rawStatus)) {
+      res.status(400).json({ error: 'ভুল স্ট্যাটাস।' }); return;
+    }
+    const status = rawStatus as AgentApplication['status'];
     store.agents = store.agents.map((a) => (a.id === id ? { ...a, status } : a));
     saveStore(store);
     broadcastSSE('agents:updated', store.agents);
@@ -1163,10 +1499,10 @@ async function startServer() {
     if (isCreate) {
       if (!String(body.name || '').trim()) return 'এজেন্টের নাম দিন।';
       if (!String(body.identifier || '').trim()) return 'এজেন্টের ইমেইল বা মোবাইল নম্বর দিন।';
-      if (!String(body.password || '') || String(body.password).length < 6)
-        return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
-    } else if (body.password !== undefined && String(body.password) && String(body.password).length < 6) {
-      return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
+      if (!String(body.password || '') || String(body.password).length < 8)
+        return 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।';
+    } else if (body.password !== undefined && String(body.password) && String(body.password).length < 8) {
+      return 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।';
     }
     for (const [field, label] of [['bkashNumber', 'বিকাশ'], ['nagadNumber', 'নগদ']] as const) {
       const val = body[field];
@@ -1271,7 +1607,7 @@ async function startServer() {
     );
     let smtpVerified: boolean | undefined;
     let verifyError: string | undefined;
-    if (req.query.verify === '1' && emailStatus.provider === 'gmail_smtp') {
+    if (req.query.verify === '1' && emailStatus.provider === 'gmail_smtp' && requireAdmin(req, res)) {
       const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
       const gmailUser = (process.env.GMAIL_USER || ADMIN_EMAIL).trim();
       try {
@@ -1281,9 +1617,9 @@ async function startServer() {
         });
         await transporter.verify();
         smtpVerified = true;
-      } catch (err) {
+      } catch {
         smtpVerified = false;
-        verifyError = err instanceof Error ? err.message : 'SMTP verification failed';
+        verifyError = 'SMTP verification failed';
       }
     }
     res.json({
@@ -1344,6 +1680,8 @@ async function startServer() {
       return;
     }
 
+    if (rateLimited(`otp:${clientIp(req)}`, 10, 60 * 60_000) ||
+        rateLimited(`otp-target:${key}`, 5, 60 * 60_000)) { tooMany(res); return; }
     // Rate-limit resend to 20s
     const prev = otpRecords.get(key);
     if (prev && Date.now() - prev.createdAt < 20000) {
@@ -1357,7 +1695,7 @@ async function startServer() {
       target: key,
       rawTarget: identifier.trim(),
       channel: chosenChannel,
-      codeHash: hashSecret(code),
+      codeHash: crypto.createHmac('sha256', SESSION_SECRET).update(`${key}:${code}`).digest('hex'),
       expiresAt: Date.now() + 5 * 60 * 1000,
       attempts: 0,
       verified: false,
@@ -1401,7 +1739,7 @@ async function startServer() {
       deliveryChannel: dispatch.deliveryChannel,
       emailConfigured: getEmailGatewayStatus().configured,
       maskedTarget: displayTarget,
-      deliveredTo: dispatch.deliveredTo || (otpEmail?.trim() || undefined),
+      deliveredTo: undefined,
       sentAt: formatOtpTimestamp(),
       expiresInSeconds: 300
     });
@@ -1434,13 +1772,13 @@ async function startServer() {
     }
 
     record.attempts += 1;
-    if (record.attempts > 5) {
+    if (record.attempts >= 5) {
       otpRecords.delete(key);
       res.status(429).json({ error: 'Too many invalid attempts. Please request a new code.' });
       return;
     }
 
-    if (hashSecret(code.trim()) !== record.codeHash) {
+    if (!timingSafeStrEqual(crypto.createHmac('sha256', SESSION_SECRET).update(`${key}:${code.trim()}`).digest('hex'), record.codeHash)) {
       res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
       return;
     }
@@ -1461,8 +1799,8 @@ async function startServer() {
       verificationToken?: string;
     };
 
-    if (!name || !name.trim() || !identifier || !password || password.length < 6) {
-      res.status(400).json({ error: 'Valid name, contact, and 6+ character password are required' });
+    if (!name || !name.trim() || !identifier || !password || password.length < 8) {
+      res.status(400).json({ error: 'Valid name, contact, and 8+ character password are required' });
       return;
     }
 
@@ -1492,7 +1830,7 @@ async function startServer() {
     const isAdmin = cleanIdentifier.toLowerCase() === ADMIN_EMAIL;
     const newUser: StoredUser = {
       id: `user-${Date.now()}`,
-      name: name.trim(),
+      name: cleanStr(name, 100),
       identifier: cleanIdentifier,
       type,
       role: isAdmin ? 'admin' : 'customer',
@@ -1506,6 +1844,7 @@ async function startServer() {
     otpRecords.delete(key);
 
     const token = signAuthToken(newUser);
+    setSessionCookie(req, res, token, newUser.role);
     res.status(201).json({ ok: true, user: toPublicUser(newUser), token });
   });
 
@@ -1520,7 +1859,13 @@ async function startServer() {
   });
 
   app.post('/api/auth/admin-setup', (req: Request, res: Response) => {
-    const { email, password } = req.body as { email?: string; password?: string };
+    if (rateLimited(`adminsetup:${clientIp(req)}`, 5, 60 * 60_000)) { tooMany(res); return; }
+    const { email, password, setupToken } = req.body as { email?: string; password?: string; setupToken?: string };
+    const expectedSetupToken = (process.env.ADMIN_SETUP_TOKEN || '').trim();
+    if (!expectedSetupToken || !setupToken || !timingSafeStrEqual(setupToken.trim(), expectedSetupToken)) {
+      res.status(403).json({ error: 'এডমিন সেটআপের জন্য সার্ভারে ADMIN_SETUP_TOKEN সেট করে সেই টোকেন দিতে হবে।' });
+      return;
+    }
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
 
@@ -1540,8 +1885,8 @@ async function startServer() {
       return;
     }
 
-    if (cleanPass.length < 6) {
-      res.status(400).json({ error: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' });
+    if (cleanPass.length < 8) {
+      res.status(400).json({ error: 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' });
       return;
     }
 
@@ -1568,15 +1913,18 @@ async function startServer() {
 
     saveStore(store);
     const token = signAuthToken(updatedAdmin);
+    setSessionCookie(req, res, token, updatedAdmin.role);
     res.status(201).json({ ok: true, user: toPublicUser(updatedAdmin), token });
   });
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
-    const { identifier, password } = req.body as { identifier?: string; password?: string };
-    if (!identifier || !password) {
+    const { identifier, password } = (req.body || {}) as { identifier?: string; password?: string };
+    if (!identifier || !password || identifier.length > 200 || password.length > 200) {
       res.status(400).json({ error: 'Identifier and password are required' });
       return;
     }
+    const loginKey = `login:${clientIp(req)}:${identifier.trim().toLowerCase()}`;
+    if (rateLimited(loginKey, 10, 15 * 60_000)) { tooMany(res); return; }
 
     const cleanId = identifier.trim().toLowerCase();
     const cleanPass = password.trim();
@@ -1593,7 +1941,8 @@ async function startServer() {
     });
 
     if (!found) {
-      res.status(401).json({ error: 'এই জিমেইল বা মোবাইল নম্বরে কোনো একাউন্ট পাওয়া যায়নি।' });
+      verifyPassword(cleanPass, hashPassword('dummy-password-for-timing'));
+      res.status(401).json({ error: 'ইমেইল/নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' });
       return;
     }
 
@@ -1607,16 +1956,17 @@ async function startServer() {
         });
         return;
       }
-      const envMatches = hasEnvPass && cleanPass === ADMIN_PASS_ENV;
+      const envMatches = hasEnvPass && timingSafeStrEqual(cleanPass, ADMIN_PASS_ENV);
       const hashMatches = hasStoredHash && verifyPassword(cleanPass, found.passwordHash);
       if (!envMatches && !hashMatches) {
-        res.status(401).json({ error: 'ভুল এডমিন পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।' });
+        res.status(401).json({ error: 'ইমেইল/নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' });
         return;
       }
     } else if (!verifyPassword(cleanPass, found.passwordHash)) {
-      res.status(401).json({ error: 'পাসওয়ার্ডটি ভুল হয়েছে।' });
+      res.status(401).json({ error: 'ইমেইল/নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' });
       return;
     }
+    rateBuckets.delete(loginKey);
 
     if (found.isDisabled) {
       res.status(403).json({ error: 'আপনার একাউন্ট বন্ধ করা হয়েছে। এডমিনের সাথে যোগাযোগ করুন।' });
@@ -1624,11 +1974,13 @@ async function startServer() {
     }
 
     const token = signAuthToken(found);
+    setSessionCookie(req, res, token, found.role);
     res.json({ ok: true, user: toPublicUser(found), token });
   });
 
   app.delete('/api/auth/account', (req: Request, res: Response) => {
-    const { identifier, password } = req.body as { identifier?: string; password?: string };
+    if (rateLimited(`delacct:${clientIp(req)}`, 5, 60 * 60_000)) { tooMany(res); return; }
+    const { identifier, password } = (req.body || {}) as { identifier?: string; password?: string };
     if (!identifier || !password) {
       res.status(400).json({ error: 'Gmail/Phone and password are required to confirm account deletion.' });
       return;
@@ -1667,42 +2019,79 @@ async function startServer() {
   });
 
   app.patch('/api/auth/profile', (req: Request, res: Response) => {
-    const { id, identifier, updates } = req.body as { id?: string; identifier?: string; updates?: Partial<User> };
-    if (!updates) {
+    const sessionUser = sessionDbUser(req);
+    if (!sessionUser) {
+      res.status(401).json({ error: 'প্রোফাইল বদলাতে আগে লগইন করুন।' });
+      return;
+    }
+    const { id, updates } = (req.body || {}) as { id?: string; updates?: Partial<User> };
+    if (!updates || typeof updates !== 'object') {
       res.status(400).json({ error: 'Missing profile updates' });
       return;
     }
-
-    const session = getAuthSession(req);
-    const isAdminSession = session?.role === 'admin' && session.email === ADMIN_EMAIL;
-    const safeUpdates: Partial<User> = { ...updates };
-    if (!isAdminSession) {
-      delete safeUpdates.role;
-      delete safeUpdates.permissions;
-      delete safeUpdates.commissionPercent;
-      delete safeUpdates.isDisabled;
-      delete safeUpdates.isApprovedAgent;
+    const targetId = id || sessionUser.id;
+    const admin = isAdminUser(sessionUser);
+    if (!admin && targetId !== sessionUser.id) {
+      res.status(403).json({ error: 'শুধু নিজের প্রোফাইল বদলানো যাবে।' });
+      return;
     }
-    let updatedUser: StoredUser | null = null;
-    store.users = store.users.map((u) => {
-      if ((id && u.id === id) || (identifier && u.identifier.toLowerCase() === identifier.toLowerCase())) {
-        const isOwner = u.identifier.toLowerCase() === ADMIN_EMAIL;
-        updatedUser = {
-          ...u,
-          ...safeUpdates,
-          role: isOwner ? 'admin' : u.role
-        };
-        return updatedUser;
+    const idx = store.users.findIndex((u) => u.id === targetId);
+    if (idx === -1) { res.status(404).json({ error: 'একাউন্ট পাওয়া যায়নি।' }); return; }
+    const cur = store.users[idx];
+    const next: StoredUser = { ...cur };
+    if (updates.name !== undefined) next.name = cleanStr(updates.name, 100) || cur.name;
+    if (updates.address !== undefined) next.address = cleanStr(updates.address, 300) || undefined;
+    if (updates.district !== undefined) next.district = cleanStr(updates.district, 80) || undefined;
+    if (updates.alternatePhone !== undefined) {
+      next.alternatePhone = isValidBdPhone(updates.alternatePhone || '')
+        ? normalizePhone(updates.alternatePhone || '') : undefined;
+    }
+    if (updates.avatar !== undefined) {
+      next.avatar = isSafeImageUrl(updates.avatar) ? updates.avatar.trim() : undefined;
+    }
+    if (updates.shopName !== undefined && (admin || cur.role === 'agent')) {
+      next.shopName = cleanStr(updates.shopName, 120) || undefined;
+    }
+    if (admin) {
+      if (updates.bkashNumber !== undefined) {
+        next.bkashNumber = isValidBdPhone(updates.bkashNumber || '') ? normalizePhone(updates.bkashNumber || '') : undefined;
       }
-      return u;
-    });
-
-    if (updatedUser) {
-      saveStore(store);
-      res.json({ ok: true, user: toPublicUser(updatedUser) });
-    } else {
-      res.json({ ok: true });
+      if (updates.nagadNumber !== undefined) {
+        next.nagadNumber = isValidBdPhone(updates.nagadNumber || '') ? normalizePhone(updates.nagadNumber || '') : undefined;
+      }
+      if (updates.commissionPercent !== undefined) next.commissionPercent = clampPercent(updates.commissionPercent);
+      if (updates.permissions !== undefined) next.permissions = sanitizePermissions(updates.permissions);
+      if (updates.isDisabled !== undefined && cur.identifier.toLowerCase() !== ADMIN_EMAIL) {
+        next.isDisabled = updates.isDisabled === true;
+      }
     }
+    // identifier, role, passwordHash, type, id, createdAt are never client-editable here.
+    store.users[idx] = next;
+    saveStore(store);
+    res.json({ ok: true, user: toPublicUser(next) });
+  });
+
+  app.post('/api/auth/change-password', (req: Request, res: Response) => {
+    const sessionUser = sessionDbUser(req);
+    if (!sessionUser) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    if (rateLimited(`chpw:${clientIp(req)}:${sessionUser.id}`, 5, 60 * 60_000)) { tooMany(res); return; }
+    const { currentPassword, newPassword } = (req.body || {}) as { currentPassword?: string; newPassword?: string };
+    if (!currentPassword || !newPassword || newPassword.length < 8 || newPassword.length > 200) {
+      res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' }); return;
+    }
+    const idx = store.users.findIndex((u) => u.id === sessionUser.id);
+    const cur = store.users[idx];
+    const envOk = cur.identifier.toLowerCase() === ADMIN_EMAIL && ADMIN_PASS_ENV &&
+      timingSafeStrEqual(currentPassword.trim(), ADMIN_PASS_ENV);
+    if (!envOk && !verifyPassword(currentPassword.trim(), cur.passwordHash)) {
+      res.status(401).json({ error: 'বর্তমান পাসওয়ার্ড ভুল হয়েছে।' }); return;
+    }
+    if (cur.identifier.toLowerCase() === ADMIN_EMAIL && ADMIN_PASS_ENV) {
+      res.status(409).json({ error: 'এডমিন পাসওয়ার্ড Render-এর ADMIN_DEFAULT_PASS থেকে বদলাতে হবে।' }); return;
+    }
+    store.users[idx] = { ...cur, passwordHash: hashPassword(newPassword.trim()) };
+    saveStore(store);
+    res.json({ ok: true });
   });
 
   // --- CREDIT BALANCE / WALLET API ---
@@ -1713,7 +2102,10 @@ async function startServer() {
   };
 
   app.get('/api/wallet', (req: Request, res: Response) => {
-    const walletKey = typeof req.query.walletKey === 'string' ? req.query.walletKey : 'guest-default';
+    const walletKey = typeof req.query.walletKey === 'string' ? req.query.walletKey : '';
+    if (!walletKey || !walletAccessOk(req, walletKey)) {
+      res.status(403).json({ error: 'এই ওয়ালেট দেখার অনুমতি নেই।' }); return;
+    }
     const wallet = getOrCreateWallet(store, walletKey);
     res.json({ ok: true, wallet });
   });
@@ -1726,6 +2118,10 @@ async function startServer() {
       return;
     }
 
+    if (!walletKey || !walletAccessOk(req, walletKey)) {
+      res.status(403).json({ error: 'এই ওয়ালেটে ক্রেডিট নেওয়ার অনুমতি নেই।' }); return;
+    }
+    if (rateLimited(`walletclaim:${clientIp(req)}`, 20, 60 * 60_000)) { tooMany(res); return; }
     const wallet = getOrCreateWallet(store, walletKey);
     if (wallet.claimedPromos.includes(promoId)) {
       res.status(409).json({ error: 'This promotional credit has already been claimed.', wallet });
@@ -1756,7 +2152,7 @@ async function startServer() {
       amount?: number;
       reason?: string;
     };
-    const numericAmount = Number(amount || 0);
+    const numericAmount = Math.max(-100000, Math.min(100000, Number(amount || 0)));
     if (!walletKey || !numericAmount) {
       res.status(400).json({ error: 'Wallet key and valid amount required.' });
       return;
@@ -1779,12 +2175,13 @@ async function startServer() {
   });
 
   // --- GUARANTEED REFUND CLAIMS API ---
-  app.get('/api/refunds', (_req: Request, res: Response) => {
-    res.json({ ok: true, refunds: store.refunds });
+  app.get('/api/refunds', (req: Request, res: Response) => {
+    res.json({ ok: true, refunds: visibleRefunds(req) });
   });
 
   app.post('/api/refunds', (req: Request, res: Response) => {
-    const incoming = req.body as Partial<RefundClaim>;
+    if (rateLimited(`refund:${clientIp(req)}`, 10, 60 * 60_000)) { tooMany(res); return; }
+    const incoming = (req.body || {}) as Partial<RefundClaim>;
     if (!incoming.orderId?.trim()) {
       res.status(400).json({ error: 'অর্ডার নম্বর দিন। রিফান্ডের জন্য অর্ডার নম্বর লাগবে।' });
       return;
@@ -1806,6 +2203,16 @@ async function startServer() {
       });
       return;
     }
+    if (!isValidBdPhone(incoming.customerPhone) ||
+        normalizePhone(incoming.customerPhone).slice(-10) !== normalizePhone(refundOrder.customerPhone).slice(-10)) {
+      res.status(403).json({ error: 'অর্ডারের মোবাইল নম্বরটি মিলছে না। অর্ডারে দেওয়া নম্বরটি দিন।' });
+      return;
+    }
+    if (store.refunds.some((r) => r.orderId.toLowerCase() === refundOrder.id.toLowerCase() &&
+        (r.status === 'pending' || r.status === 'approved'))) {
+      res.status(409).json({ error: 'এই অর্ডারের জন্য আগেই রিফান্ড আবেদন করা হয়েছে।' });
+      return;
+    }
     // Refund rule: customer receives product price minus 30% (70%)
     const refundProductPrice = Math.max(0, Math.round(refundOrder.productPrice || refundOrder.totalAmount || 0));
     const refundDeduction = Math.round(refundProductPrice * 0.3);
@@ -1814,11 +2221,12 @@ async function startServer() {
     const claim: RefundClaim = {
       id: `RFD-${Date.now().toString().slice(-6)}`,
       orderId: incoming.orderId.trim(),
-      customerName: incoming.customerName?.trim() || 'Customer',
-      customerPhone: incoming.customerPhone.trim(),
-      walletKey: normalizeWalletKey(incoming.walletKey || incoming.customerPhone),
-      issueType: incoming.issueType || 'damaged',
-      description: incoming.description.trim(),
+      customerName: refundOrder.customerName,
+      customerPhone: normalizePhone(incoming.customerPhone),
+      walletKey: normalizeWalletKey(refundOrder.customerPhone),
+      issueType: ['damaged', 'wrong_item', 'not_delivered', 'quality_issue', 'other'].includes(incoming.issueType || '')
+        ? incoming.issueType! : 'other',
+      description: cleanStr(incoming.description, 1000),
       requestedAmount: refundPayable,
       productPrice: refundProductPrice,
       deductionAmount: refundDeduction,
@@ -1842,14 +2250,22 @@ async function startServer() {
       refundCreditAmount?: number;
     };
 
+    if (status && !['pending', 'approved', 'rejected', 'resolved'].includes(status)) {
+      res.status(400).json({ error: 'ভুল স্ট্যাটাস।' }); return;
+    }
     let updatedClaim: RefundClaim | null = null;
+    let previousStatus: RefundClaim['status'] | null = null;
     store.refunds = store.refunds.map((c) => {
       if (c.id !== id) return c;
+      previousStatus = c.status;
+      const cap = Math.max(0, c.refundAmount ?? c.requestedAmount ?? 0);
       updatedClaim = {
         ...c,
         status: status || c.status,
-        adminNote: adminNote !== undefined ? adminNote : c.adminNote,
-        refundCreditAmount: refundCreditAmount !== undefined ? refundCreditAmount : c.refundCreditAmount
+        adminNote: adminNote !== undefined ? cleanStr(adminNote, 500) : c.adminNote,
+        refundCreditAmount: refundCreditAmount !== undefined
+          ? Math.max(0, Math.min(cap, Math.round(Number(refundCreditAmount) || 0)))
+          : c.refundCreditAmount
       };
       return updatedClaim;
     });
@@ -1861,13 +2277,14 @@ async function startServer() {
 
     // If approved with credit refund amount, immediately credit customer wallet
     const claimRef = updatedClaim as RefundClaim;
-    if (claimRef.status === 'approved' && refundCreditAmount && refundCreditAmount > 0) {
+    const creditNow = claimRef.refundCreditAmount || 0;
+    if (claimRef.status === 'approved' && previousStatus !== 'approved' && previousStatus !== 'resolved' && creditNow > 0) {
       const wallet = getOrCreateWallet(store, claimRef.walletKey);
-      wallet.balance += Number(refundCreditAmount);
+      wallet.balance += creditNow;
       wallet.transactions.unshift({
         id: `TXN-${Date.now()}`,
         type: 'credit',
-        amount: Number(refundCreditAmount),
+        amount: creditNow,
         reason: `Guaranteed Refund Payout (#${claimRef.orderId})`,
         orderId: claimRef.orderId,
         createdAt: new Date().toISOString()
@@ -1916,7 +2333,23 @@ async function startServer() {
 
     store.supportConfig = {
       ...store.supportConfig,
-      ...config,
+      enabled: config.enabled !== undefined ? config.enabled === true : store.supportConfig.enabled,
+      agentName: cleanStr(config.agentName, 80) || store.supportConfig.agentName,
+      greetingBn: config.greetingBn !== undefined ? cleanStr(config.greetingBn, 500) : store.supportConfig.greetingBn,
+      greetingEn: config.greetingEn !== undefined ? cleanStr(config.greetingEn, 500) : store.supportConfig.greetingEn,
+      customInstructions: config.customInstructions !== undefined
+        ? cleanStr(config.customInstructions, 2000) : store.supportConfig.customInstructions,
+      supportPhone: config.supportPhone !== undefined
+        ? (isValidBdPhone(config.supportPhone) ? normalizePhone(config.supportPhone) : store.supportConfig.supportPhone)
+        : store.supportConfig.supportPhone,
+      supportWhatsapp: config.supportWhatsapp !== undefined
+        ? cleanStr(config.supportWhatsapp, 20).replace(/\D/g, '') : store.supportConfig.supportWhatsapp,
+      bkashNumber: config.bkashNumber !== undefined
+        ? (isValidBdPhone(config.bkashNumber || '') ? normalizePhone(config.bkashNumber || '') : undefined)
+        : store.supportConfig.bkashNumber,
+      nagadNumber: config.nagadNumber !== undefined
+        ? (isValidBdPhone(config.nagadNumber || '') ? normalizePhone(config.nagadNumber || '') : undefined)
+        : store.supportConfig.nagadNumber,
       publicSiteUrl: sanitizedPublicUrl,
       updatedAt: new Date().toISOString()
     };
@@ -1937,10 +2370,11 @@ async function startServer() {
       };
     };
 
-    if (!message || !message.trim()) {
-      res.status(400).json({ error: 'Message text is required.' });
+    if (!message || !message.trim() || message.length > 1000) {
+      res.status(400).json({ error: 'Message text is required (max 1000 characters).' });
       return;
     }
+    if (rateLimited(`chat:${clientIp(req)}`, 60, 10 * 60_000)) { tooMany(res); return; }
 
     const cfg = store.supportConfig;
     if (!cfg.enabled) {
@@ -2416,15 +2850,28 @@ export class ErrorOverlay {}
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, {
+      dotfiles: 'deny',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+      }
+    }));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
-  app.listen(PORT, HOST, () => {
+  app.use((err: unknown, _req: Request, res: Response, _next: (e?: unknown) => void) => {
+    console.error('Unhandled error:', err instanceof Error ? err.message : 'unknown');
+    if (!res.headersSent) res.status(500).json({ error: 'সার্ভারে সমস্যা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।' });
+  });
+
+  const httpServer = app.listen(PORT, HOST, () => {
     console.log(`Market places server running on http://${HOST}:${PORT}`);
   });
+  httpServer.headersTimeout = 30000;
+  httpServer.requestTimeout = 60000;
+  httpServer.keepAliveTimeout = 5000;
 }
 
 startServer().catch((err) => {

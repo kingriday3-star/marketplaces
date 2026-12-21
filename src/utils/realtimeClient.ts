@@ -41,8 +41,11 @@ export function getWalletKey(currentUser: User | null): string {
   }
   if (typeof window !== 'undefined') {
     let existing = localStorage.getItem(GUEST_WALLET_STORAGE_KEY);
-    if (!existing) {
-      existing = `guest-${Math.random().toString(36).slice(2, 10)}`;
+    if (!existing || !/^guest-[A-Za-z0-9_-]{20,}$/.test(existing)) {
+      const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID().replace(/-/g, '')
+        : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+      existing = `guest-${rand}`;
       try {
         localStorage.setItem(GUEST_WALLET_STORAGE_KEY, existing);
       } catch {}
@@ -54,7 +57,7 @@ export function getWalletKey(currentUser: User | null): string {
 
 export async function fetchBootstrapState(): Promise<BootstrapPayload | null> {
   try {
-    const res = await fetch('/api/bootstrap', { cache: 'no-store' });
+    const res = await fetch('/api/bootstrap', { cache: 'no-store', headers: authHeaders(), credentials: 'same-origin' });
     if (!res.ok) return null;
     return (await res.json()) as BootstrapPayload;
   } catch {
@@ -65,7 +68,9 @@ export async function fetchBootstrapState(): Promise<BootstrapPayload | null> {
 export async function fetchWallet(walletKey: string): Promise<WalletAccount | null> {
   try {
     const res = await fetch(`/api/wallet?walletKey=${encodeURIComponent(walletKey)}`, {
-      cache: 'no-store'
+      cache: 'no-store',
+      headers: authHeaders(),
+      credentials: 'same-origin'
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -82,7 +87,8 @@ export async function claimPromoCredit(
   try {
     const res = await fetch('/api/wallet/claim', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
+      credentials: 'same-origin',
       body: JSON.stringify({ walletKey, promoId })
     });
     const data = await res.json();
@@ -121,7 +127,8 @@ export async function submitRefundClaim(
   try {
     const res = await fetch('/api/refunds', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
     const data = await res.json();

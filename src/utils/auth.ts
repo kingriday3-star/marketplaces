@@ -339,3 +339,25 @@ export async function deleteAccountOnServer(
     return { ok: false, error: 'Network error while deleting account' };
   }
 }
+
+export async function changePasswordOnServer(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = getAuthToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || 'পাসওয়ার্ড বদলানো যায়নি।' };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না।' };
+  }
+}

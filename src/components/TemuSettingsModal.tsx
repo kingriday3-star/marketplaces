@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { SupportedLanguage, LANGUAGES, resolveBaseLang, t } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
-import { deleteAccountOnServer } from '../utils/auth';
+import { deleteAccountOnServer, changePasswordOnServer } from '../utils/auth';
 import { getStoreBaseUrl } from '../utils/storeUrl';
 
 interface TemuSettingsModalProps {
@@ -53,6 +53,10 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [curPassword, setCurPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwError, setPwError] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
 
   if (!isOpen) return null;
 
@@ -347,6 +351,16 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
 
+          {currentUser && (
+            <button
+              onClick={() => { setCurPassword(''); setNewPassword(''); setPwError(''); setActiveSubModal('change_password'); }}
+              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <span>{isBn ? '🔒 পাসওয়ার্ড বদলান' : '🔒 Change password'}</span>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+          )}
+
           {currentUser && !isAdmin && (
             <button
               onClick={() => {
@@ -381,10 +395,43 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <h3 className="text-sm font-black text-slate-900 dark:text-white capitalize">
               {activeSubModal === 'delete_account'
                 ? isBn ? 'অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলুন' : 'Delete Account Permanently'
+                : activeSubModal === 'change_password'
+                ? isBn ? 'পাসওয়ার্ড বদলান' : 'Change Password'
                 : activeSubModal}
             </h3>
 
-            {activeSubModal === 'delete_account' ? (
+            {activeSubModal === 'change_password' ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {isBn ? 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের দিন। পাসওয়ার্ড কাউকে বলবেন না।' : 'New password must be at least 8 characters. Never share your password.'}
+                </p>
+                <input type="password" value={curPassword} onChange={(e) => { setCurPassword(e.target.value); setPwError(''); }}
+                  placeholder={isBn ? 'বর্তমান পাসওয়ার্ড' : 'Current password'}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <input type="password" value={newPassword} onChange={(e) => { setNewPassword(e.target.value); setPwError(''); }}
+                  placeholder={isBn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New password (at least 8 characters)'}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                {pwError && <p className="text-xs font-bold text-red-600 dark:text-red-400">{pwError}</p>}
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setActiveSubModal(null)}
+                    className="flex-1 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs rounded-xl cursor-pointer">
+                    {isBn ? 'বাতিল' : 'Cancel'}
+                  </button>
+                  <button type="button" disabled={pwBusy || !curPassword || newPassword.length < 8}
+                    onClick={async () => {
+                      setPwBusy(true); setPwError('');
+                      const res = await changePasswordOnServer(curPassword, newPassword);
+                      setPwBusy(false);
+                      if (!res.ok) { setPwError(res.error || 'Failed'); return; }
+                      setActiveSubModal(null);
+                      showToast(isBn ? '✅ পাসওয়ার্ড বদলানো হয়েছে' : '✅ Password changed');
+                    }}
+                    className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs rounded-xl cursor-pointer">
+                    {pwBusy ? '...' : isBn ? 'পাসওয়ার্ড বদলান' : 'Change Password'}
+                  </button>
+                </div>
+              </div>
+            ) : activeSubModal === 'delete_account' ? (
               <div className="space-y-3">
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {isBn

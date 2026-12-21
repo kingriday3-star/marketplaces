@@ -900,7 +900,7 @@ export default function App() {
       disconnectSSE();
       unsubscribe();
     };
-  }, []);
+  }, [currentUser?.id]);
 
   const handleLogout = () => {
     setCurrentUser(null);
@@ -1743,6 +1743,16 @@ export default function App() {
           <p>{language === 'bn' ? 'বাংলাদেশের অনলাইন শপিং — ক্যাশ অন ডেলিভারি সারাদেশে।' : 'Online shopping in Bangladesh — cash on delivery nationwide.'}</p>
           <p>{language === 'bn' ? 'যোগাযোগ: support@market-places.ai.studio' : 'Contact: support@market-places.ai.studio'}</p>
           <p>{language === 'bn' ? 'পণ্যে সমস্যা হলে ডেলিভারির সময় চেক করে রিটার্ন করুন।' : 'Please check your product at delivery; returns accepted for damaged or wrong items.'}</p>
+          <p className="mt-1">🔒 {language === 'bn'
+            ? 'নিরাপদ কেনাকাটা: আপনার ফোন নম্বর ও ঠিকানা অন্য কাস্টমার দেখতে পায় না। বিকাশ/নগদ PIN বা OTP কাউকে দেবেন না — দোকানের কর্মীও কখনো চাইবে না।'
+            : 'Safe shopping: other customers cannot see your phone or address. Never share your bKash/Nagad PIN or OTP with anyone — our staff will never ask.'}</p>
+          <p>{language === 'bn'
+            ? 'রিফান্ড: অর্ডার নম্বর ও সমস্যা লিখে আবেদন করুন, পণ্যের দামের ৩০% কম ফেরত পাবেন।'
+            : 'Refunds: apply with your order number and the problem; you receive the product price minus 30%.'}</p>
+          <p className="mt-1 space-x-3">
+            <a className="underline font-semibold" href="/privacy-policy">{language === 'bn' ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}</a>
+            <a className="underline font-semibold" href="/terms">{language === 'bn' ? 'শর্তাবলী' : 'Terms'}</a>
+          </p>
         </footer>
 
       </main>
