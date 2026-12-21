@@ -112,6 +112,11 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
     (c) => c.walletKey === walletKey || (currentUser && c.customerPhone === currentUser.identifier)
   );
 
+  const selectedOrder = orders.find((o) => o.id.toLowerCase() === orderId.trim().toLowerCase());
+  const refundProductPrice = selectedOrder ? Math.round(selectedOrder.productPrice || selectedOrder.totalAmount || 0) : 0;
+  const refundDeduction = Math.round(refundProductPrice * 0.3);
+  const refundPayable = refundProductPrice - refundDeduction;
+
   const savePrivacyPrefs = (next: { orderUpdatesOptIn: boolean; promoAlertsOptIn: boolean; gpsAssistOptIn: boolean }) => {
     try {
       localStorage.setItem(PRIVACY_PREF_KEY, JSON.stringify(next));
@@ -123,7 +128,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
   const handleSelectOrder = (ord: Order) => {
     setOrderId(ord.id);
     if (!customerPhone) setCustomerPhone(ord.customerPhone);
-    setRequestedAmount(String(ord.totalAmount));
+    setRequestedAmount(String(Math.round((ord.productPrice || ord.totalAmount) * 0.7)));
   };
 
   const handleSubmitRefund = async (e: React.FormEvent) => {
@@ -142,6 +147,15 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
       return;
     }
 
+    if (orders.length > 0 && !selectedOrder) {
+      setClaimError(
+        isBn
+          ? 'এই অর্ডার নম্বরটি পাওয়া যায়নি। অর্ডার নম্বর ঠিক করে আবার দিন (যেমন: ORD-123456)।'
+          : 'Order number not found. Please check and try again (e.g. ORD-123456).'
+      );
+      return;
+    }
+
     setSubmitting(true);
     const res = await submitRefundClaim({
       orderId: orderId.trim(),
@@ -150,7 +164,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
       walletKey,
       issueType,
       description: description.trim(),
-      requestedAmount: Number(requestedAmount || 0)
+      requestedAmount: refundPayable
     });
     setSubmitting(false);
 
@@ -409,19 +423,19 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                   {
                     titleBn: 'ক্ষতিগ্রস্ত বা ত্রুটিপূর্ণ পণ্য',
                     titleEn: 'Damaged / Defective',
-                    subBn: '১০০% ফ্রি রিপ্লেসমেন্ট বা ফুল রিফান্ড',
-                    subEn: '100% Instant Credit or Free Replacement'
+                    subBn: 'দামের ৩০% বাদ দিয়ে ৭০% রিফান্ড',
+                    subEn: 'Refund = price minus 30% (70% back)'
                   },
                   {
                     titleBn: 'ভুল পণ্য বা সাইজ',
                     titleEn: 'Wrong Item Received',
-                    subBn: 'কোনো চার্জ ছাড়াই ফ্রি রিটার্ন পিকআপ',
+                    subBn: 'অর্ডার নম্বর ও সমস্যা লিখে আবেদন করুন',
                     subEn: 'Free Pickup & Instant Refund'
                   },
                   {
                     titleBn: 'পণ্য না পৌঁছালে',
                     titleEn: 'Item Not Delivered',
-                    subBn: 'নির্ধারিত সময়ে না পেলে সম্পূর্ণ টাকা ফেরত',
+                    subBn: 'অর্ডার নম্বর দিয়ে রিফান্ড আবেদন করুন',
                     subEn: 'Full Guarantee Backed to Wallet'
                   }
                 ].map((item, i) => (
@@ -547,22 +561,27 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                      {isBn ? 'দাবিকৃত রিফান্ড পরিমাণ' : 'Refund Amount'}
+                      {isBn ? 'রিফান্ডের হিসাব (দামের ৩০% বাদ)' : 'Refund calculation (price minus 30%)'}
                     </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={requestedAmount}
-                      onChange={(e) => setRequestedAmount(e.target.value)}
-                      placeholder="500"
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none focus:border-emerald-500"
-                    />
+                    <div className="px-3 py-2 text-xs bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl space-y-0.5">
+                      {selectedOrder ? (
+                        <>
+                          <div>{isBn ? 'পণ্যের দাম' : 'Product price'}: <strong>{formatMoney(refundProductPrice, language)}</strong></div>
+                          <div>{isBn ? '৩০% বাদ' : '30% deduction'}: <strong>-{formatMoney(refundDeduction, language)}</strong></div>
+                          <div className="text-emerald-700 dark:text-emerald-300 font-black">
+                            {isBn ? 'আপনি রিফান্ড পাবেন' : 'You will receive'}: {formatMoney(refundPayable, language)}
+                          </div>
+                        </>
+                      ) : (
+                        <div>{isBn ? 'অর্ডার নম্বর দিলে হিসাব দেখা যাবে। যেমন: দাম ১০০০৳ হলে রিফান্ড ৭০০৳।' : 'Enter your order number to see the calculation. E.g. 1000৳ price → 700৳ refund.'}</div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    {isBn ? 'বিস্তারিত সমস্যা লিখুন *' : 'Describe the issue *'}
+                    {isBn ? 'রিফান্ড কেনো চান? কি সমস্যা হয়েছে লিখুন *' : 'Why do you want a refund? Describe the problem *'}
                   </label>
                   <textarea
                     rows={2}
@@ -570,7 +589,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder={
                       isBn
-                        ? 'আপনার পণ্যের কী সমস্যা হয়েছে তা সংক্ষেপে লিখুন...'
+                        ? 'কি সমস্যা হয়েছে লিখুন — যেমন: পণ্য ভাঙা এসেছে, ভুল পণ্য এসেছে...'
                         : 'Briefly explain the issue with your order...'
                     }
                     className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl outline-none focus:border-emerald-500"
