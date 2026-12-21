@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import type { Product, Order, User, OrderLocation } from '../types';
+import type { Product, Order, User, OrderLocation, SellerPaymentInfo } from '../types';
+import { buildPaymentGroups } from '../utils/paymentSplits';
+import { PaymentSplitNotice } from './PaymentSplitNotice';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
 import { DISTRICTS } from '../data/initialProducts';
 import {
@@ -50,6 +52,7 @@ interface QuickOrderModalProps {
   isOnline?: boolean;
   bkashNumber?: string;
   nagadNumber?: string;
+  sellers?: SellerPaymentInfo[];
   language?: SupportedLanguage;
 }
 
@@ -65,6 +68,7 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   isOnline = true,
   bkashNumber = '01700-000000',
   nagadNumber = '01700-000000',
+  sellers = [],
   language = 'bn'
 }) => {
   const maxStock = typeof product.stockLeft === 'number' ? product.stockLeft : undefined;
@@ -654,35 +658,17 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
 
             {(paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
               <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800 p-2 rounded-lg">
-                  <div>
-                    <div className="text-[10px] text-slate-500 font-semibold">
-                      {paymentMethod === 'bkash'
-                        ? isBn
-                          ? 'আমাদের বিকাশ পার্সোনাল/মার্চেন্ট নম্বর:'
-                          : 'Store bKash Number:'
-                        : isBn
-                        ? 'আমাদের নগদ পার্সোনাল/মার্চেন্ট নম্বর:'
-                        : 'Store Nagad Number:'}
-                    </div>
-                    <div className="font-mono font-black text-sm text-slate-900 dark:text-white">
-                      {activeMerchantNumber}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyPayNumber}
-                    className="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-white rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedPayNum ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedPayNum ? (isBn ? 'কপিড' : 'Copied') : isBn ? 'কপি' : 'Copy'}</span>
-                  </button>
-                </div>
-
+                <PaymentSplitNotice
+                  groups={buildPaymentGroups([{ product, quantity }], sellers, bkashNumber, nagadNumber)}
+                  method={paymentMethod}
+                  shopBkash={bkashNumber}
+                  shopNagad={nagadNumber}
+                  isBn={isBn}
+                />
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                   {isBn
-                    ? `উপরের নম্বরে মোট ${formatTaka(totalAmount, language)} Send Money করে আপনার নম্বর ও TrxID নিচে দিন:`
-                    : `Send ${formatTaka(totalAmount, language)} to the number above, then enter your sender number & TrxID:`}
+                    ? `উপরের হিসাব মতো টাকা Send Money করে আপনার নম্বর ও TrxID নিচে দিন (মোট ${formatTaka(totalAmount, language)}):`
+                    : `Send money as shown above (total ${formatTaka(totalAmount, language)}), then enter your sender number & TrxID:`}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
