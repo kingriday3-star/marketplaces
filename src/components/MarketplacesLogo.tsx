@@ -1,5 +1,5 @@
 import React from 'react';
-import { useCountry } from '../utils/country';
+import { useCountry, countryFlag } from '../utils/country';
 
 interface LogoProps {
   className?: string;
@@ -45,7 +45,7 @@ export const MarketplacesLogo: React.FC<LogoProps> = ({
           }`}>
             <span>Market</span>
             <span className={inverted ? 'text-amber-200' : 'text-[#fb7701]'}>places</span>
-            <span className={`${currentSize.sub} font-black ${inverted ? 'text-white/70' : 'text-slate-400'}`}>{country}</span>
+            <span className={`${currentSize.sub} font-black ${inverted ? 'text-white/70' : 'text-slate-400'}`}>{countryFlag(country)} {country}</span>
           </div>
           <span className={`${currentSize.sub} font-semibold tracking-wide ${
             inverted ? 'text-white/80' : 'text-slate-400 dark:text-slate-400'

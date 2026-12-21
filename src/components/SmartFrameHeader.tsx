@@ -120,7 +120,7 @@ export const SmartFrameHeader: React.FC<SmartFrameHeaderProps> = ({
         {/* Right Controls: Language + Theme + Brightness + Download */}
         <div className="flex items-center gap-2">
           
-          {/* Multi-Country Language Switcher Dropdown */}
+          {/* Language Switcher Dropdown */}
           <div className="relative">
             <button
               onClick={() => {
@@ -130,7 +130,7 @@ export const SmartFrameHeader: React.FC<SmartFrameHeaderProps> = ({
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium rounded-lg transition-colors text-slate-200"
               title="ভাষা পরিবর্তন করুন"
             >
-              <span className="text-sm">{currentLang.flag}</span>
+              <Globe className="w-4 h-4" aria-hidden="true" />
               <span className="hidden md:inline">{currentLang.nativeName}</span>
               <ChevronDown className="w-3 h-3 text-slate-400" />
             </button>
@@ -138,7 +138,7 @@ export const SmartFrameHeader: React.FC<SmartFrameHeaderProps> = ({
             {isLangMenuOpen && (
               <div className="absolute right-0 top-full mt-1.5 w-48 bg-slate-800 border border-slate-700 rounded-xl shadow-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-700">
-                  দেশ ও ভাষা নির্বাচন করুন
+                  ভাষা নির্বাচন করুন
                 </div>
                 <div className="max-h-60 overflow-y-auto py-1">
                   {LANGUAGES.map((lang) => (
@@ -153,7 +153,7 @@ export const SmartFrameHeader: React.FC<SmartFrameHeaderProps> = ({
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        <span className="text-base">{lang.flag}</span>
+                        <Globe className="w-4 h-4 text-slate-400" aria-hidden="true" />
                         <span>{lang.nativeName}</span>
                       </span>
                       <span className="text-[10px] text-slate-400">{lang.name}</span>

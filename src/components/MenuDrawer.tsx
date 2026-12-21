@@ -407,7 +407,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       <span>{t('selectLanguageLabel', language)}</span>
                     </div>
                     <span className="text-[11px] text-[#fb7701] font-bold">
-                      {activeLangObj.flag} {activeLangObj.nativeName}
+                      🌐 {activeLangObj.nativeName}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-1">

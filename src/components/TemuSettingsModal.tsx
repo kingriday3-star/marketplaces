@@ -289,7 +289,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             onClick={onOpenLanguageSelector}
             className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
-            <span>{isBn ? 'মুদ্রা (Currency)' : isAr ? 'العملة' : 'Currency'}</span>
+            <span>{isBn ? 'দোকানের মুদ্রা (Shop currency)' : isAr ? 'عملة المتجر' : 'Shop currency'}</span>
             <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
               <span className="font-bold text-[#fb7701]">
                 {activeLangObj.currency} ({activeLangObj.currencySymbol})

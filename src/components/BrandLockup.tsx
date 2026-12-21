@@ -1,5 +1,5 @@
 import React from 'react';
-import { useCountry, countryName } from '../utils/country';
+import { useCountry, countryName, countryFlag } from '../utils/country';
 
 interface BrandLockupProps {
   size?: 'sm' | 'md' | 'lg';
@@ -31,7 +31,7 @@ export const BrandLockup: React.FC<BrandLockupProps> = ({
         Market<span className="text-[#fb7701]">places</span>
       </span>
       <span className={`${sizes.code} font-black tracking-wide leading-none ${inverted ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
-        {country}
+        {countryFlag(country)} {country}
       </span>
     </span>
   );

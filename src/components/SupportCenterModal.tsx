@@ -354,7 +354,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                       className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-orange-50 dark:hover:bg-slate-750 cursor-pointer ${supportLang === l.code ? 'text-[#fb7701] font-black bg-orange-50/70' : 'text-slate-700 dark:text-slate-200 font-medium'}`}
                     >
                       <span className="flex items-center gap-2 truncate">
-                        <span className="text-sm shrink-0">{l.flag}</span>
+                        <Globe className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />
                         <span className="truncate">{l.nativeName}</span>
                         <span className="text-[10px] text-slate-400 truncate">{l.name}</span>
                       </span>

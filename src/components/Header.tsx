@@ -447,7 +447,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full bg-slate-100 hover:bg-orange-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-[#fb7701] text-xs font-bold transition-all cursor-pointer border border-slate-200 dark:border-slate-700 active:scale-95 shadow-2xs"
                 title={t('langChange', language)}
               >
-                <span className="text-xs leading-none">{activeLangObj.flag}</span>
+                <Globe className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="text-[11px] font-extrabold uppercase">
                   {baseLang.toUpperCase()}
                 </span>
@@ -476,7 +476,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }`}
                       >
                         <span className="flex items-center gap-2 truncate">
-                          <span className="text-sm shrink-0">{l.flag}</span>
+                          <Globe className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />
                           <span className="truncate">{l.nativeName}</span>
                         </span>
                         {language === l.code && <Check className="w-3.5 h-3.5 text-[#fb7701] shrink-0" />}

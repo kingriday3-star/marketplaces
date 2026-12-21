@@ -141,16 +141,23 @@ export function useCountry(): string {
   useEffect(() => {
     const refresh = () => setCountry(getInitialCountry());
     window.addEventListener(COUNTRY_EVENT, refresh);
+    window.addEventListener('storage', refresh);
     if (!getManualCountry() && !detectionStarted) {
       detectionStarted = true;
       detectFromServer().then((code) => {
         if (code && !getManualCountry()) {
           try { localStorage.setItem(DETECTED_KEY, code); } catch { /* ignore */ }
           setCountry(code);
+          // Notify every other component so logo, flag and Settings all
+          // switch to the same country at the same moment.
+          try { window.dispatchEvent(new CustomEvent(COUNTRY_EVENT)); } catch { /* ignore */ }
         }
       });
     }
-    return () => window.removeEventListener(COUNTRY_EVENT, refresh);
+    return () => {
+      window.removeEventListener(COUNTRY_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
   }, []);
 
   return country;
