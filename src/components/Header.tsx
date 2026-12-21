@@ -472,7 +472,7 @@ export const Header: React.FC<HeaderProps> = ({
                       >
                         <span className="flex items-center gap-2 truncate">
                           <Globe className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-                          <span className="truncate">{l.nativeName}</span>
+                          <span data-no-translate className="truncate">{l.nativeName}</span>
                         </span>
                         {language === l.code && <Check className="w-3.5 h-3.5 text-[#fb7701] shrink-0" />}
                       </button>

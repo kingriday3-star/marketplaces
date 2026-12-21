@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft, ShieldCheck, Lock, UserCheck, ShoppingCart, Search, Globe,
   ChevronRight, ThumbsUp, ThumbsDown, AlertTriangle, MailWarning, MessageSquareWarning,
   Flag, Headphones, CheckCircle2
 } from 'lucide-react';
 import { User } from '../types';
+import { getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
 import { useSubLayerBack } from '../utils/useBackNavigation';
 
 interface Props {
@@ -153,8 +154,13 @@ const REPORT_TYPES = [
 
 export const SafetyCenterModal: React.FC<Props> = ({ isOpen, onClose, currentUser, onOpenSupport, onOpenHelpArticles, onOpenAccountSecurity }) => {
   const [lang, setLang] = useState<string>(() => {
-    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+    try { return getSavedLanguage().split('-')[0]; } catch { return 'en'; }
   });
+  useEffect(() => {
+    const onLang = (e: Event) => setLang(((e as CustomEvent<string>).detail || 'en').split('-')[0]);
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
   const bn = lang === 'bn';
   const [articleId, setArticleId] = useState<string | null>(null);
   const [reportType, setReportType] = useState<string | null>(null);
@@ -173,7 +179,7 @@ export const SafetyCenterModal: React.FC<Props> = ({ isOpen, onClose, currentUse
   const toggleLang = () => {
     const next = bn ? 'en' : 'bn';
     setLang(next);
-    try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ }
+    try { saveLanguage(next); } catch { /* ignore */ }
   };
 
   const submitReport = async (e: React.FormEvent) => {

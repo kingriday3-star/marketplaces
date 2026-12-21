@@ -49,7 +49,7 @@ import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/
 import { getCartItemKey } from './utils/checkout';
 import { parseDeepLinkFromLocation } from './utils/storeUrl';
 import { formatTaka, toBengaliNumber } from './utils/bengali';
-import { SupportedLanguage, getSavedLanguage, saveLanguage, t, getProductTitle, isRtlLanguage, getBadgeLabel } from './utils/i18n';
+import { SupportedLanguage, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT, t, getProductTitle, isRtlLanguage, getBadgeLabel } from './utils/i18n';
 import { useBackNavigation, ModalKey, NavTabKey } from './utils/useBackNavigation';
 import { broadcastNewOrder, broadcastOrderUpdate, broadcastProductsUpdate, subscribeToNewOrders, playOrderAlertSound } from './utils/orderAlert';
 import {
@@ -111,6 +111,9 @@ export default function App() {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = language;
       document.documentElement.dir = isRtlLanguage(language) ? 'rtl' : 'ltr';
+      document.title = language.split('-')[0] === 'bn'
+        ? 'Market places | অনলাইন দোকান বাংলাদেশ — ক্যাশ অন ডেলিভারি, বিকাশ পেমেন্ট'
+        : 'Market places | Online Shop Bangladesh — Cash on Delivery, bKash Payment';
     }
   }, [language]);
 
@@ -118,6 +121,17 @@ export default function App() {
     setLanguage(newLang);
     saveLanguage(newLang);
   };
+
+  // Keep the whole app in sync when language is changed from
+  // support / settings / profile toggles.
+  useEffect(() => {
+    const onLang = (e: Event) => {
+      const code = (e as CustomEvent<string>).detail;
+      if (code) setLanguage(code as SupportedLanguage);
+    };
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
 
   const handleThemeToggle = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -289,9 +303,8 @@ export default function App() {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setIsOnline(false);
     } else {
-      // A slow first probe (free-host cold start) is not proof of being offline.
       testLiveInternetConnection().then((connected) => {
-        if (connected) setIsOnline(true);
+        setIsOnline(connected);
       });
     }
 
@@ -316,10 +329,6 @@ export default function App() {
     const interval = setInterval(() => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOnline(false);
-      } else {
-        testLiveInternetConnection().then((connected) => {
-          if (connected) setIsOnline(true);
-        });
       }
     }, 15000);
 
@@ -881,15 +890,15 @@ export default function App() {
     enabled: true,
     agentName: 'Market places AI Assistant',
     greetingBn:
-      'আসসালামু আলাইকুম! আমি Market places সহকারী। পণ্য, দাম, ডেলিভারি, অর্ডার বা রিফান্ড নিয়ে প্রশ্ন করুন।',
+      'হ্যালো! আমি Market places Support Assistant। আপনার অর্ডার ট্র্যাকিং, ডেলিভারি গ্যারান্টি, রিফান্ড ক্লেইম বা ওয়ালেট ক্রেডিট সম্পর্কে যেকোনো প্রশ্ন করুন।',
     greetingEn:
-      'Hello! I am the Market places assistant. Ask me about products, prices, delivery, orders or refunds.',
+      'Hello! I am Market places Support Assistant. Ask me anything about order tracking, delivery guarantee, refund claims, or wallet credits.',
     customInstructions:
-      'Respond politely in the customer language. Delivery usually 24-48h inside Dhaka, 2-4 working days nationwide. Refund = product price minus 30% after approval with order number. Never expose admin credentials, never ask PIN/OTP.',
-    supportPhone: '',
-    supportWhatsapp: '',
-    bkashNumber: '',
-    nagadNumber: '',
+      'Always respond politely, honor nationwide 24-72h COD delivery guarantee, 50-day refund policy, and never expose admin credentials.',
+    supportPhone: '+880 1700-000000',
+    supportWhatsapp: '+880 1700-000000',
+    bkashNumber: '01700-000000',
+    nagadNumber: '01700-000000',
     updatedAt: new Date().toISOString()
   });
 
@@ -1048,6 +1057,13 @@ export default function App() {
     setCurrentUserSession(null);
   };
 
+  const handleClaimFreeGift = async (): Promise<boolean> => {
+    const res = await claimPromoCredit(walletKey, 'FREE_GIFT_50');
+    if (res.wallet) {
+      setWallet(res.wallet);
+    }
+    return res.ok;
+  };
 
   const handleUpdateRefundClaim = async (
     claimId: string,
@@ -1896,6 +1912,10 @@ export default function App() {
           goToTab('home');
         }}
         onOpenSearch={openSearchModal}
+        onClaimFreeGift={() => {
+          void handleClaimFreeGift();
+          goToTab('you');
+        }}
         language={language}
       />
     </div>
@@ -1921,7 +1941,9 @@ export default function App() {
         onOpenDownload={openDownloadModal}
         onOpenWallet={() => openMessages('wallet')}
         onOpenSupportCenter={openSupportCenter}
+        onClaimFreeGift={handleClaimFreeGift}
         walletBalance={wallet?.balance || 0}
+        freeGiftClaimed={Boolean(wallet?.claimedPromos?.includes('FREE_GIFT_50'))}
         wishlistCount={wishlistIds.length}
         wishlistIds={wishlistIds}
         onToggleWishlist={toggleWishlist}

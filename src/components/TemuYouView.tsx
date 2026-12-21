@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { User, Order, Product } from '../types';
 import {
   Headphones,
@@ -22,7 +22,7 @@ import {
   Smartphone
 } from 'lucide-react';
 import { ProductGridCard } from './ProductGridCard';
-import { SupportedLanguage, LANGUAGES, t, resolveBaseLang } from '../utils/i18n';
+import { SupportedLanguage, LANGUAGES, t, resolveBaseLang, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { BrandLockup } from './BrandLockup';
@@ -136,8 +136,13 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
   // Guest profile before sign-up (English first, like Support; Bengali available)
   const [guestLang, setGuestLang] = useState<string>(() => {
-    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+    try { return getSavedLanguage().split('-')[0]; } catch { return 'en'; }
   });
+  useEffect(() => {
+    const onLang = (e: Event) => setGuestLang(((e as CustomEvent<string>).detail || 'en').split('-')[0]);
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
   if (!currentUser) {
     const bn = guestLang === 'bn';
     const G = bn ? {
@@ -171,7 +176,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
           <BrandLockup size="md" className="mb-3" />
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-xl sm:text-2xl font-black leading-tight">{G.heading}</h2>
-            <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setGuestLang(next); try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ } }}
+            <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setGuestLang(next); try { saveLanguage(next); } catch { /* ignore */ } }}
               className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer">
               <Globe className="w-4 h-4" />{bn ? 'English' : 'বাংলা'}
             </button>
@@ -351,7 +356,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             className="hover:bg-slate-50 dark:hover:bg-slate-800/60 py-1 rounded-l-xl transition-colors cursor-pointer"
           >
             <div className="text-sm font-black text-[#fb7701]">
-              ৳ {toBengaliNumber(walletBalance.toFixed(2), language)}
+              {activeLangObj.currency} {toBengaliNumber(walletBalance.toFixed(2), language)}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
               {baseLang === 'bn' ? 'ক্রেডিট ব্যালেন্স' : baseLang === 'ar' ? 'رصيد الائتمان' : 'Credit balance'}
@@ -363,11 +368,67 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             className="hover:bg-slate-50 dark:hover:bg-slate-800/60 py-1 rounded-r-xl transition-colors cursor-pointer"
           >
             <div className="text-sm font-black text-slate-900 dark:text-white">
-              {toBengaliNumber(3, language)}
+              {toBengaliNumber(5, language)}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
               {baseLang === 'bn' ? 'কুপন ও অফার' : baseLang === 'ar' ? 'القسائم والعروض' : 'Coupons & offers'}
             </div>
+          </button>
+        </div>
+
+        {/* Free Gift Promo Banner */}
+        <div className="mt-3.5 bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 border border-amber-200/80 dark:border-amber-800/80 rounded-2xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-2xl shrink-0">🎁</span>
+            <div className="min-w-0">
+              <h4 className="text-xs font-black text-slate-950 dark:text-white uppercase truncate">
+                {baseLang === 'bn' ? 'আজকের ফ্রি উপহার গ্রহণ করুন!' : baseLang === 'ar' ? 'احصل على هديتك المجانية!' : "GRAB YOUR TODAY'S FREE GIFT!"}
+              </h4>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                {baseLang === 'bn'
+                  ? `৳৫০ ওয়ালেট ক্রেডিট বোনাস যোগ করুন`
+                  : 'Claim free bonus credit into your wallet'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={claimingGift || freeGiftClaimed}
+            onClick={async () => {
+              if (onClaimFreeGift) {
+                setClaimingGift(true);
+                const ok = await onClaimFreeGift();
+                setClaimingGift(false);
+                if (ok) {
+                  setShowGiftAlert(true);
+                } else {
+                  showToast(
+                    baseLang === 'bn'
+                      ? 'এই ফ্রি উপহার বোনাসটি ইতিমধ্যে সংগ্রহ করা হয়েছে।'
+                      : 'Free gift credit bonus already claimed.'
+                  );
+                }
+              } else {
+                setShowGiftAlert(true);
+              }
+            }}
+            className={`px-4 py-1.5 text-white text-xs font-black rounded-full cursor-pointer shadow-xs active:scale-95 shrink-0 ${
+              freeGiftClaimed
+                ? 'bg-emerald-600 cursor-default'
+                : 'bg-[#fb7701] hover:bg-[#ff5000]'
+            }`}
+          >
+            {freeGiftClaimed
+              ? baseLang === 'bn'
+                ? 'সংগৃহীত ✓'
+                : 'Claimed ✓'
+              : claimingGift
+              ? '...'
+              : baseLang === 'bn'
+              ? 'সংগ্রহ'
+              : baseLang === 'ar'
+              ? 'احصل'
+              : 'Get'}
           </button>
         </div>
 

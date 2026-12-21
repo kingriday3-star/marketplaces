@@ -106,7 +106,7 @@ export const LanguageSelectorModal: React.FC<LanguageSelectorModalProps> = ({
                     <span className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🌐</span>
                     <div className="min-w-0">
                       <div className="text-sm font-bold flex items-center gap-2 truncate">
-                        <span>{lang.nativeName}</span>
+                        <span data-no-translate>{lang.nativeName}</span>
                         <span className="text-xs text-slate-400 font-normal">({lang.name})</span>
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">

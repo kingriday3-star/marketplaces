@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Globe, Headphones, Lock } from 'lucide-react';
 import { User } from '../types';
+import { getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
 
 interface HelpArticlesModalProps {
   isOpen: boolean;
@@ -65,8 +66,13 @@ export const HelpArticlesModal: React.FC<HelpArticlesModalProps> = ({
   isOpen, onClose, currentUser, onOpenLogin, onOpenSupport, onOpenRecords
 }) => {
   const [lang, setLang] = useState<string>(() => {
-    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+    try { return getSavedLanguage().split('-')[0]; } catch { return 'en'; }
   });
+  useEffect(() => {
+    const onLang = (e: Event) => setLang(((e as CustomEvent<string>).detail || 'en').split('-')[0]);
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   const [showRequest, setShowRequest] = useState(false);
   const [productName, setProductName] = useState('');
@@ -105,7 +111,7 @@ export const HelpArticlesModal: React.FC<HelpArticlesModalProps> = ({
             <ArrowLeft className="w-6 h-6 stroke-[2.2]" />
           </button>
           <h1 className="text-lg font-black">{bn ? 'সাহায্য আর্টিকেল' : 'Help articles'}</h1>
-          <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setLang(next); try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ } }}
+          <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setLang(next); try { saveLanguage(next); } catch { /* ignore */ } }}
             className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer">
             <Globe className="w-4 h-4" />{bn ? 'English' : 'বাংলা'}
           </button>

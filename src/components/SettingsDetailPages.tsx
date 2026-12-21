@@ -5,6 +5,7 @@ import {
   MapPin, Bell, Camera, Ban, CheckCircle2, Trash2, Eye, EyeOff
 } from 'lucide-react';
 import { User } from '../types';
+import { getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
 import { changePasswordOnServer, deleteAccountOnServer, getAuthToken } from '../utils/auth';
 
 export type SettingsDetailKind = 'account_security' | 'privacy_page' | 'permissions_page';
@@ -37,8 +38,13 @@ const maskPhone = (p: string) => (p.length >= 7 ? `${p.slice(0, 3)}****${p.slice
 
 export const SettingsDetailPages: React.FC<Props> = ({ kind, currentUser, onBack, onOpenLogin, onAccountDeleted, onOpenSafetyCenter }) => {
   const [lang, setLang] = useState<string>(() => {
-    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+    try { return getSavedLanguage().split('-')[0]; } catch { return 'en'; }
   });
+  useEffect(() => {
+    const onLang = (e: Event) => setLang(((e as CustomEvent<string>).detail || 'en').split('-')[0]);
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
   const bn = lang === 'bn';
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -91,7 +97,7 @@ export const SettingsDetailPages: React.FC<Props> = ({ kind, currentUser, onBack
   const toggleLang = () => {
     const next = bn ? 'en' : 'bn';
     setLang(next);
-    try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ }
+    try { saveLanguage(next); } catch { /* ignore */ }
   };
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(''); setNotice('');

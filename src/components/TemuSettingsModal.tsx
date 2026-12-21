@@ -15,7 +15,7 @@ import {
   Trash2,
   ExternalLink
 } from 'lucide-react';
-import { SupportedLanguage, LANGUAGES, resolveBaseLang, t } from '../utils/i18n';
+import { SupportedLanguage, LANGUAGES, resolveBaseLang, t, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
 import { deleteAccountOnServer, changePasswordOnServer } from '../utils/auth';
 import { getStoreBaseUrl } from '../utils/storeUrl';
@@ -73,18 +73,23 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   // Settings follows the support/guest-profile language: English first,
   // remembered choice (mp_support_language) wins over the shop language.
   const [settingsLang, setSettingsLang] = useState<string>(() => {
-    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+    try { return getSavedLanguage().split('-')[0]; } catch { return 'en'; }
   });
   useEffect(() => {
+    const onLang = (e: Event) => setSettingsLang(((e as CustomEvent<string>).detail || 'en').split('-')[0]);
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
+  useEffect(() => {
     if (isOpen) {
-      try { setSettingsLang((localStorage.getItem('mp_support_language') || 'en').split('-')[0]); } catch { /* ignore */ }
+      try { setSettingsLang(getSavedLanguage().split('-')[0]); } catch { /* ignore */ }
     }
   }, [isOpen]);
   const language = (LANGUAGES.some((l) => l.code === settingsLang) ? settingsLang : appLanguage) as SupportedLanguage;
   const toggleSettingsLang = () => {
     const next = settingsLang === 'bn' ? 'en' : 'bn';
     setSettingsLang(next);
-    try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ }
+    try { saveLanguage(next); } catch { /* ignore */ }
   };
   const country = useCountry();
   const [countrySearch, setCountrySearch] = useState('');

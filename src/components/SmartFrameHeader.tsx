@@ -131,7 +131,7 @@ export const SmartFrameHeader: React.FC<SmartFrameHeaderProps> = ({
               title="ভাষা পরিবর্তন করুন"
             >
               <Globe className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden md:inline">{currentLang.nativeName}</span>
+              <span data-no-translate className="hidden md:inline">{currentLang.nativeName}</span>
               <ChevronDown className="w-3 h-3 text-slate-400" />
             </button>
 
@@ -154,7 +154,7 @@ export const SmartFrameHeader: React.FC<SmartFrameHeaderProps> = ({
                     >
                       <span className="flex items-center gap-2">
                         <Globe className="w-4 h-4 text-slate-400" aria-hidden="true" />
-                        <span>{lang.nativeName}</span>
+                        <span data-no-translate>{lang.nativeName}</span>
                       </span>
                       <span className="text-[10px] text-slate-400">{lang.name}</span>
                     </button>

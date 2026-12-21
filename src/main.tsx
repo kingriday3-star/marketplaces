@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { installUiTranslator } from './utils/uiTranslator';
 
 // Clean up any legacy conflicting manual SW registration so VitePWA's Workbox SW handles updates reliably
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
@@ -22,4 +23,5 @@ if (typeof window !== 'undefined') {
   });
 }
 
+installUiTranslator();
 createRoot(document.getElementById('root')!).render(<App />);

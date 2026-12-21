@@ -27,7 +27,7 @@ import {
   SupportChatMessage,
   User
 } from '../types';
-import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t } from '../utils/i18n';
+import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
 import { sendSupportAiMessage, updateSupportConfig } from '../utils/realtimeClient';
 import { BrandLockup } from './BrandLockup';
 import { useSubLayerBack } from '../utils/useBackNavigation';
@@ -71,13 +71,22 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
 }) => {
   // Support opens in English the first time; the chosen language is remembered.
   const [supportLang, setSupportLang] = useState<string>(() => {
-    try { return localStorage.getItem('mp_support_language') || 'en'; } catch { return 'en'; }
+    try { return getSavedLanguage(); } catch { return 'en'; }
   });
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [askText, setAskText] = useState('');
   const [chipLang, setChipLang] = useState<string>(() => {
-    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+    try { return getSavedLanguage().split('-')[0]; } catch { return 'en'; }
   });
+  useEffect(() => {
+    const onLang = (e: Event) => {
+      const code = (e as CustomEvent<string>).detail || 'en';
+      setSupportLang(code);
+      setChipLang(code.split('-')[0]);
+    };
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
   const baseLang = supportLang.split('-')[0];
 
   // Support-screen strings. Fully translated: English, Bengali, Arabic, Hindi, Urdu.
@@ -97,7 +106,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     setSupportLang(code);
     setChipLang(code.split('-')[0]);
     setShowLangMenu(false);
-    try { localStorage.setItem('mp_support_language', code); } catch { /* ignore */ }
+    try { saveLanguage(code); } catch { /* ignore */ }
     setMessages((prev) => prev.filter((m) => m.id !== 'welcome-msg'));
   };
   // Detect the language of a typed message so chips follow the customer.
@@ -126,8 +135,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   const [cfgInstructions, setCfgInstructions] = useState(supportConfig.customInstructions);
   const [cfgPhone, setCfgPhone] = useState(supportConfig.supportPhone);
   const [cfgWhatsapp, setCfgWhatsapp] = useState(supportConfig.supportWhatsapp);
-  const [cfgBkash, setCfgBkash] = useState(supportConfig.bkashNumber || '');
-  const [cfgNagad, setCfgNagad] = useState(supportConfig.nagadNumber || '');
+  const [cfgBkash, setCfgBkash] = useState(supportConfig.bkashNumber || '01700-000000');
+  const [cfgNagad, setCfgNagad] = useState(supportConfig.nagadNumber || '01700-000000');
   const [cfgPublicUrl, setCfgPublicUrl] = useState(supportConfig.publicSiteUrl || '');
   const [savingConfig, setSavingConfig] = useState(false);
   const [configSavedNotice, setConfigSavedNotice] = useState('');
@@ -144,8 +153,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
     setCfgInstructions(supportConfig.customInstructions);
     setCfgPhone(supportConfig.supportPhone);
     setCfgWhatsapp(supportConfig.supportWhatsapp);
-    setCfgBkash(supportConfig.bkashNumber || '');
-    setCfgNagad(supportConfig.nagadNumber || '');
+    setCfgBkash(supportConfig.bkashNumber || '01700-000000');
+    setCfgNagad(supportConfig.nagadNumber || '01700-000000');
     setCfgPublicUrl(supportConfig.publicSiteUrl || '');
   }, [supportConfig]);
 
@@ -344,7 +353,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 aria-label="Choose language"
               >
                 <Globe className="w-4 h-4" />
-                <span className="whitespace-nowrap">{activeLangObj.nativeName}</span>
+                <span data-no-translate className="whitespace-nowrap">{activeLangObj.nativeName}</span>
                 <span className="text-[8px] opacity-70">▼</span>
               </button>
               {showLangMenu && (
@@ -358,7 +367,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                     >
                       <span className="flex items-center gap-2 truncate">
                         <Globe className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-                        <span className="truncate">{l.nativeName}</span>
+                        <span data-no-translate className="truncate">{l.nativeName}</span>
                         <span className="text-[10px] text-slate-400 truncate">{l.name}</span>
                       </span>
                       {supportLang === l.code && <CheckCircle2 className="w-3.5 h-3.5 text-[#fb7701] shrink-0" />}
@@ -383,7 +392,6 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 <span className="hidden sm:inline">{isBn ? 'AI সেটআপ' : 'AI Setup'}</span>
               </button>
             )}
-            {supportConfig.supportPhone && (
             <a
               href={`tel:${supportConfig.supportPhone}`}
               className="p-2 rounded-full bg-white/10 hover:bg-[#fb7701] text-white transition-colors"
@@ -391,7 +399,6 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             >
               <Phone className="w-4 h-4" />
             </a>
-            )}
             <button
               type="button"
               onClick={onClose}
@@ -746,17 +753,15 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <div>{errorMsg}</div>
-                    {supportConfig.supportPhone && (
                     <a
                       href={`tel:${supportConfig.supportPhone}`}
                       className="inline-flex items-center gap-1 text-[11px] font-black underline"
                     >
                       <Phone className="w-3 h-3" />
                       <span>
-                        {isBn ? 'সরাসরি হেল্পলাইনে কল করুন:' : 'Call helpline:'} {supportConfig.supportPhone}
+                        {isBn ? 'সরাসরি হেল্পলাইনে কল করুন:' : 'Call 24/7 Helpline:'} {supportConfig.supportPhone}
                       </span>
                     </a>
-                    )}
                   </div>
                 </div>
               )}
