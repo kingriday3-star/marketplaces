@@ -59,9 +59,9 @@ interface StoreState {
 function defaultSupportConfig(): SupportAgentConfig {
   return {
     enabled: true,
-    agentName: 'Market places AI Agent',
+    agentName: 'Market places সহকারী',
     greetingBn:
-      'হ্যালো! আমি Market places AI সাপোর্ট এজেন্ট। আপনার অর্ডার ট্র্যাকিং, ডেলিভারি গ্যারান্টি, রিফান্ড ক্লেইম বা ক্রেডিট ব্যালেন্স নিয়ে যেকোনো প্রশ্ন করুন!',
+      'আসসালামু আলাইকুম! 👋 আমি Market places-এর সহকারী। পণ্যের দাম ও বিস্তারিত, ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট বা রিফান্ড — যেকোনো প্রশ্ন করুন, আমি সাহায্য করছি।',
     greetingEn:
       'Hello! I am the Market places AI Support Agent. Ask me about order tracking, delivery guarantee, guaranteed refunds, credit balance, or any product!',
     customInstructions:
@@ -1784,10 +1784,31 @@ async function startServer() {
 
   app.post('/api/refunds', (req: Request, res: Response) => {
     const incoming = req.body as Partial<RefundClaim>;
-    if (!incoming.orderId?.trim() || !incoming.customerPhone?.trim() || !incoming.description?.trim()) {
-      res.status(400).json({ error: 'Order ID, phone number, and issue description are required.' });
+    if (!incoming.orderId?.trim()) {
+      res.status(400).json({ error: 'অর্ডার নম্বর দিন। রিফান্ডের জন্য অর্ডার নম্বর লাগবে।' });
       return;
     }
+    if (!incoming.description?.trim()) {
+      res.status(400).json({ error: 'রিফান্ড কেনো চান, কি সমস্যা হয়েছে তা লিখুন।' });
+      return;
+    }
+    if (!incoming.customerPhone?.trim()) {
+      res.status(400).json({ error: 'মোবাইল নম্বর দিন।' });
+      return;
+    }
+    const refundOrder = store.orders.find(
+      (o) => o.id.toLowerCase() === incoming.orderId!.trim().toLowerCase()
+    );
+    if (!refundOrder) {
+      res.status(404).json({
+        error: 'এই অর্ডার নম্বরটি পাওয়া যায়নি। অর্ডার নম্বর ঠিক করে আবার দিন (যেমন: ORD-123456)।'
+      });
+      return;
+    }
+    // Refund rule: customer receives product price minus 30% (70%)
+    const refundProductPrice = Math.max(0, Math.round(refundOrder.productPrice || refundOrder.totalAmount || 0));
+    const refundDeduction = Math.round(refundProductPrice * 0.3);
+    const refundPayable = refundProductPrice - refundDeduction;
 
     const claim: RefundClaim = {
       id: `RFD-${Date.now().toString().slice(-6)}`,
@@ -1797,7 +1818,10 @@ async function startServer() {
       walletKey: normalizeWalletKey(incoming.walletKey || incoming.customerPhone),
       issueType: incoming.issueType || 'damaged',
       description: incoming.description.trim(),
-      requestedAmount: Math.max(0, Number(incoming.requestedAmount || 0)),
+      requestedAmount: refundPayable,
+      productPrice: refundProductPrice,
+      deductionAmount: refundDeduction,
+      refundAmount: refundPayable,
       status: 'pending',
       createdAt: new Date().toISOString()
     };
@@ -1925,11 +1949,125 @@ async function startServer() {
       return;
     }
 
+    // Professional free rule-based assistant (works with no API key).
+    // If GEMINI_API_KEY is configured, Gemini answers with the same shop
+    // facts; any failure falls back to these product-aware replies.
+    const rawMsg = message.trim();
+    const msg = rawMsg.toLowerCase();
+    const isBn = /[\u0980-\u09FF]/.test(rawMsg) || (language || 'bn').startsWith('bn');
+    const taka = (n: number) => `${Math.round(n)}৳`;
+    const approved = store.products.filter((p) => p.approvalStatus !== 'pending' && p.approvalStatus !== 'rejected');
+
+    const productReply = (prod: Product): string => {
+      const lines: string[] = [];
+      lines.push(isBn ? `🛍️ ${prod.title}` : `🛍️ ${prod.titleEn || prod.title}`);
+      lines.push(
+        isBn
+          ? `💰 দাম: ${taka(prod.price)}${prod.originalPrice && prod.originalPrice > prod.price ? ` (আগের দাম ${taka(prod.originalPrice)})` : ''}`
+          : `💰 Price: ${taka(prod.price)}${prod.originalPrice && prod.originalPrice > prod.price ? ` (was ${taka(prod.originalPrice)})` : ''}`
+      );
+      if (prod.quality) lines.push(isBn ? `⭐ মান: ${prod.quality}` : `⭐ Quality: ${prod.quality}`);
+      if (prod.whatsIncluded) lines.push(isBn ? `📦 কি কি আছে: ${prod.whatsIncluded}` : `📦 What's included: ${prod.whatsIncluded}`);
+      if (prod.benefits) lines.push(isBn ? `✅ সুবিধা: ${prod.benefits}` : `✅ Benefits: ${prod.benefits}`);
+      if (!prod.quality && !prod.whatsIncluded && !prod.benefits) {
+        if (prod.description) lines.push(prod.description);
+        if (prod.features?.length) lines.push(prod.features.map((f) => `• ${f}`).join('\n'));
+      }
+      lines.push(
+        isBn
+          ? 'ক্যাশ অন ডেলিভারি, বিকাশ ও নগদে অর্ডার করা যাবে। অর্ডার করতে পণ্যটিতে চাপ দিয়ে "অর্ডার করুন" বেছে নিন।'
+          : 'You can order with Cash on Delivery, bKash or Nagad. Tap the product and choose Order.'
+      );
+      return lines.join('\n');
+    };
+
+    const findProducts = (): Product[] => {
+      const stop = new Set(['আমি','চাই','দাম','কত','কি','কী','আছে','পণ্য','প্রোডাক্ট','বিবরণ','জানতে','বলো','দাও','the','price','product','want','show','me','about','details','কেমন','সুবিধা','মান']);
+      const tokens = msg.replace(/[?।!,]/g, ' ').split(/\s+/).filter((t) => t.length > 1 && !stop.has(t));
+      const scored = approved.map((prod) => {
+        const hay = `${prod.title} ${prod.titleEn || ''} ${prod.category} ${prod.description} ${prod.quality || ''} ${prod.whatsIncluded || ''} ${prod.benefits || ''}`.toLowerCase();
+        let score = 0;
+        for (const t of tokens) if (hay.includes(t)) score += t.length;
+        if (msg.includes(prod.title.toLowerCase())) score += 50;
+        return { prod, score };
+      }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
+      return scored.slice(0, 3).map((x) => x.prod);
+    };
+
+    const ruleReply = (): string => {
+      const has = (...words: string[]) => words.some((w) => msg.includes(w));
+      // Refund policy
+      if (has('রিফান্ড','refund','ফেরত','return','রিটার্ন')) {
+        return isBn
+          ? `↩️ রিফান্ডের নিয়ম:\n• রিফান্ড চাইতে অর্ডার নম্বর আর কি সমস্যা হয়েছে তা লিখতে হবে।\n• রিফান্ড পাবেন পণ্যের দামের ৩০% কম, মানে দামের ৭০%।\n• যেমন: পণ্যের দাম ১০০০৳ হলে ৩০% (৩০০৳) বাদ দিয়ে রিফান্ড পাবেন ৭০০৳।\n• মেনু থেকে "রিফান্ড" অংশে গিয়ে অর্ডার নম্বর ও সমস্যা লিখে আবেদন করুন। এডমিন অনুমোদন করলে টাকা আপনার ওয়ালেট ব্যালেন্সে যোগ হবে।`
+          : `↩️ Refund policy:\n• You need your order number and a description of the problem.\n• Refund = product price minus 30% (you receive 70%).\n• Example: a 1000৳ product refunds 700৳.\n• Apply from the Refund section with your order number and the problem.`;
+      }
+      // COD
+      if (has('ক্যাশ অন','cash on','cod','হাতে পেয়ে','পরে টাকা')) {
+        return isBn
+          ? '✅ হ্যাঁ, ক্যাশ অন ডেলিভারি আছে। পণ্য হাতে পেয়ে দেখে তারপর টাকা দিলেই হবে।'
+          : '✅ Yes, Cash on Delivery is available. Pay after receiving and checking your parcel.';
+      }
+      // Delivery
+      if (has('ডেলিভারি','delivery','কতদিন','কত দিন','পৌঁছ')) {
+        return isBn
+          ? '🚚 ডেলিভারি: ঢাকার ভিতরে সাধারণত ২৪–৪৮ ঘণ্টা, সারাদেশে ২–৪ কর্মদিবস। ডেলিভারি চার্জ এলাকা অনুযায়ী অর্ডারের সময় দেখানো হয়, ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি।'
+          : '🚚 Delivery: inside Dhaka usually 24–48 hours, nationwide 2–4 working days. Delivery charge is shown at checkout; free on orders of 1500৳ or more.';
+      }
+      // Payment bKash/Nagad
+      if (has('বিকাশ','নগদ','bkash','nagad','পেমেন্ট','payment','টাকা পাঠা','send money')) {
+        return isBn
+          ? `💳 বিকাশ ও নগদে পেমেন্ট করা যাবে। চেকআউটে বিকাশ/নগদ বেছে নিলে কোন নম্বরে কত টাকা পাঠাতে হবে তা স্পষ্ট দেখানো হবে — যার পণ্য, টাকা তারই বিকাশে যাবে, আর এডমিনের পার্সেন্টেজ থাকলে সেটাও আলাদা করে দেখানো হবে। টাকা পাঠিয়ে আপনার নম্বর ও TrxID দিন।\nদোকানের বিকাশ: ${cfg.bkashNumber || '-'} · নগদ: ${cfg.nagadNumber || '-'}`
+          : `💳 bKash and Nagad are accepted. At checkout you will see exactly which number to send how much to — payment goes to the product owner's own bKash, with any admin percentage shown separately. Then enter your sender number and TrxID.\nShop bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`;
+      }
+      // Order status
+      if (has('অর্ডার','order','ট্র্যাক','track')) {
+        const recent = customerContext?.recentOrders || [];
+        if (recent.length > 0) {
+          const list = recent.slice(0, 3).map((o) => `• #${o.id} — ${o.productTitle} — ${o.status} — ${taka(o.totalAmount)}`).join('\n');
+          return isBn ? `📦 আপনার সাম্প্রতিক অর্ডার:\n${list}\nবিস্তারিত দেখতে মেনু থেকে "আমার অর্ডার" খুলুন।` : `📦 Your recent orders:\n${list}\nOpen "My Orders" from the menu for details.`;
+        }
+        return isBn
+          ? '📦 অর্ডারের অবস্থা দেখতে লগইন করে মেনু থেকে "আমার অর্ডার" খুলুন। অর্ডার নম্বর থাকলে আমাকে লিখুন, সাহায্য করছি।'
+          : '📦 Log in and open "My Orders" from the menu to see your order status.';
+      }
+      // Wallet / credit
+      if (has('ওয়ালেট','wallet','ক্রেডিট','credit','ব্যালেন্স','balance')) {
+        const bal = customerContext?.creditBalance ?? 0;
+        return isBn
+          ? `👛 আপনার ওয়ালেট ক্রেডিট ব্যালেন্স: ${taka(bal)}। চেকআউটের সময় ক্রেডিট ব্যবহারের অপশন চালু করলে মোট দাম থেকে বাদ যাবে।`
+          : `👛 Your wallet credit balance is ${taka(bal)}. Enable credit at checkout to deduct it from your total.`;
+      }
+      // Greeting
+      if (has('হ্যালো','hello','hi','আসসালামু','সালাম')) {
+        return isBn
+          ? 'আসসালামু আলাইকুম! 👋 Market places-এ স্বাগতম। কোন পণ্য খুঁজছেন, নাকি ডেলিভারি/পেমেন্ট/রিফান্ড নিয়ে জানতে চান? লিখুন, আমি সাহায্য করছি।'
+          : 'Hello! 👋 Welcome to Market places. Tell me which product you are looking for, or ask about delivery, payment or refunds.';
+      }
+      // Product search / details
+      const found = findProducts();
+      if (found.length === 1) return productReply(found[0]);
+      if (found.length > 1) {
+        const list = found.map((p) => `• ${p.title} — ${taka(p.price)}`).join('\n');
+        return isBn
+          ? `আপনার জন্য এই পণ্যগুলো পেয়েছি:\n${list}\nকোনটির বিস্তারিত (দাম, মান, কি কি আছে, সুবিধা) জানতে চান, নাম লিখুন।`
+          : `I found these products for you:\n${list}\nTell me the name for full details (price, quality, what's included, benefits).`;
+      }
+      if (has('পণ্য','প্রোডাক্ট','product','কিনতে','খুঁজ')) {
+        const top = approved.slice(0, 5).map((p) => `• ${p.title} — ${taka(p.price)}`).join('\n');
+        return isBn
+          ? `🛍️ আমাদের কিছু পণ্য:\n${top}\nকোন ধরনের পণ্য চান লিখুন (যেমন: মধু, ঘড়ি, ব্যাগ), আমি খুঁজে দিচ্ছি।`
+          : `🛍️ Some of our products:\n${top}\nTell me what kind of product you want and I will find it.`;
+      }
+      // Fallback — offer human contact, never guess
+      return isBn
+        ? `দুঃখিত, এটা আমি ঠিক বুঝতে পারিনি। 🙏\nআপনি পণ্যের নাম লিখে দাম ও বিস্তারিত জানতে পারেন, অথবা ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট ও রিফান্ড নিয়ে জিজ্ঞেস করতে পারেন।\nসরাসরি কথা বলতে হেল্পলাইন: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
+        : `Sorry, I did not quite understand that. 🙏\nYou can ask for a product by name, or about delivery, Cash on Delivery, bKash/Nagad payment and refunds.\nFor a human, helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
+    };
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-      res.status(503).json({
-        error: 'GEMINI_API_KEY is not configured in Settings > Secrets yet. Please add it to enable live AI Support Agent responses.'
-      });
+      res.json({ ok: true, reply: ruleReply(), agentName: cfg.agentName });
       return;
     }
 
@@ -1944,9 +2082,9 @@ async function startServer() {
         }
       });
 
-      const catalogDigest = store.products
-        .slice(0, 12)
-        .map((p) => `- ${p.title} (${p.price} BDT${p.originalPrice ? `, original ${p.originalPrice}` : ''}, category: ${p.category})`)
+      const catalogDigest = approved
+        .slice(0, 20)
+        .map((p) => `- ${p.title} | দাম ${p.price} BDT${p.originalPrice ? ` (আগের দাম ${p.originalPrice})` : ''} | ক্যাটাগরি: ${p.category}${p.quality ? ` | মান: ${p.quality}` : ''}${p.whatsIncluded ? ` | কি কি আছে: ${p.whatsIncluded}` : ''}${p.benefits ? ` | সুবিধা: ${p.benefits}` : ''} | ${p.description}`)
         .join('\n');
 
       const ordersDigest =
@@ -1962,19 +2100,24 @@ async function startServer() {
         .map((m) => `${m.role === 'user' ? 'Customer' : cfg.agentName}: ${m.text}`)
         .join('\n');
 
-      const systemInstruction = `You are "${cfg.agentName}", the official customer service AI assistant for Market places e-commerce.
+      const systemInstruction = `You are "${cfg.agentName}", the professional Bengali-first sales and support assistant for the "Market places" online shop in Bangladesh. You are an AI assistant, not a human.
 Store Owner Instructions: ${cfg.customInstructions}
-Helpline Phone: ${cfg.supportPhone} | WhatsApp: ${cfg.supportWhatsapp}
-Current User Language Code: ${language || 'bn'} (Always reply fluently and naturally in the language the customer uses or their selected language code).
+Helpline Phone: ${cfg.supportPhone} | WhatsApp: ${cfg.supportWhatsapp} | Shop bKash: ${cfg.bkashNumber || ''} | Shop Nagad: ${cfg.nagadNumber || ''}
+Reply in the language the customer uses (Bengali by default), polite and professional, concise, with short bullet points when listing steps.
+Shop facts you must use exactly:
+- Cash on Delivery is available; pay after receiving the parcel.
+- bKash and Nagad are accepted; at checkout the customer sees exactly which number to send how much to (payment goes to the product owner's own bKash/Nagad, any admin percentage is shown separately), then enters sender number and TrxID.
+- Delivery: inside Dhaka 24-48 hours, nationwide 2-4 working days; free delivery on orders of 1500 BDT or more.
+- Refund policy: customer must give the order number and describe the problem. Refund amount is the product price minus 30% (customer receives 70%; e.g. 1000 BDT product -> 700 BDT refund). Admin approves, then it is credited to the wallet balance.
+- When asked about a product, answer with its price, quality (মান), what is included (কি কি আছে) and benefits (সুবিধা) from the catalog below.
+- Never invent prices, stock, order IDs or promises. If you do not know, say so and offer the helpline/WhatsApp.
 Customer Name: ${customerContext?.name || 'Valued Customer'}
 Customer Wallet Credit Balance: ${customerContext?.creditBalance ?? 0} BDT
 Customer Recent Orders:
 ${ordersDigest}
 
-Featured Catalog Snapshot:
-${catalogDigest}
-
-Keep replies concise, clear, empathetic, and structured with short bullet points when listing steps (e.g. how to claim refund, track order, apply credit balance at checkout). Never invent fake order IDs or external promises.`;
+Product Catalog (only source of product facts):
+${catalogDigest}`;
 
       const prompt = conversationContext
         ? `${conversationContext}\nCustomer: ${message.trim()}`
@@ -1989,20 +2132,14 @@ Keep replies concise, clear, empathetic, and structured with short bullet points
       });
 
       const replyText = (response.text ?? '').trim();
-      if (!replyText) {
-        res.status(502).json({ error: 'Support AI returned an empty response. Please try again.' });
-        return;
-      }
-
       res.json({
         ok: true,
-        reply: replyText,
+        reply: replyText || ruleReply(),
         agentName: cfg.agentName
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to reach AI Support service';
-      console.error('Gemini Support AI error:', msg);
-      res.status(500).json({ error: msg });
+      console.error('Gemini Support AI error, using built-in replies:', err instanceof Error ? err.message : err);
+      res.json({ ok: true, reply: ruleReply(), agentName: cfg.agentName });
     }
   });
 
