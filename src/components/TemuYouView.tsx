@@ -202,10 +202,12 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
                   );
                 }
               }}
-              className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
-              title={t('helpline', language)}
+              className="relative p-2.5 rounded-full hover:bg-orange-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 hover:text-[#fb7701] transition-colors cursor-pointer"
+              title="হেল্পলাইন / Support"
+              aria-label="হেল্পলাইন / Support"
             >
-              <Headphones className="w-5 h-5 stroke-[2.2]" />
+              <Headphones className="w-7 h-7 stroke-[2.2]" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
             </button>
             <button
               type="button"
@@ -213,7 +215,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
               className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
               title="Settings"
             >
-              <Settings className="w-5 h-5 stroke-[2.2]" />
+              <Settings className="w-7 h-7 stroke-[2.2]" />
             </button>
           </div>
         </div>
