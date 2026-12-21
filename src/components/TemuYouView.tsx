@@ -25,6 +25,7 @@ import { ProductGridCard } from './ProductGridCard';
 import { SupportedLanguage, LANGUAGES, t, resolveBaseLang } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { BrandLockup } from './BrandLockup';
 
 interface TemuYouViewProps {
   currentUser: User | null;
@@ -167,6 +168,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
     return (
       <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-24 text-slate-900 dark:text-slate-100">
         <div className="bg-white dark:bg-slate-900 px-4 pt-5 pb-5 border-b border-slate-200 dark:border-slate-800">
+          <BrandLockup size="md" className="mb-3" />
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-xl sm:text-2xl font-black leading-tight">{G.heading}</h2>
             <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setGuestLang(next); try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ } }}
@@ -223,6 +225,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       
       {/* 1. Header Profile Info */}
       <div className="bg-white dark:bg-slate-900 px-4 pt-4 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <BrandLockup size="sm" className="mb-2.5" />
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-12 h-12 rounded-full bg-rose-600 text-white flex items-center justify-center font-black text-xl shadow-xs shrink-0">

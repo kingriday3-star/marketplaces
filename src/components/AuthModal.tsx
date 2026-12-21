@@ -10,6 +10,7 @@ import {
 } from '../utils/auth';
 import { SupportedLanguage, t, resolveBaseLang } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
+import { BrandLockup } from './BrandLockup';
 import {
   X,
   ArrowLeft,
@@ -369,9 +370,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
           
           <div className="flex flex-col items-center text-center mt-2">
-            <div className="w-13 h-13 bg-[#0f1829] rounded-2xl overflow-hidden shadow-md border border-white/15 mb-2.5">
+            <div className="w-13 h-13 bg-[#0f1829] rounded-2xl overflow-hidden shadow-md border border-white/15 mb-2">
               <img src="/logo.png" alt="Market places" className="w-full h-full object-cover" />
             </div>
+            <BrandLockup size="lg" inverted className="mb-1.5" />
             <h3 className="text-lg sm:text-xl font-black">
               {mode === 'login'
                 ? (baseLang === 'bn' ? 'Market places একাউন্টে লগইন' : baseLang === 'ar' ? 'تسجيل الدخول إلى Market places' : 'Sign in to Market places')

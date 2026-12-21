@@ -877,6 +877,43 @@ async function startServer() {
     res.json({ ok: true, status: 'online', serverTime: new Date().toISOString() });
   });
 
+  // Visitor country for branding ("Market places BD" / "SA"). Header first
+  // (CDN/host), else free IP lookup with short timeout + in-memory cache.
+  // Only the 2-letter code is returned/kept; no precise location stored.
+  const geoCache = new Map<string, { code: string | null; exp: number }>();
+  app.get('/api/geo-country', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const norm = (v: unknown): string | null => {
+      const c = typeof v === 'string' ? v.trim().toUpperCase() : '';
+      return /^[A-Z]{2}$/.test(c) && c !== 'XX' && c !== 'T1' ? c : null;
+    };
+    const fromHeader = norm(req.headers['cf-ipcountry']) ||
+      norm(req.headers['x-vercel-ip-country']) ||
+      norm(req.headers['cloudfront-viewer-country']) ||
+      norm(req.headers['x-country-code']) ||
+      norm(req.headers['x-geo-country']);
+    if (fromHeader) { res.json({ country: fromHeader, source: 'header' }); return; }
+    const ip = clientIp(req).replace(/^::ffff:/, '');
+    const isPrivate = !ip || ip === 'unknown' || ip === '::1' ||
+      /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+    if (isPrivate) { res.json({ country: null, source: 'unknown' }); return; }
+    const hit = geoCache.get(ip);
+    if (hit && hit.exp > Date.now()) { res.json({ country: hit.code, source: 'cache' }); return; }
+    let code: string | null = null;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1800);
+      const r = await fetch(`https://ipapi.co/${encodeURIComponent(ip)}/country/`, {
+        signal: ctrl.signal, headers: { 'User-Agent': 'market-placesbd' }
+      });
+      clearTimeout(timer);
+      if (r.ok) code = norm(await r.text());
+    } catch { /* lookup is best-effort; client falls back to timezone */ }
+    if (geoCache.size > 5000) geoCache.clear();
+    geoCache.set(ip, { code, exp: Date.now() + 6 * 60 * 60 * 1000 });
+    res.json({ country: code, source: code ? 'ip' : 'unknown' });
+  });
+
   // Bootstrap initial state for zero-lag sync across all phones/devices
   app.get('/api/bootstrap', (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');

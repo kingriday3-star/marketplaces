@@ -27,6 +27,7 @@ import {
   resolveBaseLang
 } from '../utils/i18n';
 import { MenuDrawer } from './MenuDrawer';
+import { BrandLockup } from './BrandLockup';
 
 interface HeaderProps {
   currentUser: User | null;
@@ -273,9 +274,7 @@ export const Header: React.FC<HeaderProps> = ({
               alt="Market places"
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#0f1829] object-cover shadow-xs shrink-0 border border-slate-200/60 dark:border-slate-700"
             />
-            <span className="text-lg sm:text-2xl font-black tracking-tighter text-[#fb7701] group-hover:opacity-90 uppercase">
-              Market<span className="text-[#ff5000]">places</span>
-            </span>
+            <BrandLockup size="md" className="group-hover:opacity-90" />
           </a>
 
           <div

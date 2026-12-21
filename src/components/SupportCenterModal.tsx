@@ -29,6 +29,7 @@ import {
 } from '../types';
 import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t } from '../utils/i18n';
 import { sendSupportAiMessage, updateSupportConfig } from '../utils/realtimeClient';
+import { BrandLockup } from './BrandLockup';
 
 interface SupportCenterModalProps {
   isOpen: boolean;
@@ -315,8 +316,9 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h3 className="text-sm sm:text-base font-black truncate">
-                  {`Market places ${S.support}`}
+                <h3 className="text-sm sm:text-base font-black truncate flex items-baseline gap-1.5">
+                  <BrandLockup size="sm" inverted />
+                  <span>{S.support}</span>
                 </h3>
                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-black uppercase shrink-0">
                   {supportConfig.enabled ? 'AI Live' : 'Offline'}

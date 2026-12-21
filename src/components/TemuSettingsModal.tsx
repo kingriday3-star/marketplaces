@@ -19,6 +19,7 @@ import { SupportedLanguage, LANGUAGES, resolveBaseLang, t } from '../utils/i18n'
 import { toBengaliNumber } from '../utils/bengali';
 import { deleteAccountOnServer, changePasswordOnServer } from '../utils/auth';
 import { getStoreBaseUrl } from '../utils/storeUrl';
+import { COUNTRY_CODES, countryFlag, countryName, getManualCountry, setManualCountry, useCountry } from '../utils/country';
 
 interface TemuSettingsModalProps {
   isOpen: boolean;
@@ -61,6 +62,8 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [pwError, setPwError] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+  const country = useCountry();
+  const [countrySearch, setCountrySearch] = useState('');
   const [largeText, setLargeText] = useState<boolean>(() => {
     try { return localStorage.getItem('mp_large_text') === '1'; } catch { return false; }
   });
@@ -257,13 +260,13 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
           </div>
 
           <div
-            onClick={onOpenLanguageSelector}
+            onClick={() => setActiveSubModal('country')}
             className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <span>{isBn ? 'দেশ ও অঞ্চল' : isAr ? 'البلد والمنطقة' : 'Country & region'}</span>
             <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
               <span>
-                {activeLangObj.flag} {activeLangObj.country}
+                {countryFlag(country)} {countryName(country, isBn ? 'bn' : 'en')} ({country})
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </div>
@@ -443,10 +446,50 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
                 ? isBn ? 'অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলুন' : 'Delete Account Permanently'
                 : activeSubModal === 'change_password'
                 ? isBn ? 'পাসওয়ার্ড বদলান' : 'Change Password'
+                : activeSubModal === 'country'
+                ? isBn ? 'দেশ ও অঞ্চল' : 'Country & region'
                 : activeSubModal}
             </h3>
 
-            {activeSubModal === 'change_password' ? (
+            {activeSubModal === 'country' ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {isBn
+                    ? 'আপনি যে দেশে আছেন সেটা নিজে থেকে ধরা হয়, নামের পাশে ছোট করে দেশের কোড দেখায়। চাইলে নিজে বেছে নিতে পারেন।'
+                    : 'Your country is detected automatically and shown small beside the app name. You can also choose it yourself.'}
+                </p>
+                <input type="text" value={countrySearch} onChange={(e) => setCountrySearch(e.target.value)}
+                  placeholder={isBn ? 'দেশ খুঁজুন (যেমন Bangladesh, SA)' : 'Search country (e.g. Bangladesh, SA)'}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-[#fb7701]" />
+                <div className="max-h-[50vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <button type="button" onClick={() => { setManualCountry(null); setActiveSubModal(null); showToast(isBn ? '✅ দেশ নিজে থেকে ধরা হবে' : '✅ Country will be detected automatically'); }}
+                    className="w-full px-3.5 py-3 flex items-center justify-between text-left hover:bg-orange-50 dark:hover:bg-slate-800 cursor-pointer">
+                    <span className="text-xs font-black">🌐 {isBn ? 'নিজে থেকে ধরুন (Auto)' : 'Auto-detect'}</span>
+                    {!getManualCountry() && <Check className="w-4 h-4 text-[#fb7701]" />}
+                  </button>
+                  {COUNTRY_CODES
+                    .filter((code) => {
+                      const q = countrySearch.trim().toLowerCase();
+                      return !q || code.toLowerCase().includes(q) || countryName(code).toLowerCase().includes(q);
+                    })
+                    .map((code) => (
+                      <button key={code} type="button"
+                        onClick={() => { setManualCountry(code); setActiveSubModal(null); showToast(`✅ ${countryFlag(code)} ${countryName(code)} (${code})`); }}
+                        className="w-full px-3.5 py-3 flex items-center justify-between text-left hover:bg-orange-50 dark:hover:bg-slate-800 cursor-pointer">
+                        <span className="text-xs font-bold">{countryFlag(code)} {countryName(code, isBn ? 'bn' : 'en')}</span>
+                        <span className="flex items-center gap-1.5 text-[11px] font-black text-slate-500">
+                          {code}
+                          {country === code && getManualCountry() === code && <Check className="w-4 h-4 text-[#fb7701]" />}
+                        </span>
+                      </button>
+                    ))}
+                </div>
+                <button type="button" onClick={() => setActiveSubModal(null)}
+                  className="w-full py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs rounded-xl cursor-pointer">
+                  {isBn ? 'বন্ধ করুন' : 'Close'}
+                </button>
+              </div>
+            ) : activeSubModal === 'change_password' ? (
               <div className="space-y-3">
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {isBn ? 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের দিন। পাসওয়ার্ড কাউকে বলবেন না।' : 'New password must be at least 8 characters. Never share your password.'}
