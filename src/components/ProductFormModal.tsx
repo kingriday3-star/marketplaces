@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Product } from '../types';
+import { Product, SellerPaymentInfo } from '../types';
 import { CATEGORIES } from '../data/initialProducts';
 import { sanitizeSafeUrl } from '../utils/checkout';
 import { X, ArrowLeft, Plus, Upload, Check, Image as ImageIcon, Zap } from 'lucide-react';
@@ -8,6 +8,7 @@ interface ProductFormModalProps {
   product?: Product | null;
   onClose: () => void;
   onSave: (product: Product) => void;
+  sellers?: SellerPaymentInfo[];
 }
 
 const VALID_CATEGORIES = CATEGORIES.filter((c) => c !== 'সব পণ্য');
@@ -23,7 +24,8 @@ const PRESET_IMAGES = [
 export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   product,
   onClose,
-  onSave
+  onSave,
+  sellers = []
 }) => {
   const [title, setTitle] = useState(product?.title || '');
   const [titleEn, setTitleEn] = useState(product?.titleEn || '');
@@ -51,6 +53,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [badge, setBadge] = useState(product?.badge || '');
   const [unit, setUnit] = useState(product?.unit || 'পিস');
   const [error, setError] = useState('');
+  const [ownerId, setOwnerId] = useState(product?.sellerRole === 'agent' && product?.sellerId ? product.sellerId : 'admin');
 
   useEffect(() => {
     if (product) {
@@ -178,6 +181,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       stockLeft: parsedStock,
       stockStatus: computedStockStatus,
       badge: badge.trim() || undefined,
+      sellerId: ownerId === 'admin' ? undefined : ownerId,
+      sellerRole: ownerId === 'admin' ? 'admin' : 'agent',
+      sellerName:
+        ownerId === 'admin'
+          ? 'Market places'
+          : sellers.find((x) => x.id === ownerId)?.shopName || sellers.find((x) => x.id === ownerId)?.name,
+      approvalStatus: product?.approvalStatus || 'approved',
       unit: unit.trim() || 'পিস',
       updatedAt: new Date().toISOString()
     };
@@ -382,6 +392,25 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               className="w-4 h-4 accent-[#fb7701] cursor-pointer"
             />
           </label>
+
+          {/* Product owner: admin or agent (যার মাল, তার বিকাশ) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              এই পণ্য কার? (টাকা তার বিকাশে যাবে)
+            </label>
+            <select
+              value={ownerId}
+              onChange={(e) => setOwnerId(e.target.value)}
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="admin">আমার নিজের (এডমিন)</option>
+              {sellers.map((seller) => (
+                <option key={seller.id} value={seller.id}>
+                  এজেন্ট: {seller.shopName || seller.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {/* Seller Phone & WhatsApp */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
