@@ -29,6 +29,10 @@ export interface Product {
   quality?: string; // মান
   whatsIncluded?: string; // কি কি আছে
   benefits?: string; // কেমন সুবিধা
+  featuresEn?: string[];
+  qualityEn?: string;
+  whatsIncludedEn?: string;
+  benefitsEn?: string;
 }
 
 export interface OrderLocation {

@@ -56,6 +56,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [quality, setQuality] = useState(product?.quality || '');
   const [whatsIncluded, setWhatsIncluded] = useState(product?.whatsIncluded || '');
   const [benefits, setBenefits] = useState(product?.benefits || '');
+  const [descriptionEn, setDescriptionEn] = useState(product?.descriptionEn || '');
+  const [featuresEnText, setFeaturesEnText] = useState(product?.featuresEn?.join('\n') || '');
+  const [qualityEn, setQualityEn] = useState(product?.qualityEn || '');
+  const [whatsIncludedEn, setWhatsIncludedEn] = useState(product?.whatsIncludedEn || '');
+  const [benefitsEn, setBenefitsEn] = useState(product?.benefitsEn || '');
   const [ownerId, setOwnerId] = useState(product?.sellerRole === 'agent' && product?.sellerId ? product.sellerId : 'admin');
 
   useEffect(() => {
@@ -69,6 +74,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setSellerPhone(product.sellerPhone);
       setWhatsappNumber(product.whatsappNumber);
       setDescription(product.description);
+      setDescriptionEn(product.descriptionEn || '');
+      setFeaturesEnText(product.featuresEn?.join('\n') || '');
+      setQuality(product.quality || '');
+      setWhatsIncluded(product.whatsIncluded || '');
+      setBenefits(product.benefits || '');
+      setQualityEn(product.qualityEn || '');
+      setWhatsIncludedEn(product.whatsIncludedEn || '');
+      setBenefitsEn(product.benefitsEn || '');
       setImage(product.image);
       setFeaturesText(product.features?.join('\n') || '');
       setColorsText(product.colors?.join(', ') || '');
@@ -150,6 +163,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       .map((f) => f.trim())
       .filter((f) => f.length > 0);
 
+    const featuresEn = featuresEnText
+      .split('\n')
+      .map((f) => f.trim())
+      .filter((f) => f.length > 0);
+
     const colors = colorsText
       .split(',')
       .map((c) => c.trim())
@@ -171,9 +189,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       sellerPhone: sellerPhone.trim(),
       whatsappNumber: whatsappNumber.trim() || sellerPhone.trim(),
       description: description.trim() || 'পণ্যের বিস্তারিত বিবরণ পরবর্তীতে আপডেট করা হবে।',
-      descriptionEn: product?.descriptionEn,
+      descriptionEn: descriptionEn.trim() || product?.descriptionEn,
       image: safeImg || PRESET_IMAGES[0].url,
       features,
+      featuresEn: featuresEn.length > 0 ? featuresEn : product?.featuresEn,
       colors: colors.length > 0 ? colors : undefined,
       sizes: sizes.length > 0 ? sizes : undefined,
       lightningDeal,
@@ -190,6 +209,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       quality: quality.trim() || undefined,
       whatsIncluded: whatsIncluded.trim() || undefined,
       benefits: benefits.trim() || undefined,
+      qualityEn: qualityEn.trim() || undefined,
+      whatsIncludedEn: whatsIncludedEn.trim() || undefined,
+      benefitsEn: benefitsEn.trim() || undefined,
       unit: unit.trim() || 'পিস',
       updatedAt: new Date().toISOString()
     };
@@ -416,6 +438,16 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 placeholder="যেমন: ব্যাটারি ২ দিন চলে, পানিতে নষ্ট হয় না"
                 className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
+            <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-200 pt-1">English-এ দেখানোর জন্য (ঐচ্ছিক):</p>
+            <input type="text" value={qualityEn} onChange={(e) => setQualityEn(e.target.value)}
+              placeholder="⭐ Quality in English"
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="text" value={whatsIncludedEn} onChange={(e) => setWhatsIncludedEn(e.target.value)}
+              placeholder="📦 What's included in English"
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="text" value={benefitsEn} onChange={(e) => setBenefitsEn(e.target.value)}
+              placeholder="✅ Benefits in English"
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
 
           {/* Product owner: admin or agent (যার মাল, তার বিকাশ) */}
@@ -546,6 +578,32 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               placeholder="১০০% খাঁটি ও প্রাকৃতিক&#10;ক্যাশ অন ডেলিভারি সুবিধা&#10;৭ দিনের রিপ্লেসমেন্ট গ্যারান্টি"
               value={featuresText}
               onChange={(e) => setFeaturesText(e.target.value)}
+              className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+            />
+          </div>
+
+          {/* English description + features (shown when English is selected) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Description in English (optional)
+            </label>
+            <textarea
+              rows={2}
+              placeholder="Product description in English..."
+              value={descriptionEn}
+              onChange={(e) => setDescriptionEn(e.target.value)}
+              className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Features in English, one per line (optional)
+            </label>
+            <textarea
+              rows={2}
+              placeholder={'100% genuine product\nCash on delivery'}
+              value={featuresEnText}
+              onChange={(e) => setFeaturesEnText(e.target.value)}
               className="w-full px-3.5 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
             />
           </div>

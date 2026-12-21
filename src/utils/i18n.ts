@@ -1,4 +1,5 @@
 import { toBengaliNumber, formatTaka } from './bengali';
+import { INITIAL_PRODUCTS } from '../data/initialProducts';
 
 export type SupportedLanguage = string;
 
@@ -168,7 +169,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'অ্যাপ শেয়ার',
     cart: 'কার্ট',
     shoppingCart: 'শপিং কার্ট',
-    freeShipping: 'ফ্রি শিপিং',
+    freeShipping: '৳১,৫০০+ অর্ডারে ফ্রি ডেলিভারি',
     deliveryGuarantee: 'ডেলিভারি তথ্য',
     securePrivacy: 'নিরাপদ ও বিশ্বস্ত',
     specialForYou: 'আপনার জন্য স্পেশাল অফার',
@@ -278,7 +279,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'Share App',
     cart: 'Cart',
     shoppingCart: 'Shopping Cart',
-    freeShipping: 'Free shipping',
+    freeShipping: 'Free delivery on ৳1,500+',
     deliveryGuarantee: 'Delivery info',
     securePrivacy: 'Secure privacy',
     specialForYou: 'Special offers for you',
@@ -388,7 +389,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'ऐप शेयर',
     cart: 'कार्ट',
     shoppingCart: 'शॉपिंग कार्ट',
-    freeShipping: 'मुफ्त शिपिंग',
+    freeShipping: '৳1,500+ पर फ्री डिलीवरी',
     deliveryGuarantee: 'डिलीवरी गारंटी',
     securePrivacy: 'सुरक्षित गोपनीयता',
     specialForYou: 'आपके लिए विशेष ऑफर',
@@ -498,7 +499,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'مشاركة التطبيق',
     cart: 'السلة',
     shoppingCart: 'سلة المشتريات',
-    freeShipping: 'شحن مجاني',
+    freeShipping: 'توصيل مجاني للطلبات 1500৳+',
     deliveryGuarantee: 'ضمان التوصيل',
     securePrivacy: 'خصوصية وأمان',
     specialForYou: 'عروض خاصة لك',
@@ -608,7 +609,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'ایپ شیئر کریں',
     cart: 'کارٹ',
     shoppingCart: 'خریداری کی ٹوکری',
-    freeShipping: 'مفت شپنگ',
+    freeShipping: '৳1,500+ پر مفت ترسیل',
     deliveryGuarantee: 'ڈیلیوری کی ضمانت',
     securePrivacy: 'محفوظ رازداری',
     specialForYou: 'آپ کے لیے خصوصی پیشکش',
@@ -718,7 +719,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'Compartir App',
     cart: 'Carrito',
     shoppingCart: 'Carrito de Compras',
-    freeShipping: 'Envío gratis',
+    freeShipping: 'Envío gratis en pedidos de ৳1,500+',
     deliveryGuarantee: 'Garantía de entrega',
     securePrivacy: 'Privacidad segura',
     specialForYou: 'Ofertas para ti',
@@ -828,7 +829,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'Partager l’App',
     cart: 'Panier',
     shoppingCart: 'Panier d’Achat',
-    freeShipping: 'Livraison gratuite',
+    freeShipping: 'Livraison gratuite dès ৳1,500+',
     deliveryGuarantee: 'Garantie de livraison',
     securePrivacy: 'Confidentialité sécurisée',
     specialForYou: 'Offres spéciales',
@@ -938,7 +939,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: '分享应用',
     cart: '购物车',
     shoppingCart: '我的购物车',
-    freeShipping: '全场包邮',
+    freeShipping: '৳1,500+ 订单免配送费',
     deliveryGuarantee: '闪电配送保障',
     securePrivacy: '隐私安全防护',
     specialForYou: '为您精选特惠',
@@ -1048,7 +1049,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     shareApp: 'App teilen',
     cart: 'Warenkorb',
     shoppingCart: 'Einkaufswagen',
-    freeShipping: 'Kostenloser Versand',
+    freeShipping: 'Kostenlose Lieferung ab ৳1,500+',
     deliveryGuarantee: 'Liefergarantie',
     securePrivacy: 'Sicherer Datenschutz',
     specialForYou: 'Spezielle Angebote',
@@ -2042,7 +2043,39 @@ export function getProductDescription(
     if (dict?.[lang]) return dict[lang]!;
     if (dict?.[baseLang]) return dict[baseLang]!;
   }
-  return product.descriptionEn || product.description;
+  if (product.descriptionEn) return product.descriptionEn;
+  const seed = product.id ? INITIAL_PRODUCTS.find((p) => p.id === product.id) : undefined;
+  return seed?.descriptionEn || product.description;
+}
+
+type ProductDetailField = 'quality' | 'whatsIncluded' | 'benefits';
+
+/** Quality / what's included / benefits in the selected language. */
+export function getProductDetailField(
+  product: { id?: string; quality?: string; whatsIncluded?: string; benefits?: string;
+    qualityEn?: string; whatsIncludedEn?: string; benefitsEn?: string },
+  field: ProductDetailField,
+  lang: SupportedLanguage = 'bn'
+): string | undefined {
+  const baseLang = resolveBaseLang(lang);
+  if (baseLang === 'bn') return product[field];
+  const enKey = (field + 'En') as 'qualityEn' | 'whatsIncludedEn' | 'benefitsEn';
+  if (product[enKey]) return product[enKey];
+  const seed = product.id ? INITIAL_PRODUCTS.find((p) => p.id === product.id) : undefined;
+  return seed?.[enKey] || product[field];
+}
+
+/** Feature bullet list in the selected language. */
+export function getProductFeatures(
+  product: { id?: string; features?: string[]; featuresEn?: string[] },
+  lang: SupportedLanguage = 'bn'
+): string[] {
+  const baseLang = resolveBaseLang(lang);
+  if (baseLang === 'bn') return product.features || [];
+  if (product.featuresEn && product.featuresEn.length > 0) return product.featuresEn;
+  const seed = product.id ? INITIAL_PRODUCTS.find((p) => p.id === product.id) : undefined;
+  if (seed?.featuresEn && seed.featuresEn.length > 0) return seed.featuresEn;
+  return product.features || [];
 }
 
 export function getBadgeLabel(badge: string | undefined, lang: SupportedLanguage = 'bn'): string {

@@ -408,7 +408,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-bold">Marketplaces সুপার এডমিন প্যানেল</h3>
+                <h3 className="text-base sm:text-lg font-bold">Market places সুপার এডমিন প্যানেল</h3>
                 <span className="text-[10px] bg-emerald-600 text-white font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1">
                   ভেরিফাইড ওনার
                 </span>
@@ -1023,7 +1023,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       </div>
                       <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                         <span className="text-[10px] bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-full text-slate-600 dark:text-slate-300 font-medium">
-                          বিক্রেতা: {p.sellerName || 'Marketplaces'}
+                          বিক্রেতা: {p.sellerName || 'Market places'}
                         </span>
                         {typeof p.stockLeft === 'number' && (
                           <span
@@ -1444,7 +1444,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         {/* Footer */}
         <div className="p-4 bg-slate-50 dark:bg-slate-850 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <span className="text-xs text-slate-500 font-medium">
-            Marketplaces Super Admin Console · ভেরিফাইড সুরক্ষিত
+            Market places Super Admin Console · ভেরিফাইড সুরক্ষিত
           </span>
           <button
             onClick={onClose}

@@ -154,7 +154,7 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
             <span className="bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40 text-[9px] font-bold px-1 py-0.2 rounded">
               {getBadgeLabel('Local', language)}
             </span>
-            {product.sellerName && product.sellerName !== 'Marketplaces Official' && (
+            {product.sellerName && product.sellerName !== 'Market places Official' && product.sellerName !== 'Marketplaces Official' && (
               <span className="bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[9px] font-bold px-1 py-0.2 rounded">
                 {product.sellerName}
               </span>
@@ -178,18 +178,18 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
           </p>
 
           {/* Price and Sold Count Row */}
-          <div className="flex items-baseline justify-between gap-1 mb-2">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-base sm:text-lg font-black text-[#fb7701]">
+          <div className="flex items-baseline justify-between gap-1 mb-2 min-w-0">
+            <div className="flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
+              <span className="text-[15px] sm:text-lg font-black text-[#fb7701] whitespace-nowrap">
                 {formatTaka(product.price, language)}
               </span>
               {product.originalPrice && product.originalPrice > product.price && (
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 line-through font-bold">
+                <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 line-through font-bold whitespace-nowrap">
                   {formatTaka(product.originalPrice, language)}
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-slate-700 dark:text-slate-300 font-bold truncate">
+            <span className="text-[10px] sm:text-[11px] text-slate-700 dark:text-slate-300 font-bold truncate min-w-0">
               {soldText}
             </span>
           </div>
@@ -225,19 +225,22 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
       <div className="p-3 pt-0 grid grid-cols-2 gap-1.5">
         <button
           onClick={() => onAddToCart && onAddToCart(product)}
-          className="flex items-center justify-center gap-1 bg-orange-50 hover:bg-orange-100 active:bg-orange-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#fb7701] text-xs font-bold py-2 px-1.5 rounded-xl border border-orange-200 dark:border-slate-700 transition-colors cursor-pointer"
+          className="flex items-center justify-center gap-1 bg-orange-50 hover:bg-orange-100 active:bg-orange-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#fb7701] text-[11px] sm:text-xs font-bold py-2 px-1 rounded-xl border border-orange-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap overflow-hidden"
           title={t('addToCartBtn', language)}
+          aria-label={t('addToCartBtn', language)}
         >
           <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{isBn ? '+ কার্ট' : t('addToCartBtn', language)}</span>
+          <span className="whitespace-nowrap">{isBn ? '+ কার্ট' : baseLang === 'en' ? 'Add' : t('addToCartBtn', language)}</span>
         </button>
 
         <button
           onClick={() => onOrderClick(product)}
-          className="flex items-center justify-center gap-1 bg-[#fb7701] hover:bg-[#e65100] active:scale-95 text-white text-xs font-bold py-2 px-1.5 rounded-xl shadow-xs transition-all cursor-pointer"
+          className="flex items-center justify-center gap-1 bg-[#fb7701] hover:bg-[#e65100] active:scale-95 text-white text-[11px] sm:text-xs font-bold py-2 px-1 rounded-xl shadow-xs transition-all cursor-pointer whitespace-nowrap overflow-hidden"
+          title={t('quickOrderBtn', language)}
+          aria-label={t('quickOrderBtn', language)}
         >
           <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
-          <span className="truncate">{t('quickOrderBtn', language)}</span>
+          <span className="whitespace-nowrap">{isBn ? 'অর্ডার' : baseLang === 'en' ? 'Buy Now' : t('quickOrderBtn', language)}</span>
         </button>
       </div>
     </div>

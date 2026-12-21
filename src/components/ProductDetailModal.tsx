@@ -6,6 +6,8 @@ import {
   getCategoryName,
   getProductTitle,
   getProductDescription,
+  getProductDetailField,
+  getProductFeatures,
   resolveBaseLang,
   t
 } from '../utils/i18n';
@@ -395,7 +397,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <span>
                     {isBn
                       ? `${freeShipMin}+ অর্ডারে সম্পূর্ণ ফ্রি ডেলিভারি`
-                      : `Free shipping on orders over ${freeShipMin}`}
+                      : `Free delivery on orders of ${freeShipMin}+`}
                   </span>
                 </span>
               </div>
@@ -687,29 +689,29 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               {description}
             </p>
 
-            {(product.quality || product.whatsIncluded || product.benefits) && (
+            {(getProductDetailField(product, 'quality', language) || getProductDetailField(product, 'whatsIncluded', language) || getProductDetailField(product, 'benefits', language)) && (
               <div className="space-y-2 text-xs sm:text-sm">
-                {product.quality && (
+                {getProductDetailField(product, 'quality', language) && (
                   <p className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
-                    <strong>⭐ মান:</strong> {product.quality}
+                    <strong>⭐ {isBn ? 'মান' : 'Quality'}:</strong> {getProductDetailField(product, 'quality', language)}
                   </p>
                 )}
-                {product.whatsIncluded && (
+                {getProductDetailField(product, 'whatsIncluded', language) && (
                   <p className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
-                    <strong>📦 কি কি আছে:</strong> {product.whatsIncluded}
+                    <strong>📦 {isBn ? 'কি কি আছে' : "What's included"}:</strong> {getProductDetailField(product, 'whatsIncluded', language)}
                   </p>
                 )}
-                {product.benefits && (
+                {getProductDetailField(product, 'benefits', language) && (
                   <p className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
-                    <strong>✅ সুবিধা:</strong> {product.benefits}
+                    <strong>✅ {isBn ? 'সুবিধা' : 'Benefits'}:</strong> {getProductDetailField(product, 'benefits', language)}
                   </p>
                 )}
               </div>
             )}
 
-            {product.features && product.features.length > 0 && (
+            {getProductFeatures(product, language).length > 0 && (
               <ul className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 font-semibold pt-1">
-                {product.features.map((feat, i) => (
+                {getProductFeatures(product, language).map((feat, i) => (
                   <li key={i} className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span>{feat}</span>
@@ -735,8 +737,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </button>
               {showWhatsIncluded && (
                 <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 space-y-1">
-                  {product.whatsIncluded ? (
-                    <div>• {product.whatsIncluded}</div>
+                  {getProductDetailField(product, 'whatsIncluded', language) ? (
+                    <div>• {getProductDetailField(product, 'whatsIncluded', language)}</div>
                   ) : (
                     <div>• {title} ({selectedColor}, {selectedModel}) × {toBengaliNumber(quantity, language)}</div>
                   )}

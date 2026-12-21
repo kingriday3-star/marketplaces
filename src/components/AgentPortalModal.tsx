@@ -76,6 +76,10 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
   const [quality, setQuality] = useState('');
   const [whatsIncluded, setWhatsIncluded] = useState('');
   const [benefits, setBenefits] = useState('');
+  const [descriptionEn, setDescriptionEn] = useState('');
+  const [qualityEn, setQualityEn] = useState('');
+  const [whatsIncludedEn, setWhatsIncludedEn] = useState('');
+  const [benefitsEn, setBenefitsEn] = useState('');
   const [productSuccess, setProductSuccess] = useState(false);
   const [productError, setProductError] = useState('');
 
@@ -133,6 +137,10 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
       quality: quality.trim() || undefined,
       whatsIncluded: whatsIncluded.trim() || undefined,
       benefits: benefits.trim() || undefined,
+      descriptionEn: descriptionEn.trim() || undefined,
+      qualityEn: qualityEn.trim() || undefined,
+      whatsIncludedEn: whatsIncludedEn.trim() || undefined,
+      benefitsEn: benefitsEn.trim() || undefined,
       sellerName: agentApplication?.shopName || currentUser?.shopName || 'ভেরিফাইড এজেন্ট',
       sellerId: currentUser?.id,
       badge: 'এজেন্ট পণ্য'
@@ -179,7 +187,7 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                 )}
               </h3>
               <p className="text-xs text-orange-100">
-                Marketplaces-এ আপনার নিজস্ব পণ্য বিক্রি করুন
+                Market places-এ আপনার নিজস্ব পণ্য বিক্রি করুন
               </p>
             </div>
           </div>
@@ -224,7 +232,7 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
               <div className="p-4 bg-emerald-50 dark:bg-slate-800/80 border border-emerald-200 dark:border-slate-700 rounded-2xl">
                 <h4 className="font-bold text-sm text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5 mb-1">
                   <Sparkles className="w-4 h-4 text-emerald-600" />
-                  <span>Marketplaces-এ সেলার / এজেন্ট হিসেবে কাজ করার নিয়ম:</span>
+                  <span>Market places-এ সেলার / এজেন্ট হিসেবে কাজ করার নিয়ম:</span>
                 </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   নিচের ফর্মটি পূরণ করে সেলার হিসেবে আবেদন করুন। আমাদের সুপার এডমিন আপনার আবেদনটি যাচাই করে অনুমোদন দিলেই আপনি সরাসরি নিজের পণ্য আপলোড করে বিক্রি শুরু করতে পারবেন। প্রতিটি পণ্য বিক্রির টাকা ও অর্ডার সরাসরি আপনার কাছে পৌঁছাবে।
@@ -517,6 +525,15 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                       className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
                     <input type="text" value={benefits} onChange={(e) => setBenefits(e.target.value)} placeholder="✅ সুবিধা: যেমন ব্যাটারি ২ দিন চলে"
                       className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
+                    <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-200">English-এ দেখানোর জন্য (ঐচ্ছিক):</p>
+                    <textarea rows={2} value={descriptionEn} onChange={(e) => setDescriptionEn(e.target.value)} placeholder="Description in English"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
+                    <input type="text" value={qualityEn} onChange={(e) => setQualityEn(e.target.value)} placeholder="⭐ Quality in English"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
+                    <input type="text" value={whatsIncludedEn} onChange={(e) => setWhatsIncludedEn(e.target.value)} placeholder="📦 What's included in English"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
+                    <input type="text" value={benefitsEn} onChange={(e) => setBenefitsEn(e.target.value)} placeholder="✅ Benefits in English"
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl outline-none focus:border-[#fb7701]" />
                   </div>
 
                   <button
@@ -652,6 +669,18 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                       <input className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
                         value={editingProduct.benefits || ''} placeholder="✅ সুবিধা"
                         onChange={(e) => setEditingProduct({ ...editingProduct, benefits: e.target.value })} />
+                      <textarea rows={2} className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
+                        value={editingProduct.descriptionEn || ''} placeholder="Description in English (optional)"
+                        onChange={(e) => setEditingProduct({ ...editingProduct, descriptionEn: e.target.value })} />
+                      <input className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
+                        value={editingProduct.qualityEn || ''} placeholder="⭐ Quality in English"
+                        onChange={(e) => setEditingProduct({ ...editingProduct, qualityEn: e.target.value })} />
+                      <input className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
+                        value={editingProduct.whatsIncludedEn || ''} placeholder="📦 What's included in English"
+                        onChange={(e) => setEditingProduct({ ...editingProduct, whatsIncludedEn: e.target.value })} />
+                      <input className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl"
+                        value={editingProduct.benefitsEn || ''} placeholder="✅ Benefits in English"
+                        onChange={(e) => setEditingProduct({ ...editingProduct, benefitsEn: e.target.value })} />
                       <div className="flex gap-2">
                         <button type="submit" className="px-4 py-2 bg-[#fb7701] text-white font-bold text-xs rounded-xl cursor-pointer">সেভ করুন</button>
                         <button type="button" onClick={() => setEditingProduct(null)} className="px-4 py-2 bg-slate-200 dark:bg-slate-700 font-bold text-xs rounded-xl cursor-pointer">বাতিল</button>
@@ -716,7 +745,7 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
         {/* Modal Footer */}
         <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <span className="text-xs text-slate-500">
-            Marketplaces মাল্টি-ভেন্ডর এজেন্ট সিস্টেম
+            Market places মাল্টি-ভেন্ডর এজেন্ট সিস্টেম
           </span>
           <button
             onClick={onClose}

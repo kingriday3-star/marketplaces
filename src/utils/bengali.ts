@@ -33,26 +33,26 @@ export function formatTaka(amount: number, lang: string = 'bn'): string {
     if (baseLang === 'ar') return '٠ ৳';
     if (baseLang === 'ur') return '۰ ৳';
     if (baseLang === 'hi') return '० ৳';
-    return '৳ 0';
+    return '৳0';
   }
   const formatted = new Intl.NumberFormat(baseLang === 'bn' ? 'en-IN' : 'en-US').format(amount);
   if (baseLang === 'bn') {
-    return `${toBengaliNumber(formatted, 'bn')} টাকা`;
+    return `${toBengaliNumber(formatted, 'bn')}\u00A0টাকা`;
   }
   if (baseLang === 'ar' || baseLang === 'ur' || baseLang === 'hi') {
     return `${toBengaliNumber(formatted, baseLang)} ৳`;
   }
-  return `৳ ${formatted}`;
+  return `৳${formatted}`;
 }
 
 export function formatTakaSymbol(amount: number, lang: string = 'bn'): string {
   const baseLang = getBaseLanguage(lang);
-  if (isNaN(amount)) return '৳ 0';
+  if (isNaN(amount)) return '৳0';
   const formatted = new Intl.NumberFormat(baseLang === 'bn' ? 'en-IN' : 'en-US').format(amount);
   if (baseLang === 'bn' || baseLang === 'ar' || baseLang === 'hi' || baseLang === 'ur') {
-    return `৳ ${toBengaliNumber(formatted, baseLang)}`;
+    return `৳${toBengaliNumber(formatted, baseLang)}`;
   }
-  return `৳ ${formatted}`;
+  return `৳${formatted}`;
 }
 
 export function cleanPhoneForUrl(phone: string): string {

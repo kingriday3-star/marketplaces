@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Product } from '../types';
 import { formatTaka, toBengaliNumber, buildWhatsAppOrderUrl, isRealBdNumber } from '../utils/bengali';
 import { getProductRatingStats, getProductReviews } from '../utils/reviews';
-import { SupportedLanguage, t, getProductTitle, getCategoryName } from '../utils/i18n';
+import { SupportedLanguage, t, getProductTitle, getCategoryName, getProductDescription, getProductFeatures } from '../utils/i18n';
 import {
   Phone,
   MessageCircle,
@@ -207,13 +207,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Product Description */}
           <p className="product-description text-slate-600 dark:text-slate-300 text-sm sm:text-[15px] leading-relaxed mb-4">
-            {product.description}
+            {getProductDescription(product, language)}
           </p>
 
           {/* Key Features Bullet list */}
-          {product.features && product.features.length > 0 && (
+          {getProductFeatures(product, language).length > 0 && (
             <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50/80 dark:bg-slate-800/60 p-3 rounded-lg border border-slate-100 dark:border-slate-800">
-              {product.features.map((feat, idx) => (
+              {getProductFeatures(product, language).map((feat, idx) => (
                 <div key={idx} className="flex items-center gap-1.5">
                   <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span className="truncate">{feat}</span>

@@ -225,10 +225,10 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
                   <span>
                     {isBn
-                      ? '৩০ দিনের মধ্যে মূল্য সমন্বয় ও রিফান্ড গ্যারান্টি'
+                      ? 'সমস্যা হলে রিফান্ড আবেদন করা যাবে'
                       : isAr
-                      ? 'تعديل السعر خلال 30 يوماً'
-                      : 'Price adjustment within 30 days'}
+                      ? 'استرداد عند وجود مشكلة'
+                      : 'Refund if there is a problem'}
                   </span>
                 </span>
               </div>
