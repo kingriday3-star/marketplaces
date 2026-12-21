@@ -217,6 +217,10 @@ export interface User {
   address?: string;
   district?: string;
   alternatePhone?: string;
+  email?: string;
+  phone?: string;
+  totpEnabled?: boolean;
+  personalisedRecommendations?: boolean;
   notes?: string;
   createdAt: string;
 }

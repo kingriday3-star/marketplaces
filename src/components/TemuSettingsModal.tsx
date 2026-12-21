@@ -21,6 +21,7 @@ import { deleteAccountOnServer, changePasswordOnServer } from '../utils/auth';
 import { getStoreBaseUrl } from '../utils/storeUrl';
 import { COUNTRY_CODES, countryFlag, countryName, getManualCountry, setManualCountry, useCountry } from '../utils/country';
 import { useSubLayerBack } from '../utils/useBackNavigation';
+import { SettingsDetailPages, SettingsDetailKind } from './SettingsDetailPages';
 
 interface TemuSettingsModalProps {
   isOpen: boolean;
@@ -36,6 +37,8 @@ interface TemuSettingsModalProps {
   publicSiteUrl?: string;
   onOpenLogin?: () => void;
   onOpenHelpArticles?: () => void;
+  onOpenSafetyCenter?: () => void;
+  initialSubModal?: string | null;
 }
 
 export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
@@ -51,10 +54,12 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   onOpenTrustTab,
   publicSiteUrl,
   onOpenLogin,
-  onOpenHelpArticles
+  onOpenHelpArticles,
+  onOpenSafetyCenter,
+  initialSubModal
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
-  const [activeSubModal, setActiveSubModal] = useState<string | null>(null);
+  const [activeSubModal, setActiveSubModal] = useState<string | null>(initialSubModal || null);
   // Phone back closes the settings sub-page first, not all of settings.
   useSubLayerBack(isOpen && !!activeSubModal, () => setActiveSubModal(null));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -193,15 +198,12 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
                 <button
                   key={item.id}
                   onClick={() => {
-                    if (item.id === 'privacy' && onOpenTrustTab) {
-                      onOpenTrustTab('privacy');
+                    if (item.id === 'safety' && onOpenSafetyCenter) {
+                      onOpenSafetyCenter();
                       return;
                     }
-                    if (item.id === 'safety' && onOpenTrustTab) {
-                      onOpenTrustTab('refund');
-                      return;
-                    }
-                    setActiveSubModal(item.id);
+                    const map: Record<string, string> = { security: 'account_security', privacy: 'privacy_page', permissions: 'permissions_page', safety: 'safety' };
+                    setActiveSubModal(map[item.id] || item.id);
                   }}
                   className="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700 flex items-center justify-between text-left transition-colors cursor-pointer"
                 >
@@ -309,15 +311,15 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
 
-          <div onClick={() => (onOpenTrustTab ? onOpenTrustTab('privacy') : setActiveSubModal('privacy'))} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+          <div onClick={() => setActiveSubModal('privacy_page')} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
             <span>{isBn ? 'প্রাইভেসি' : isAr ? 'الخصوصية' : 'Privacy'}</span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
-          <div onClick={() => setActiveSubModal('permissions')} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+          <div onClick={() => setActiveSubModal('permissions_page')} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
             <span>{isBn ? 'পারমিশন' : isAr ? 'الأذونات' : 'Permissions'}</span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
-          <div onClick={() => (onOpenTrustTab ? onOpenTrustTab('refund') : setActiveSubModal('safety'))} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+          <div onClick={() => (onOpenSafetyCenter ? onOpenSafetyCenter() : setActiveSubModal('safety'))} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
             <span>{isBn ? 'সেফটি সেন্টার' : isAr ? 'مركز الأمان' : 'Safety center'}</span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
@@ -440,8 +442,19 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
         </div>
       </div>
 
+      {activeSubModal && ['account_security', 'privacy_page', 'permissions_page'].includes(activeSubModal) && (
+        <SettingsDetailPages
+          kind={activeSubModal as SettingsDetailKind}
+          currentUser={currentUser}
+          onBack={() => setActiveSubModal(null)}
+          onOpenLogin={() => { if (onOpenLogin) onOpenLogin(); }}
+          onAccountDeleted={onAccountDeleted}
+          onOpenSafetyCenter={onOpenSafetyCenter}
+        />
+      )}
+
       {/* Sub Modals */}
-      {activeSubModal && (
+      {activeSubModal && !['account_security', 'privacy_page', 'permissions_page'].includes(activeSubModal) && (
         <div className="mp-modal-root fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200 overflow-y-auto">
           <div className="w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl p-5 border-0 sm:border border-slate-200 dark:border-slate-800 shadow-none sm:shadow-2xl space-y-3">
             <h3 className="text-sm font-black text-slate-900 dark:text-white capitalize">

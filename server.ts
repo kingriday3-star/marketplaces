@@ -33,6 +33,13 @@ const DB_FILE = path.join(DATA_DIR, 'store.json');
 interface StoredUser extends User {
   passwordHash: string;
   verified?: boolean;
+  email?: string;
+  phone?: string;
+  totpSecret?: string;
+  totpPendingSecret?: string;
+  totpEnabled?: boolean;
+  recoveryCodeHashes?: string[];
+  personalisedRecommendations?: boolean;
 }
 
 interface OtpRecord {
@@ -58,6 +65,10 @@ interface StoreState {
   supportConfig: SupportAgentConfig;
   auditLog: AuditEvent[];
   itemRequests: Array<{ id: string; userId: string; customerName: string; customerPhone?: string; productName: string; details: string; createdAt: string }>;
+  safetyReports: Array<{ id: string; type: string; details: string; contact?: string; userId?: string; customerName?: string; createdAt: string }>;
+  privacyRequests: Array<{ id: string; type: string; details: string; userId: string; customerName: string; createdAt: string }>;
+  loginActivity: Array<{ id: string; userId: string; identifier: string; success: boolean; device: string; createdAt: string }>;
+  articleFeedback: Record<string, { yes: number; no: number }>;
 }
 
 function defaultSupportConfig(): SupportAgentConfig {
@@ -454,7 +465,11 @@ function defaultStore(): StoreState {
     refunds: [],
     supportConfig: defaultSupportConfig(),
     auditLog: [],
-    itemRequests: []
+    itemRequests: [],
+    safetyReports: [],
+    privacyRequests: [],
+    loginActivity: [],
+    articleFeedback: {}
   };
 }
 
@@ -497,7 +512,11 @@ function loadStore(): StoreState {
             ? { ...defaultSupportConfig(), ...parsed.supportConfig }
             : defaultSupportConfig(),
         auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog.slice(0, 5000) : [],
-        itemRequests: Array.isArray((parsed as any).itemRequests) ? (parsed as any).itemRequests.slice(0, 1000) : []
+        itemRequests: Array.isArray((parsed as any).itemRequests) ? (parsed as any).itemRequests.slice(0, 1000) : [],
+        safetyReports: Array.isArray((parsed as any).safetyReports) ? (parsed as any).safetyReports.slice(0, 1000) : [],
+        privacyRequests: Array.isArray((parsed as any).privacyRequests) ? (parsed as any).privacyRequests.slice(0, 1000) : [],
+        loginActivity: Array.isArray((parsed as any).loginActivity) ? (parsed as any).loginActivity.slice(0, 5000) : [],
+        articleFeedback: (parsed as any).articleFeedback && typeof (parsed as any).articleFeedback === 'object' ? (parsed as any).articleFeedback : {}
       };
     }
   } catch (err) {
@@ -808,8 +827,44 @@ async function dispatchExternalOtp(
 }
 
 function toPublicUser(u: StoredUser): User {
-  const { passwordHash: _, ...rest } = u;
-  return rest;
+  const { passwordHash: _p, totpSecret: _t, totpPendingSecret: _tp, recoveryCodeHashes: _r, ...rest } = u as any;
+  return { ...rest, totpEnabled: Boolean(u.totpEnabled) };
+}
+
+// --- TOTP two-factor authentication (RFC 6238, authenticator apps) ---
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function base32Encode(buf: Buffer): string {
+  let bits = 0, val = 0, out = '';
+  for (const b of buf) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+  if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+  return out;
+}
+function base32Decode(str: string): Buffer {
+  let bits = 0, val = 0; const bytes: number[] = [];
+  for (const ch of str.toUpperCase().replace(/[^A-Z2-7]/g, '')) {
+    val = (val << 5) | B32.indexOf(ch); bits += 5;
+    if (bits >= 8) { bytes.push((val >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(bytes);
+}
+function totpCode(secret: string, timeMs = Date.now()): string {
+  const counter = Math.floor(timeMs / 30000);
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+  const h = crypto.createHmac('sha1', base32Decode(secret)).update(msg).digest();
+  const off = h[h.length - 1] & 15;
+  const code = ((h[off] & 127) << 24) | ((h[off + 1] & 255) << 16) | ((h[off + 2] & 255) << 8) | (h[off + 3] & 255);
+  return String(code % 1000000).padStart(6, '0');
+}
+function verifyTotp(secret: string | undefined, code: string): boolean {
+  if (!secret || !/^\d{6}$/.test(code.trim())) return false;
+  const now = Date.now();
+  return [-30000, 0, 30000].some((d) => timingSafeStrEqual(totpCode(secret, now + d), code.trim()));
+}
+function recordLoginActivity(req: Request, user: StoredUser, success: boolean) {
+  const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+  const device = /android/i.test(ua) ? 'Android' : /iphone|ipad/i.test(ua) ? 'iPhone/iPad' : /windows/i.test(ua) ? 'Windows' : /macintosh/i.test(ua) ? 'Mac' : 'Browser';
+  const browser = /edg\//i.test(ua) ? 'Edge' : /chrome\//i.test(ua) ? 'Chrome' : /firefox\//i.test(ua) ? 'Firefox' : /safari\//i.test(ua) ? 'Safari' : 'Browser';
+  store.loginActivity = [{ id: `LA-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`, userId: user.id, identifier: user.identifier, success, device: `${device} · ${browser}`, createdAt: new Date().toISOString() }, ...(store.loginActivity || [])].slice(0, 5000);
 }
 
 
@@ -2069,7 +2124,7 @@ async function startServer() {
   });
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
-    const { identifier, password } = (req.body || {}) as { identifier?: string; password?: string };
+    const { identifier, password, totpCode: loginTotp } = (req.body || {}) as { identifier?: string; password?: string; totpCode?: string };
     if (!identifier || !password || identifier.length > 200 || password.length > 200) {
       res.status(400).json({ error: 'Identifier and password are required' });
       return;
@@ -2110,12 +2165,31 @@ async function startServer() {
       const envMatches = hasEnvPass && timingSafeStrEqual(cleanPass, ADMIN_PASS_ENV);
       const hashMatches = hasStoredHash && verifyPassword(cleanPass, found.passwordHash);
       if (!envMatches && !hashMatches) {
+        recordLoginActivity(req, found, false); saveStore(store);
         res.status(401).json({ error: 'ইমেইল/নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' });
         return;
       }
     } else if (!verifyPassword(cleanPass, found.passwordHash)) {
+      recordLoginActivity(req, found, false); saveStore(store);
       res.status(401).json({ error: 'ইমেইল/নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' });
       return;
+    }
+    if (found.totpEnabled) {
+      const code = cleanStr(loginTotp, 20).replace(/[\s-]/g, '');
+      if (!code) {
+        res.status(401).json({ error: 'Authenticator app-এর 6-digit code দিন। / Enter the 6-digit code from your authenticator app.', needs2fa: true });
+        return;
+      }
+      const recoveryIdx = (found.recoveryCodeHashes || []).findIndex((h) => timingSafeStrEqual(h, hashSecret(code.toUpperCase())));
+      if (verifyTotp(found.totpSecret, code)) {
+        // ok
+      } else if (recoveryIdx >= 0) {
+        found.recoveryCodeHashes = (found.recoveryCodeHashes || []).filter((_, i) => i !== recoveryIdx);
+      } else {
+        recordLoginActivity(req, found, false); saveStore(store);
+        res.status(401).json({ error: '2FA code ভুল হয়েছে। / Wrong 2FA code.', needs2fa: true });
+        return;
+      }
     }
     rateBuckets.delete(loginKey);
 
@@ -2124,6 +2198,7 @@ async function startServer() {
       return;
     }
 
+    recordLoginActivity(req, found, true); saveStore(store);
     const token = signAuthToken(found);
     setSessionCookie(req, res, token, found.role);
     res.json({ ok: true, user: toPublicUser(found), token });
@@ -2243,6 +2318,153 @@ async function startServer() {
     store.users[idx] = { ...cur, passwordHash: hashPassword(newPassword.trim()) };
     saveStore(store);
     res.json({ ok: true });
+  });
+
+
+  // --- Account security / privacy / safety center ---
+  function ownPasswordOk(user: StoredUser, password: string): boolean {
+    if (user.identifier.toLowerCase() === ADMIN_EMAIL && ADMIN_PASS_ENV && timingSafeStrEqual(password.trim(), ADMIN_PASS_ENV)) return true;
+    return verifyPassword(password.trim(), user.passwordHash);
+  }
+
+  app.get('/api/account/security', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    res.json({ ok: true, email: u.email || (u.type === 'email' ? u.identifier : ''), phone: u.phone || (u.type === 'phone' ? u.identifier : ''),
+      totpEnabled: Boolean(u.totpEnabled), personalisedRecommendations: u.personalisedRecommendations !== false,
+      loginActivity: (store.loginActivity || []).filter((a) => a.userId === u.id).slice(0, 20) });
+  });
+
+  app.post('/api/account/contact', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    if (rateLimited(`contact:${clientIp(req)}:${u.id}`, 10, 60 * 60_000)) { tooMany(res); return; }
+    const { field, value, currentPassword } = (req.body || {}) as { field?: string; value?: string; currentPassword?: string };
+    if (!currentPassword || !ownPasswordOk(u, currentPassword)) { res.status(401).json({ error: 'বর্তমান পাসওয়ার্ড ভুল হয়েছে।' }); return; }
+    const idx = store.users.findIndex((x) => x.id === u.id);
+    if (field === 'email') {
+      const email = cleanStr(value, 200).toLowerCase();
+      if (!isEmailAddress(email)) { res.status(400).json({ error: 'সঠিক ইমেইল দিন। / Enter a valid email.' }); return; }
+      if (store.users.some((x) => x.id !== u.id && (x.identifier.toLowerCase() === email || (x.email || '').toLowerCase() === email))) {
+        res.status(409).json({ error: 'এই ইমেইল অন্য অ্যাকাউন্টে আছে।' }); return;
+      }
+      store.users[idx] = { ...store.users[idx], email };
+    } else if (field === 'phone') {
+      if (!isValidBdPhone(value || '')) { res.status(400).json({ error: 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (01XXXXXXXXX)।' }); return; }
+      const phone = normalizePhone(value || '');
+      if (store.users.some((x) => x.id !== u.id && (normalizePhone(x.identifier) === phone || normalizePhone(x.phone || '') === phone))) {
+        res.status(409).json({ error: 'এই নম্বর অন্য অ্যাকাউন্টে আছে।' }); return;
+      }
+      store.users[idx] = { ...store.users[idx], phone };
+    } else { res.status(400).json({ error: 'Invalid field' }); return; }
+    audit('account_contact_changed', `${u.role}:${u.identifier}`, `Changed ${field}`);
+    saveStore(store);
+    res.json({ ok: true, user: toPublicUser(store.users[idx]) });
+  });
+
+  app.post('/api/account/2fa/setup', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    const { currentPassword } = (req.body || {}) as { currentPassword?: string };
+    if (!currentPassword || !ownPasswordOk(u, currentPassword)) { res.status(401).json({ error: 'বর্তমান পাসওয়ার্ড ভুল হয়েছে।' }); return; }
+    if (u.totpEnabled) { res.status(409).json({ error: '2FA ইতিমধ্যে চালু আছে।' }); return; }
+    const secret = base32Encode(crypto.randomBytes(20));
+    const idx = store.users.findIndex((x) => x.id === u.id);
+    store.users[idx] = { ...store.users[idx], totpPendingSecret: secret };
+    saveStore(store);
+    const label = encodeURIComponent(`Market places:${u.identifier}`);
+    res.json({ ok: true, secret, otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('Market places')}&digits=6&period=30` });
+  });
+
+  app.post('/api/account/2fa/enable', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    if (rateLimited(`2fa:${clientIp(req)}:${u.id}`, 10, 15 * 60_000)) { tooMany(res); return; }
+    const { code } = (req.body || {}) as { code?: string };
+    if (!u.totpPendingSecret || !verifyTotp(u.totpPendingSecret, cleanStr(code, 10))) {
+      res.status(400).json({ error: 'Code ভুল হয়েছে। Authenticator app-এর 6-digit code আবার দিন।' }); return;
+    }
+    const recoveryCodes = Array.from({ length: 8 }, () => crypto.randomBytes(5).toString('hex').toUpperCase());
+    const idx = store.users.findIndex((x) => x.id === u.id);
+    store.users[idx] = { ...store.users[idx], totpSecret: u.totpPendingSecret, totpPendingSecret: undefined, totpEnabled: true,
+      recoveryCodeHashes: recoveryCodes.map((c) => hashSecret(c)) };
+    audit('2fa_enabled', `${u.role}:${u.identifier}`, 'Two-factor authentication enabled');
+    saveStore(store);
+    res.json({ ok: true, recoveryCodes });
+  });
+
+  app.post('/api/account/2fa/disable', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    const { currentPassword, code } = (req.body || {}) as { currentPassword?: string; code?: string };
+    if (!currentPassword || !ownPasswordOk(u, currentPassword)) { res.status(401).json({ error: 'বর্তমান পাসওয়ার্ড ভুল হয়েছে।' }); return; }
+    const c = cleanStr(code, 20).replace(/[\s-]/g, '');
+    const recoveryOk = (u.recoveryCodeHashes || []).some((h) => timingSafeStrEqual(h, hashSecret(c.toUpperCase())));
+    if (!verifyTotp(u.totpSecret, c) && !recoveryOk) { res.status(400).json({ error: '2FA code ভুল হয়েছে।' }); return; }
+    const idx = store.users.findIndex((x) => x.id === u.id);
+    store.users[idx] = { ...store.users[idx], totpSecret: undefined, totpPendingSecret: undefined, totpEnabled: false, recoveryCodeHashes: [] };
+    audit('2fa_disabled', `${u.role}:${u.identifier}`, 'Two-factor authentication disabled');
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/account/privacy-preference', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    const idx = store.users.findIndex((x) => x.id === u.id);
+    store.users[idx] = { ...store.users[idx], personalisedRecommendations: (req.body || {}).personalisedRecommendations === true };
+    saveStore(store);
+    res.json({ ok: true, personalisedRecommendations: store.users[idx].personalisedRecommendations });
+  });
+
+  app.post('/api/privacy-requests', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।', code: 'login_required' }); return; }
+    if (rateLimited(`privreq:${clientIp(req)}:${u.id}`, 5, 60 * 60_000)) { tooMany(res); return; }
+    const type = cleanStr((req.body || {}).type, 40);
+    const details = cleanStr((req.body || {}).details, 1000);
+    if (!['access', 'deletion', 'correction', 'other'].includes(type)) { res.status(400).json({ error: 'Invalid request type' }); return; }
+    const entry = { id: `PRIV-${Date.now()}`, type, details, userId: u.id, customerName: u.name, createdAt: new Date().toISOString() };
+    store.privacyRequests = [entry, ...(store.privacyRequests || [])].slice(0, 1000);
+    audit('privacy_request', `customer:${u.identifier}`, `Privacy request (${type})${details ? `: ${details}` : ''}`);
+    saveStore(store);
+    res.status(201).json({ ok: true, request: entry });
+  });
+
+  app.post('/api/safety-reports', (req: Request, res: Response) => {
+    if (rateLimited(`safetyrep:${clientIp(req)}`, 10, 60 * 60_000)) { tooMany(res); return; }
+    const u = sessionDbUser(req);
+    const type = cleanStr((req.body || {}).type, 40);
+    const details = cleanStr((req.body || {}).details, 1500);
+    const contact = cleanStr((req.body || {}).contact, 120) || undefined;
+    if (!['suspicious_message', 'fake_site', 'fake_promo'].includes(type)) { res.status(400).json({ error: 'Invalid report type' }); return; }
+    if (details.length < 5) { res.status(400).json({ error: 'বিস্তারিত লিখুন। / Please write some details.' }); return; }
+    const entry = { id: `SAFE-${Date.now()}`, type, details, contact, userId: u?.id, customerName: u?.name, createdAt: new Date().toISOString() };
+    store.safetyReports = [entry, ...(store.safetyReports || [])].slice(0, 1000);
+    audit('safety_report', u ? `customer:${u.identifier}` : 'guest', `Safety report (${type}): ${details.slice(0, 200)}`);
+    saveStore(store);
+    res.status(201).json({ ok: true, report: { id: entry.id, type: entry.type, createdAt: entry.createdAt } });
+  });
+
+  app.get('/api/safety-reports', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'আগে লগইন করুন।' }); return; }
+    const reports = isAdminUser(u) ? (store.safetyReports || []) : (store.safetyReports || []).filter((r) => r.userId === u.id);
+    const privacyRequests = isAdminUser(u) ? (store.privacyRequests || []) : [];
+    res.json({ ok: true, reports, privacyRequests });
+  });
+
+  app.post('/api/article-feedback', (req: Request, res: Response) => {
+    if (rateLimited(`artfb:${clientIp(req)}`, 60, 60 * 60_000)) { tooMany(res); return; }
+    const articleId = cleanStr((req.body || {}).articleId, 60).replace(/[^a-z0-9-]/gi, '');
+    const helpful = (req.body || {}).helpful === true;
+    if (!articleId) { res.status(400).json({ error: 'Missing article' }); return; }
+    store.articleFeedback = store.articleFeedback || {};
+    const cur = store.articleFeedback[articleId] || { yes: 0, no: 0 };
+    if (helpful) cur.yes += 1; else cur.no += 1;
+    store.articleFeedback[articleId] = cur;
+    saveStore(store);
+    res.json({ ok: true, feedback: cur });
   });
 
   // --- CREDIT BALANCE / WALLET API ---
@@ -2959,7 +3181,9 @@ ${catalogDigest}`;
     </ul>
     <h2>3. Data Retention &amp; Deletion</h2>
     <p>You can permanently delete your Market places account inside the app under <strong>Settings → Delete Account</strong> or via our web portal at <a href="/delete-account">/delete-account</a>.</p>
-    <h2>4. Contact Developer</h2>
+    <h2 id="cookies">4. Cookie Policy</h2>
+    <p>We use only required cookies and browser storage: a secure httpOnly session cookie (<strong>mp_session</strong>) keeps you logged in, and local storage remembers your language, country and preferences (for example personalised recommendations on/off). We do not use advertising or cross-site tracking cookies. Required cookies cannot be turned off in the shop because login would not work; you can clear them anytime in your browser settings, which will log you out.</p>
+    <h2>5. Contact Developer</h2>
     <p>Data Protection Officer / Store Support: <strong>kingriday3@gmail.com</strong></p>
   </div>
 </body>

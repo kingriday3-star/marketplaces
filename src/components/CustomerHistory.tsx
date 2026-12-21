@@ -40,6 +40,8 @@ export const CustomerHistory: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [refunds, setRefunds] = useState<RefundClaim[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEvent[]>([]);
+  const [safetyReports, setSafetyReports] = useState<any[]>([]);
+  const [privacyRequests, setPrivacyRequests] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [openPhone, setOpenPhone] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -61,6 +63,10 @@ export const CustomerHistory: React.FC = () => {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+    fetch('/api/safety-reports', { headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (data) { setSafetyReports(data.reports || []); setPrivacyRequests(data.privacyRequests || []); } })
+      .catch(() => {});
   }, []);
 
   const filtered = useMemo(() => {
@@ -78,6 +84,25 @@ export const CustomerHistory: React.FC = () => {
 
   return (
     <div className="space-y-3">
+      {(safetyReports.length > 0 || privacyRequests.length > 0) && (
+        <div className="bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 space-y-3">
+          <h3 className="text-sm font-black">🛡️ সেফটি report ও privacy অনুরোধ ({safetyReports.length + privacyRequests.length})</h3>
+          {safetyReports.map((r) => (
+            <div key={r.id} className="bg-white dark:bg-slate-900 rounded-xl p-3 text-xs space-y-1">
+              <p className="font-black">{r.id} · {r.type} · {dhaka(r.createdAt)}</p>
+              <p className="text-slate-600 dark:text-slate-300">{r.details}</p>
+              <p className="text-slate-500">{r.customerName || 'অতিথি'}{r.contact ? ` · যোগাযোগ: ${r.contact}` : ''}</p>
+            </div>
+          ))}
+          {privacyRequests.map((r) => (
+            <div key={r.id} className="bg-white dark:bg-slate-900 rounded-xl p-3 text-xs space-y-1">
+              <p className="font-black">{r.id} · Privacy: {r.type} · {dhaka(r.createdAt)}</p>
+              {r.details && <p className="text-slate-600 dark:text-slate-300">{r.details}</p>}
+              <p className="text-slate-500">{r.customerName}</p>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
         ⚠️ <b>গুরুত্বপূর্ণ:</b> এই হিস্ট্রি সার্ভারে থাকে, কিন্তু ফ্রি সার্ভার রিস্টার্ট/আপডেট হলে ডাটা মুছে যেতে পারে।
         তাই <b>নিয়মিত CSV ডাউনলোড করে নিজের ফোনে/কম্পিউটারে রেখে দিন</b> — কোনো সমস্যা বা আইনি দরকার হলে সেই ফাইলটাই প্রমাণ হিসেবে দিতে পারবেন।

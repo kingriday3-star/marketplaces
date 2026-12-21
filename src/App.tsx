@@ -44,6 +44,7 @@ import { LanguageSelectorModal } from './components/LanguageSelectorModal';
 import { TrustProtectionModal, TrustProtectionTab } from './components/TrustProtectionModal';
 import { SupportCenterModal } from './components/SupportCenterModal';
 import { HelpArticlesModal } from './components/HelpArticlesModal';
+import { SafetyCenterModal } from './components/SafetyCenterModal';
 import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/auth';
 import { getCartItemKey } from './utils/checkout';
 import { parseDeepLinkFromLocation } from './utils/storeUrl';
@@ -371,6 +372,8 @@ export default function App() {
   }>({ isOpen: false, tab: 'privacy' });
   const [isSupportCenterOpen, setIsSupportCenterOpen] = useState(false);
   const [isHelpArticlesOpen, setIsHelpArticlesOpen] = useState(false);
+  const [isSafetyCenterOpen, setIsSafetyCenterOpen] = useState(false);
+  const [settingsInitialSubModal, setSettingsInitialSubModal] = useState<string | null>(null);
 
   const isAnyModalOpen =
     isSearchModalOpen ||
@@ -393,6 +396,7 @@ export default function App() {
     isLanguageSelectorOpen ||
     trustModalState.isOpen ||
     isSupportCenterOpen ||
+    isSafetyCenterOpen ||
     isHelpArticlesOpen;
 
   // Dispatcher to close a modal by key (called on popstate / back button)
@@ -461,6 +465,9 @@ export default function App() {
       case 'help_articles':
         setIsHelpArticlesOpen(false);
         break;
+      case 'safety_center':
+        setIsSafetyCenterOpen(false);
+        break;
       case 'nav_tab':
         setActiveNavTab('home');
         break;
@@ -502,6 +509,7 @@ export default function App() {
     setIsLanguageSelectorOpen(false);
     setTrustModalState((prev) => ({ ...prev, isOpen: false }));
     setIsSupportCenterOpen(false);
+    setIsSafetyCenterOpen(false);
     setIsHelpArticlesOpen(false);
     setAuthModalConfig((prev) => ({ ...prev, isOpen: false }));
     setProductModalState({ isOpen: false, product: null });
@@ -550,6 +558,7 @@ export default function App() {
         break;
       case 'support_center': setIsSupportCenterOpen(true); break;
       case 'help_articles': setIsHelpArticlesOpen(true); break;
+      case 'safety_center': setIsSafetyCenterOpen(true); break;
     }
   }, [closeAllOverlays]);
 
@@ -620,6 +629,21 @@ export default function App() {
     popModal('help_articles');
   };
 
+  const openSafetyCenter = () => {
+    closeAllOverlays();
+    setIsSafetyCenterOpen(true);
+    pushModal('safety_center');
+  };
+  const closeSafetyCenter = () => {
+    popModal('safety_center');
+  };
+  const openAccountSecurity = () => {
+    closeAllOverlays();
+    setSettingsInitialSubModal('account_security');
+    setIsSettingsOpen(true);
+    pushModal('settings_modal');
+  };
+
   // Tab change is its own back step: back returns to the previous tab.
   const goToTab = (tab: NavTabKey) => {
     if (tab === activeNavTab && !isAnyModalOpen) return;
@@ -632,6 +656,7 @@ export default function App() {
 
   const openSettings = () => {
     closeAllOverlays();
+    setSettingsInitialSubModal(null);
     setIsSettingsOpen(true);
     pushModal('settings_modal');
   };
@@ -2204,6 +2229,18 @@ export default function App() {
         publicSiteUrl={supportConfig.publicSiteUrl}
         onOpenLogin={() => openAuth('login', 'gmail')}
         onOpenHelpArticles={openHelpArticles}
+        onOpenSafetyCenter={openSafetyCenter}
+        initialSubModal={settingsInitialSubModal}
+        key={`settings-${settingsInitialSubModal || 'root'}-${isSettingsOpen ? 'open' : 'closed'}`}
+      />
+
+      <SafetyCenterModal
+        isOpen={isSafetyCenterOpen}
+        onClose={closeSafetyCenter}
+        currentUser={currentUser}
+        onOpenSupport={openSupportCenter}
+        onOpenHelpArticles={openHelpArticles}
+        onOpenAccountSecurity={openAccountSecurity}
       />
 
       {/* Security & Privacy / Guaranteed Refund / Delivery Guarantee Modal */}

@@ -22,6 +22,7 @@ export type ModalKey =
   | 'trust_protection'
   | 'support_center'
   | 'help_articles'
+  | 'safety_center'
   | 'nav_tab';
 
 export type NavTabKey = 'home' | 'categories' | 'you' | 'cart';

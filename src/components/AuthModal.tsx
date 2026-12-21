@@ -64,6 +64,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
+  const [needs2fa, setNeeds2fa] = useState(false);
 
   // OTP state
   const [otpCode, setOtpCode] = useState('');
@@ -180,9 +182,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     setLoading(true);
-    const result = await authenticateWithServer(getTargetIdentifier(), password);
+    const result = await authenticateWithServer(getTargetIdentifier(), password, totpCode.trim() || undefined);
     setLoading(false);
 
+    if (result.needs2fa) {
+      setNeeds2fa(true);
+      setError(result.error || '');
+      return;
+    }
     if (result.error) {
       setError(result.error);
       return;
@@ -643,6 +650,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {needs2fa && (
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{baseLang === 'bn' ? 'Authenticator code (6-digit) বা recovery code' : 'Authenticator code (6-digit) or recovery code'}</span>
+                </label>
+                <input type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus
+                  placeholder="123456" value={totpCode} onChange={(e) => setTotpCode(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-base sm:text-sm font-bold tracking-widest text-slate-900 bg-white placeholder:text-slate-400 border-2 border-emerald-500 rounded-xl focus:outline-none shadow-xs" />
+              </div>
+            )}
 
             <button
               type="submit"

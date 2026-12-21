@@ -251,15 +251,19 @@ export async function registerWithOtpServer(
 
 export async function authenticateWithServer(
   identifier: string,
-  password: string
-): Promise<{ user?: User; token?: string; needsInitialSetup?: boolean; error?: string }> {
+  password: string,
+  totpCode?: string
+): Promise<{ user?: User; token?: string; needsInitialSetup?: boolean; needs2fa?: boolean; error?: string }> {
   try {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password })
+      body: JSON.stringify({ identifier, password, totpCode })
     });
     const data = await res.json();
+    if (data.needs2fa) {
+      return { needs2fa: true, error: data.error };
+    }
     if (res.ok && data.user) {
       const user = data.user as User;
       if (data.token) {
