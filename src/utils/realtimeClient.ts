@@ -5,7 +5,9 @@ import type {
   WalletAccount,
   RefundClaim,
   SupportAgentConfig,
-  User
+  User,
+  SellerPaymentInfo,
+  AgentPermissions
 } from '../types';
 import { getAuthToken } from './auth';
 
@@ -25,6 +27,7 @@ export interface BootstrapPayload {
   products: Product[];
   orders: Order[];
   agents: AgentApplication[];
+  sellers?: SellerPaymentInfo[];
   refunds?: RefundClaim[];
   supportConfig?: SupportAgentConfig;
   serverTime: string;
@@ -342,12 +345,61 @@ export async function updateAgentOnServer(
   }
 }
 
+export interface AgentAccountInput {
+  name: string;
+  identifier?: string;
+  password?: string;
+  shopName?: string;
+  bkashNumber?: string;
+  nagadNumber?: string;
+  commissionPercent: number;
+  permissions: AgentPermissions;
+  isDisabled?: boolean;
+}
+
+export async function fetchAdminAgents(): Promise<User[] | null> {
+  try {
+    const res = await fetch('/api/admin/agents', { headers: authHeaders(), cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data.agents) ? data.agents : null;
+  } catch { return null; }
+}
+
+export async function createAdminAgent(input: AgentAccountInput): Promise<{ agent?: User; error?: string }> {
+  try {
+    const res = await fetch('/api/admin/agents', { method: 'POST', headers: authHeaders(), body: JSON.stringify(input) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: data.error || 'এজেন্ট যোগ করা যায়নি।' };
+    return { agent: data.agent };
+  } catch { return { error: 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না।' }; }
+}
+
+export async function updateAdminAgent(id: string, input: Partial<AgentAccountInput>): Promise<{ agent?: User; error?: string }> {
+  try {
+    const res = await fetch(`/api/admin/agents/${encodeURIComponent(id)}`, { method: 'PATCH', headers: authHeaders(), body: JSON.stringify(input) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: data.error || 'এজেন্ট আপডেট করা যায়নি।' };
+    return { agent: data.agent };
+  } catch { return { error: 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না।' }; }
+}
+
+export async function deleteAdminAgent(id: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`/api/admin/agents/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: data.error || 'এজেন্ট মোছা যায়নি।' };
+    return { ok: true };
+  } catch { return { ok: false, error: 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না।' }; }
+}
+
 export interface RealtimeHandlers {
   onOrderCreated?: (order: Order) => void;
   onOrderUpdated?: (order: Order) => void;
   onOrderDeleted?: (id: string) => void;
   onProductsUpdated?: (products: Product[]) => void;
   onAgentsUpdated?: (agents: AgentApplication[]) => void;
+  onSellersUpdated?: (sellers: SellerPaymentInfo[]) => void;
   onWalletUpdated?: (wallet: WalletAccount) => void;
   onRefundCreated?: (claim: RefundClaim) => void;
   onRefundUpdated?: (claim: RefundClaim) => void;
@@ -405,6 +457,13 @@ export function connectRealtimeStream(handlers: RealtimeHandlers): () => void {
         try {
           const agents = JSON.parse((e as MessageEvent).data) as AgentApplication[];
           if (Array.isArray(agents)) handlers.onAgentsUpdated?.(agents);
+        } catch {}
+      });
+
+      es.addEventListener('sellers:updated', (e) => {
+        try {
+          const sellers = JSON.parse((e as MessageEvent).data) as SellerPaymentInfo[];
+          if (Array.isArray(sellers)) handlers.onSellersUpdated?.(sellers);
         } catch {}
       });
 
