@@ -13,7 +13,8 @@ import type {
   CartItem,
   WalletAccount,
   RefundClaim,
-  SupportAgentConfig
+  SupportAgentConfig,
+  SellerPaymentInfo
 } from './types';
 import { INITIAL_PRODUCTS, CATEGORIES } from './data/initialProducts';
 import { Header } from './components/Header';
@@ -734,6 +735,7 @@ export default function App() {
   // Persistent Wallet, Refund Claims & AI Support Config State
   const [wallet, setWallet] = useState<WalletAccount | null>(null);
   const [refundClaims, setRefundClaims] = useState<RefundClaim[]>([]);
+  const [sellers, setSellers] = useState<SellerPaymentInfo[]>([]);
   const [supportConfig, setSupportConfig] = useState<SupportAgentConfig>({
     enabled: true,
     agentName: 'Market places AI Assistant',
@@ -797,6 +799,9 @@ export default function App() {
         if (Array.isArray(data.agents) && data.agents.length > 0) {
           setAgentApplications(data.agents);
         }
+        if (Array.isArray(data.sellers)) {
+          setSellers(data.sellers);
+        }
         if (Array.isArray(data.refunds)) {
           setRefundClaims(data.refunds);
         }
@@ -846,6 +851,9 @@ export default function App() {
         if (Array.isArray(incomingAgents)) {
           setAgentApplications(incomingAgents);
         }
+      },
+      onSellersUpdated: (incomingSellers: SellerPaymentInfo[]) => {
+        if (Array.isArray(incomingSellers)) setSellers(incomingSellers);
       },
       onWalletUpdated: (incomingWallet: WalletAccount) => {
         const activeKey = getWalletKey(getCurrentUser());
@@ -1162,10 +1170,22 @@ export default function App() {
       rating: 5.0,
       reviewCount: 1,
       sellerRole: 'agent',
-      approvalStatus: 'pending'
+      approvalStatus: currentUser?.permissions?.addEditProducts ? 'approved' : 'pending'
     };
     setProducts((prev) => [newProduct, ...prev]);
     void saveProductOnServer(newProduct);
+  };
+
+  const handleEditAgentProduct = (product: Product) => {
+    setProducts((prev) => prev.map((p) => (p.id === product.id ? product : p)));
+    void updateProductOnServer(product.id, product).then((serverProducts) => {
+      if (serverProducts && serverProducts.length > 0) setProducts(serverProducts);
+    });
+  };
+
+  const handleDeleteAgentProduct = (productId: string) => {
+    setProducts((prev) => prev.filter((p) => p.id !== productId));
+    void deleteProductOnServer(productId);
   };
 
   const handleApproveProduct = (productId: string) => {
@@ -1930,6 +1950,7 @@ export default function App() {
         isOnline={isOnline}
         bkashNumber={supportConfig.bkashNumber}
         nagadNumber={supportConfig.nagadNumber}
+        sellers={sellers}
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
         onClearCart={handleClearCart}
@@ -1951,6 +1972,7 @@ export default function App() {
           isOnline={isOnline}
           bkashNumber={supportConfig.bkashNumber}
           nagadNumber={supportConfig.nagadNumber}
+          sellers={sellers}
         />
       )}
 
@@ -1972,7 +1994,11 @@ export default function App() {
         agentApplication={myAgentApplication}
         onSubmitApplication={handleApplyAgent}
         agentProducts={myAgentProducts}
+        orders={orders}
         onAddAgentProduct={handleAddAgentProduct}
+        onEditAgentProduct={handleEditAgentProduct}
+        onDeleteAgentProduct={handleDeleteAgentProduct}
+        onUpdateOrderStatus={handleUpdateOrderStatus}
         onOpenLogin={() => openAuth('login', 'gmail')}
       />
 
@@ -2005,6 +2031,7 @@ export default function App() {
           onClose={closeProductForm}
           onSave={handleSaveProduct}
           product={productModalState.product}
+          sellers={sellers}
         />
       )}
 
