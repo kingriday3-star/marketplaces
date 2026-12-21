@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type {
   Product,
   Order,
@@ -43,6 +43,7 @@ import { TemuSettingsModal } from './components/TemuSettingsModal';
 import { LanguageSelectorModal } from './components/LanguageSelectorModal';
 import { TrustProtectionModal, TrustProtectionTab } from './components/TrustProtectionModal';
 import { SupportCenterModal } from './components/SupportCenterModal';
+import { HelpArticlesModal } from './components/HelpArticlesModal';
 import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/auth';
 import { getCartItemKey } from './utils/checkout';
 import { parseDeepLinkFromLocation } from './utils/storeUrl';
@@ -356,6 +357,10 @@ export default function App() {
     method: 'gmail'
   });
 
+  // Guest tapped AI/support: after login/signup, return to the AI screen.
+  const [pendingSupportAfterAuth, setPendingSupportAfterAuth] = useState(false);
+  const authSucceededRef = useRef(false);
+
   const [isMessagesOpen, setIsMessagesOpen] = useState(false);
   const [messagesSection, setMessagesSection] = useState<MessagesSubSection>('inbox');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -365,6 +370,7 @@ export default function App() {
     tab: TrustProtectionTab;
   }>({ isOpen: false, tab: 'privacy' });
   const [isSupportCenterOpen, setIsSupportCenterOpen] = useState(false);
+  const [isHelpArticlesOpen, setIsHelpArticlesOpen] = useState(false);
 
   const isAnyModalOpen =
     isSearchModalOpen ||
@@ -386,7 +392,8 @@ export default function App() {
     isSettingsOpen ||
     isLanguageSelectorOpen ||
     trustModalState.isOpen ||
-    isSupportCenterOpen;
+    isSupportCenterOpen ||
+    isHelpArticlesOpen;
 
   // Dispatcher to close a modal by key (called on popstate / back button)
   const handleCloseModalByKey = useCallback((key: ModalKey) => {
@@ -491,6 +498,7 @@ export default function App() {
     setIsLanguageSelectorOpen(false);
     setTrustModalState((prev) => ({ ...prev, isOpen: false }));
     setIsSupportCenterOpen(false);
+    setIsHelpArticlesOpen(false);
   }, []);
 
   const openVariantSheet = (prod: Product) => {
@@ -633,6 +641,8 @@ export default function App() {
     pushModal('auth_modal');
   };
   const closeAuth = () => {
+    if (!authSucceededRef.current) setPendingSupportAfterAuth(false);
+    authSucceededRef.current = false;
     popModal('auth_modal');
   };
 
@@ -731,6 +741,15 @@ export default function App() {
   const [currentUser, setCurrentUserSession] = useState<User | null>(() => getCurrentUser());
   const isAdmin = currentUser ? isAuthorizedAdminEmail(currentUser.identifier) : false;
   const walletKey = useMemo(() => getWalletKey(currentUser), [currentUser]);
+
+  // Login/signup finished from the AI login prompt: reopen the AI screen.
+  useEffect(() => {
+    if (pendingSupportAfterAuth && currentUser && !authModalConfig.isOpen) {
+      setPendingSupportAfterAuth(false);
+      openSupportCenter();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSupportAfterAuth, currentUser, authModalConfig.isOpen]);
 
   // Persistent Wallet, Refund Claims & AI Support Config State
   const [wallet, setWallet] = useState<WalletAccount | null>(null);
@@ -2053,10 +2072,13 @@ export default function App() {
         initialMode={authModalConfig.mode}
         initialMethod={authModalConfig.method}
         onAuthSuccess={(user: User) => {
+          authSucceededRef.current = true;
           setCurrentUserSession(user);
           setCurrentUser(user);
         }}
         language={language}
+        onOpenTrustTab={(tab) => { closeAuth(); openTrustTab(tab); }}
+        onOpenSupport={() => { closeAuth(); openSupportCenter(); }}
       />
 
       {/* Customer Orders History Modal (Privacy-scoped) */}
@@ -2113,6 +2135,8 @@ export default function App() {
         onOpenAdminPanel={openAdminPanel}
         onOpenTrustTab={openTrustTab}
         publicSiteUrl={supportConfig.publicSiteUrl}
+        onOpenLogin={() => { closeSettings(); openAuth('login', 'gmail'); }}
+        onOpenHelpArticles={() => { closeSettings(); setIsHelpArticlesOpen(true); }}
       />
 
       {/* Security & Privacy / Guaranteed Refund / Delivery Guarantee Modal */}
@@ -2159,8 +2183,19 @@ export default function App() {
         onOpenRefundCenter={() => openTrustTab('refund')}
         onOpenDeliveryGuarantee={() => openTrustTab('delivery')}
         onOpenWallet={() => openMessages('wallet')}
-        onOpenLogin={() => { closeSupportCenter(); openAuth('login', 'gmail'); }}
+        onOpenLogin={() => { setPendingSupportAfterAuth(true); closeSupportCenter(); openAuth('login', 'gmail'); }}
+        onOpenSignup={() => { setPendingSupportAfterAuth(true); closeSupportCenter(); openAuth('register', 'gmail'); }}
+        onOpenHelpArticles={() => { closeSupportCenter(); setIsHelpArticlesOpen(true); }}
         language={language}
+      />
+
+      <HelpArticlesModal
+        isOpen={isHelpArticlesOpen}
+        onClose={() => setIsHelpArticlesOpen(false)}
+        currentUser={currentUser}
+        onOpenLogin={() => { setPendingSupportAfterAuth(true); setIsHelpArticlesOpen(false); openAuth('login', 'gmail'); }}
+        onOpenSupport={() => { setIsHelpArticlesOpen(false); openSupportCenter(); }}
+        onOpenRecords={() => { setIsHelpArticlesOpen(false); openCustomerOrders(); }}
       />
 
       {/* 108+ World Languages Selector Modal */}

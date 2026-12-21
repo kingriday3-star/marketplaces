@@ -11,6 +11,11 @@ import {
   MapPin,
   Users,
   ChevronRight,
+  Ticket,
+  Wallet,
+  Banknote,
+  RefreshCw,
+  Globe,
   Check,
   ShieldCheck,
   Download,
@@ -127,6 +132,91 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       o.customerName === currentUser.name
     );
   }).length;
+
+  // Guest profile before sign-up (English first, like Support; Bengali available)
+  const [guestLang, setGuestLang] = useState<string>(() => {
+    try { return (localStorage.getItem('mp_support_language') || 'en').split('-')[0]; } catch { return 'en'; }
+  });
+  if (!currentUser) {
+    const bn = guestLang === 'bn';
+    const G = bn ? {
+      heading: 'সেরা অভিজ্ঞতার জন্য সাইন ইন করুন', cod: 'ক্যাশ অন ডেলিভারি', codSub: 'পণ্য হাতে পেয়ে টাকা দিন',
+      refund: 'সহজ রিফান্ড', refundSub: 'দামের ৩০% কম ফেরত, নিয়ম অনুযায়ী', signIn: 'সাইন ইন / রেজিস্টার',
+      orders: 'আপনার অর্ডার', messages: 'মেসেজ', coupons: 'কুপন ও অফার', credit: 'ক্রেডিট ব্যালেন্স',
+      settings: 'সেটিংস', support: 'সাপোর্ট', reviews: 'রিভিউ', history: 'হিস্ট্রি', addresses: 'ঠিকানা', following: 'ফলোয়িং'
+    } : {
+      heading: 'Sign in for the best experience', cod: 'Cash on delivery', codSub: 'Pay when your parcel arrives',
+      refund: 'Easy refund', refundSub: 'Price minus 30% back, by policy', signIn: 'Sign in / Register',
+      orders: 'Your orders', messages: 'Messages', coupons: 'Coupons & offers', credit: 'Credit balance',
+      settings: 'Settings', support: 'Support', reviews: 'Reviews', history: 'History', addresses: 'Addresses', following: 'Following'
+    };
+    const rows = [
+      { icon: ClipboardList, label: G.orders, action: onOpenLogin },
+      { icon: MessageSquare, label: G.messages, action: onOpenLogin },
+      { icon: Ticket, label: G.coupons, action: onOpenLogin },
+      { icon: Wallet, label: G.credit, action: onOpenLogin }
+    ];
+    const icons = [
+      { icon: Settings, label: G.settings, action: onOpenSettings },
+      { icon: Headphones, label: G.support, action: () => onOpenSupportCenter?.() },
+      { icon: Star, label: G.reviews, action: onOpenLogin },
+      { icon: Clock, label: G.history, action: onOpenLogin },
+      { icon: MapPin, label: G.addresses, action: onOpenLogin },
+      { icon: Users, label: G.following, action: onOpenLogin }
+    ];
+    return (
+      <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-24 text-slate-900 dark:text-slate-100">
+        <div className="bg-white dark:bg-slate-900 px-4 pt-5 pb-5 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-xl sm:text-2xl font-black leading-tight">{G.heading}</h2>
+            <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setGuestLang(next); try { localStorage.setItem('mp_support_language', next); } catch { /* ignore */ } }}
+              className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer">
+              <Globe className="w-4 h-4" />{bn ? 'English' : 'বাংলা'}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 mt-5 text-center">
+            <div className="flex flex-col items-center gap-1.5">
+              <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-slate-800 flex items-center justify-center"><Banknote className="w-6 h-6 text-emerald-600" /></div>
+              <div className="text-[13px] font-black">{G.cod}</div>
+              <div className="text-[11px] text-slate-500">{G.codSub}</div>
+            </div>
+            <div className="flex flex-col items-center gap-1.5">
+              <div className="w-12 h-12 rounded-full bg-orange-50 dark:bg-slate-800 flex items-center justify-center"><RefreshCw className="w-6 h-6 text-[#fb7701]" /></div>
+              <div className="text-[13px] font-black">{G.refund}</div>
+              <div className="text-[11px] text-slate-500">{G.refundSub}</div>
+            </div>
+          </div>
+          <button type="button" onClick={onOpenLogin} className="w-full mt-5 py-3.5 rounded-full bg-[#fb7701] hover:bg-[#e65100] text-white text-base font-black shadow-md cursor-pointer active:scale-[0.98]">{G.signIn}</button>
+        </div>
+        <div className="mt-2.5 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+          {rows.map((r) => { const Icon = r.icon; return (
+            <button key={r.label} type="button" onClick={r.action} className="w-full px-4 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+              <span className="flex items-center gap-3"><Icon className="w-6 h-6 stroke-[2]" /><span className="text-[15px] font-bold">{r.label}</span></span>
+              <ChevronRight className="w-5 h-5 text-slate-400" />
+            </button> ); })}
+        </div>
+        <div className="bg-white dark:bg-slate-900 mt-2.5 py-5 px-2 border-y border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-3 gap-y-5 text-center">
+            {icons.map((r) => { const Icon = r.icon; return (
+              <button key={r.label} type="button" onClick={r.action} className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95">
+                <Icon className="w-7 h-7 stroke-[2]" />
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{r.label}</span>
+              </button> ); })}
+          </div>
+        </div>
+        <div className="p-3">
+          <h3 className="text-sm font-black mb-3">{bn ? 'আপনার জন্য প্রস্তাবিত পণ্য' : 'Recommended For You'}</h3>
+          <div className="grid grid-cols-2 gap-2.5">
+            {products.slice(0, 6).map((product) => (
+              <ProductGridCard key={product.id} product={product} language={language} onProductClick={onOpenProductDetail}
+                onOrderClick={onQuickOrder} onAddToCart={onAddToCart} onEditClick={() => {}} onDeleteClick={() => {}}
+                onReviewClick={onOpenReviews} isWishlisted={wishlistIds.includes(product.id)} onToggleWishlist={onToggleWishlist} isAdmin={false} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-24 text-slate-900 dark:text-slate-100">

@@ -57,6 +57,7 @@ interface StoreState {
   refunds: RefundClaim[];
   supportConfig: SupportAgentConfig;
   auditLog: AuditEvent[];
+  itemRequests: Array<{ id: string; userId: string; customerName: string; customerPhone?: string; productName: string; details: string; createdAt: string }>;
 }
 
 function defaultSupportConfig(): SupportAgentConfig {
@@ -452,7 +453,8 @@ function defaultStore(): StoreState {
     wallets: {},
     refunds: [],
     supportConfig: defaultSupportConfig(),
-    auditLog: []
+    auditLog: [],
+    itemRequests: []
   };
 }
 
@@ -494,7 +496,8 @@ function loadStore(): StoreState {
           parsed.supportConfig && typeof parsed.supportConfig === 'object'
             ? { ...defaultSupportConfig(), ...parsed.supportConfig }
             : defaultSupportConfig(),
-        auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog.slice(0, 5000) : []
+        auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog.slice(0, 5000) : [],
+        itemRequests: Array.isArray((parsed as any).itemRequests) ? (parsed as any).itemRequests.slice(0, 1000) : []
       };
     }
   } catch (err) {
@@ -2485,7 +2488,49 @@ async function startServer() {
     res.json({ ok: true, supportConfig: store.supportConfig });
   });
 
+  // Customer item requests ("Request an item") — login required, admin can review.
+  app.post('/api/item-requests', (req: Request, res: Response) => {
+    const u = getSessionUser(req);
+    if (!u || u.isDisabled) {
+      res.status(401).json({ error: 'Please log in or sign up first. / আগে লগইন বা সাইন আপ করুন।', code: 'login_required' });
+      return;
+    }
+    if (rateLimited(`itemreq:${clientIp(req)}:${u.id}`, 10, 60 * 60_000)) { tooMany(res); return; }
+    const productName = cleanStr((req.body || {}).productName, 200);
+    const details = cleanStr((req.body || {}).details, 1000);
+    if (!productName) { res.status(400).json({ error: 'Product name is required. / পণ্যের নাম লিখুন।' }); return; }
+    const entry = {
+      id: `REQ-${Date.now()}`,
+      userId: u.id,
+      customerName: u.name,
+      customerPhone: u.type === 'phone' ? u.identifier : undefined,
+      productName,
+      details,
+      createdAt: new Date().toISOString()
+    };
+    store.itemRequests = [entry, ...(store.itemRequests || [])].slice(0, 1000);
+    audit('item_request', `customer:${u.identifier}`, `Item requested: ${productName}${details ? ` — ${details}` : ''}`);
+    saveStore(store);
+    res.status(201).json({ ok: true, request: entry });
+  });
+
+  app.get('/api/item-requests', (req: Request, res: Response) => {
+    const u = getSessionUser(req);
+    if (!u || u.isDisabled) { res.status(401).json({ error: 'Please log in first.' }); return; }
+    const list = isAdminUser(u) ? (store.itemRequests || []) : (store.itemRequests || []).filter((r) => r.userId === u.id);
+    res.json({ ok: true, requests: list });
+  });
+
   app.post('/api/support/chat', async (req: Request, res: Response) => {
+    // AI assistant is for signed-in customers only (admin/agents included).
+    const chatUser = getSessionUser(req);
+    if (!chatUser || chatUser.isDisabled) {
+      res.status(401).json({
+        error: 'Please log in or sign up to use the AI assistant. / AI সহকারী ব্যবহার করতে আগে লগইন বা সাইন আপ করুন।',
+        code: 'login_required'
+      });
+      return;
+    }
     const { message, history, language, customerContext } = req.body as {
       message?: string;
       history?: Array<{ role: 'user' | 'assistant'; text: string }>;

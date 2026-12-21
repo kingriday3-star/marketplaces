@@ -18,7 +18,8 @@ import {
   Globe,
   Search,
   Tag,
-  ChevronRight
+  ChevronRight,
+  Lock
 } from 'lucide-react';
 import {
   Order,
@@ -43,6 +44,8 @@ interface SupportCenterModalProps {
   onOpenDeliveryGuarantee?: () => void;
   onOpenWallet?: () => void;
   onOpenLogin?: () => void;
+  onOpenSignup?: () => void;
+  onOpenHelpArticles?: () => void;
   language?: SupportedLanguage;
 }
 
@@ -60,6 +63,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   onOpenDeliveryGuarantee,
   onOpenWallet,
   onOpenLogin,
+  onOpenSignup,
+  onOpenHelpArticles,
   language = 'bn'
 }) => {
   // Support opens in English the first time; the chosen language is remembered.
@@ -77,11 +82,11 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   // Other languages fall back to English UI text; AI replies follow the
   // language the customer writes in (detected per message on the server).
   const STR: Record<string, Record<string, string>> = {
-    en: { guarantee: 'Order guarantee | Credit for delay · Return if item is damaged', heading: 'Hi, how can we help you?', askPlaceholder: 'Have any questions? Ask them here!', refundCard: 'Return & Refund', deliveryCard: 'Delivery', offersCard: 'Promotions', selectOrder: 'Select an order to get help with items, shipping, return or refund problems.', noOrders: 'No orders yet. When you order, your orders will appear here for quick help.', loginToSee: 'Log in to see your orders here', login: 'Log in', items: 'items', helpOrder: 'Get help', refund: 'Refund', delivered: 'Delivered', cancelled: 'Cancelled', pending: 'Pending', confirmed: 'Confirmed', support: 'Support', typing: 'Typing…', typeHere: 'Type your question or issue here...', fallbackNote: 'Showing English — write in your language and the AI will reply in your language.' },
-    bn: { guarantee: 'অর্ডার গ্যারান্টি | দেরি হলে ক্রেডিট · পণ্য নষ্ট হলে রিটার্ন', heading: 'আসসালামু আলাইকুম, কিভাবে সাহায্য করতে পারি?', askPlaceholder: 'কোনো প্রশ্ন আছে? এখানে জিজ্ঞেস করুন!', refundCard: 'রিটার্ন ও রিফান্ড', deliveryCard: 'ডেলিভারি', offersCard: 'অফার ও প্রমোশন', selectOrder: 'পণ্য, ডেলিভারি, রিটার্ন বা রিফান্ডের সাহায্যের জন্য অর্ডার বেছে নিন।', noOrders: 'এখনো কোনো অর্ডার নেই। অর্ডার করলে দ্রুত সাহায্যের জন্য এখানে দেখা যাবে।', loginToSee: 'আপনার অর্ডার দেখতে লগইন করুন', login: 'লগইন করুন', items: 'টি পণ্য', helpOrder: 'সাহায্য নিন', refund: 'রিফান্ড', delivered: 'ডেলিভারি হয়েছে', cancelled: 'বাতিল', pending: 'অপেক্ষমাণ', confirmed: 'নিশ্চিত হয়েছে', support: 'সাপোর্ট', typing: 'লিখছে…', typeHere: 'আপনার সমস্যা বা প্রশ্ন এখানে লিখুন...', fallbackNote: '' },
-    ar: { guarantee: 'ضمان الطلب | رصيد عند التأخير · إرجاع إذا كان المنتج تالفًا', heading: 'مرحبًا، كيف يمكننا مساعدتك؟', askPlaceholder: 'هل لديك أي سؤال؟ اسأل هنا!', refundCard: 'الإرجاع والاسترداد', deliveryCard: 'التوصيل', offersCard: 'العروض', selectOrder: 'اختر طلبًا للحصول على مساعدة بشأن المنتجات أو الشحن أو الإرجاع أو الاسترداد.', noOrders: 'لا توجد طلبات بعد. عند الطلب ستظهر طلباتك هنا للمساعدة السريعة.', loginToSee: 'سجّل الدخول لرؤية طلباتك هنا', login: 'تسجيل الدخول', items: 'منتجات', helpOrder: 'مساعدة', refund: 'استرداد', delivered: 'تم التوصيل', cancelled: 'ملغي', pending: 'قيد الانتظار', confirmed: 'مؤكد', support: 'الدعم', typing: 'يكتب…', typeHere: 'اكتب سؤالك أو مشكلتك هنا...', fallbackNote: '' },
-    hi: { guarantee: 'ऑर्डर गारंटी | देरी पर क्रेडिट · सामान खराब हो तो रिटर्न', heading: 'नमस्ते, हम आपकी कैसे मदद कर सकते हैं?', askPlaceholder: 'कोई सवाल है? यहाँ पूछें!', refundCard: 'रिटर्न और रिफंड', deliveryCard: 'डिलीवरी', offersCard: 'ऑफ़र', selectOrder: 'सामान, डिलीवरी, रिटर्न या रिफंड की मदद के लिए ऑर्डर चुनें।', noOrders: 'अभी कोई ऑर्डर नहीं है। ऑर्डर करने पर आपके ऑर्डर यहाँ दिखेंगे।', loginToSee: 'अपने ऑर्डर देखने के लिए लॉगिन करें', login: 'लॉगिन करें', items: 'आइटम', helpOrder: 'मदद लें', refund: 'रिफंड', delivered: 'डिलीवर हो गया', cancelled: 'रद्द', pending: 'लंबित', confirmed: 'पुष्टि हो गई', support: 'सपोर्ट', typing: 'लिख रहा है…', typeHere: 'अपना सवाल या समस्या यहाँ लिखें...', fallbackNote: '' },
-    ur: { guarantee: 'آرڈر گارنٹی | تاخیر پر کریڈٹ · سامان خراب ہو تو واپسی', heading: 'السلام علیکم، ہم آپ کی کیسے مدد کر سکتے ہیں؟', askPlaceholder: 'کوئی سوال ہے؟ یہاں پوچھیں!', refundCard: 'واپسی اور رقم کی واپسی', deliveryCard: 'ڈیلیوری', offersCard: 'آفرز', selectOrder: 'سامان، ڈیلیوری، واپسی یا رقم کی واپسی کے لیے آرڈر منتخب کریں۔', noOrders: 'ابھی کوئی آرڈر نہیں ہے۔ آرڈر کرنے پر آپ کے آرڈر یہاں نظر آئیں گے۔', loginToSee: 'اپنے آرڈر دیکھنے کے لیے لاگ ان کریں', login: 'لاگ ان کریں', items: 'اشیاء', helpOrder: 'مدد لیں', refund: 'رقم واپسی', delivered: 'ڈیلیور ہو گیا', cancelled: 'منسوخ', pending: 'زیر التوا', confirmed: 'تصدیق ہو گئی', support: 'سپورٹ', typing: 'لکھ رہا ہے…', typeHere: 'اپنا سوال یا مسئلہ یہاں لکھیں...', fallbackNote: '' }
+    en: { guarantee: 'Order guarantee | Credit for delay · Return if item is damaged', heading: 'Hi, how can we help you?', askPlaceholder: 'Have any questions? Ask them here!', refundCard: 'Return & Refund', deliveryCard: 'Delivery', offersCard: 'Promotions', selectOrder: 'Select an order to get help with items, shipping, return or refund problems.', noOrders: 'No orders yet. When you order, your orders will appear here for quick help.', loginToSee: 'Log in to see your orders here', login: 'Log in', items: 'items', helpOrder: 'Get help', refund: 'Refund', delivered: 'Delivered', cancelled: 'Cancelled', pending: 'Pending', confirmed: 'Confirmed', support: 'Support', typing: 'Typing…', typeHere: 'Type your question or issue here...', fallbackNote: 'Showing English — write in your language and the AI will reply in your language.', loginRequiredTitle: 'Log in to use the AI assistant', loginRequiredText: 'Please log in, or sign up first to create your profile. After that you can chat with our AI assistant anytime.', signup: 'Sign up' },
+    bn: { guarantee: 'অর্ডার গ্যারান্টি | দেরি হলে ক্রেডিট · পণ্য নষ্ট হলে রিটার্ন', heading: 'আসসালামু আলাইকুম, কিভাবে সাহায্য করতে পারি?', askPlaceholder: 'কোনো প্রশ্ন আছে? এখানে জিজ্ঞেস করুন!', refundCard: 'রিটার্ন ও রিফান্ড', deliveryCard: 'ডেলিভারি', offersCard: 'অফার ও প্রমোশন', selectOrder: 'পণ্য, ডেলিভারি, রিটার্ন বা রিফান্ডের সাহায্যের জন্য অর্ডার বেছে নিন।', noOrders: 'এখনো কোনো অর্ডার নেই। অর্ডার করলে দ্রুত সাহায্যের জন্য এখানে দেখা যাবে।', loginToSee: 'আপনার অর্ডার দেখতে লগইন করুন', login: 'লগইন করুন', items: 'টি পণ্য', helpOrder: 'সাহায্য নিন', refund: 'রিফান্ড', delivered: 'ডেলিভারি হয়েছে', cancelled: 'বাতিল', pending: 'অপেক্ষমাণ', confirmed: 'নিশ্চিত হয়েছে', support: 'সাপোর্ট', typing: 'লিখছে…', typeHere: 'আপনার সমস্যা বা প্রশ্ন এখানে লিখুন...', fallbackNote: '', loginRequiredTitle: 'AI সহকারী ব্যবহার করতে লগইন করুন', loginRequiredText: 'আগে লগইন করুন, অথবা সাইন আপ করে আপনার প্রোফাইল তৈরি করুন। তারপর যেকোনো সময় AI সহকারীর সাথে কথা বলতে পারবেন।', signup: 'সাইন আপ করুন' },
+    ar: { guarantee: 'ضمان الطلب | رصيد عند التأخير · إرجاع إذا كان المنتج تالفًا', heading: 'مرحبًا، كيف يمكننا مساعدتك؟', askPlaceholder: 'هل لديك أي سؤال؟ اسأل هنا!', refundCard: 'الإرجاع والاسترداد', deliveryCard: 'التوصيل', offersCard: 'العروض', selectOrder: 'اختر طلبًا للحصول على مساعدة بشأن المنتجات أو الشحن أو الإرجاع أو الاسترداد.', noOrders: 'لا توجد طلبات بعد. عند الطلب ستظهر طلباتك هنا للمساعدة السريعة.', loginToSee: 'سجّل الدخول لرؤية طلباتك هنا', login: 'تسجيل الدخول', items: 'منتجات', helpOrder: 'مساعدة', refund: 'استرداد', delivered: 'تم التوصيل', cancelled: 'ملغي', pending: 'قيد الانتظار', confirmed: 'مؤكد', support: 'الدعم', typing: 'يكتب…', typeHere: 'اكتب سؤالك أو مشكلتك هنا...', fallbackNote: '', loginRequiredTitle: 'سجّل الدخول لاستخدام المساعد الذكي', loginRequiredText: 'يرجى تسجيل الدخول، أو إنشاء حساب أولًا لعمل ملفك الشخصي. بعد ذلك يمكنك التحدث مع المساعد الذكي في أي وقت.', signup: 'إنشاء حساب' },
+    hi: { guarantee: 'ऑर्डर गारंटी | देरी पर क्रेडिट · सामान खराब हो तो रिटर्न', heading: 'नमस्ते, हम आपकी कैसे मदद कर सकते हैं?', askPlaceholder: 'कोई सवाल है? यहाँ पूछें!', refundCard: 'रिटर्न और रिफंड', deliveryCard: 'डिलीवरी', offersCard: 'ऑफ़र', selectOrder: 'सामान, डिलीवरी, रिटर्न या रिफंड की मदद के लिए ऑर्डर चुनें।', noOrders: 'अभी कोई ऑर्डर नहीं है। ऑर्डर करने पर आपके ऑर्डर यहाँ दिखेंगे।', loginToSee: 'अपने ऑर्डर देखने के लिए लॉगिन करें', login: 'लॉगिन करें', items: 'आइटम', helpOrder: 'मदद लें', refund: 'रिफंड', delivered: 'डिलीवर हो गया', cancelled: 'रद्द', pending: 'लंबित', confirmed: 'पुष्टि हो गई', support: 'सपोर्ट', typing: 'लिख रहा है…', typeHere: 'अपना सवाल या समस्या यहाँ लिखें...', fallbackNote: '', loginRequiredTitle: 'AI सहायक उपयोग करने के लिए लॉगिन करें', loginRequiredText: 'कृपया लॉगिन करें, या पहले साइन अप करके अपनी प्रोफ़ाइल बनाएँ। उसके बाद आप कभी भी AI सहायक से बात कर सकते हैं।', signup: 'साइन अप करें' },
+    ur: { guarantee: 'آرڈر گارنٹی | تاخیر پر کریڈٹ · سامان خراب ہو تو واپسی', heading: 'السلام علیکم، ہم آپ کی کیسے مدد کر سکتے ہیں؟', askPlaceholder: 'کوئی سوال ہے؟ یہاں پوچھیں!', refundCard: 'واپسی اور رقم کی واپسی', deliveryCard: 'ڈیلیوری', offersCard: 'آفرز', selectOrder: 'سامان، ڈیلیوری، واپسی یا رقم کی واپسی کے لیے آرڈر منتخب کریں۔', noOrders: 'ابھی کوئی آرڈر نہیں ہے۔ آرڈر کرنے پر آپ کے آرڈر یہاں نظر آئیں گے۔', loginToSee: 'اپنے آرڈر دیکھنے کے لیے لاگ ان کریں', login: 'لاگ ان کریں', items: 'اشیاء', helpOrder: 'مدد لیں', refund: 'رقم واپسی', delivered: 'ڈیلیور ہو گیا', cancelled: 'منسوخ', pending: 'زیر التوا', confirmed: 'تصدیق ہو گئی', support: 'سپورٹ', typing: 'لکھ رہا ہے…', typeHere: 'اپنا سوال یا مسئلہ یہاں لکھیں...', fallbackNote: '', loginRequiredTitle: 'AI معاون استعمال کرنے کے لیے لاگ ان کریں', loginRequiredText: 'براہ کرم لاگ ان کریں، یا پہلے سائن اپ کرکے اپنی پروفائل بنائیں۔ اس کے بعد آپ کسی بھی وقت AI معاون سے بات کر سکتے ہیں۔', signup: 'سائن اپ کریں' }
   };
   const S = STR[baseLang] || STR.en;
   const activeLangObj = LANGUAGES.find((l) => l.code === supportLang) || LANGUAGES.find((l) => l.code === 'en')!;
@@ -141,7 +146,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   }, [supportConfig]);
 
   useEffect(() => {
-    if (isOpen && messages.length === 0) {
+    if (isOpen && currentUser && messages.length === 0) {
       setMessages([
         {
           id: 'welcome-msg',
@@ -159,7 +164,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
         }
       ]);
     }
-  }, [isOpen, messages.length, isBn, isAr, supportConfig.greetingBn, supportConfig.greetingEn, supportConfig.agentName]);
+  }, [isOpen, currentUser, messages.length, isBn, isAr, supportConfig.greetingBn, supportConfig.greetingEn, supportConfig.agentName]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -180,7 +185,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
 
   const handleSend = async (customText?: string) => {
     const query = (customText ?? inputText).trim();
-    if (!query || sending) return;
+    if (!query || sending || !currentUser) return;
 
     setErrorMsg('');
     if (!customText) setInputText('');
@@ -571,6 +576,35 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 : 'Save AI Agent Configuration'}
             </button>
           </form>
+        ) : !currentUser ? (
+          /* Guests must log in / sign up before using the AI assistant */
+          <div className="flex-1 overflow-y-auto p-4 bg-[#f7f7f7] dark:bg-slate-950">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+              <div className="bg-[#0a8a3c] text-white px-4 py-2.5 text-[12px] sm:text-[13px] font-bold flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span className="truncate">{S.guarantee}</span>
+                <ChevronRight className="w-4 h-4 shrink-0 ms-auto" />
+              </div>
+              <div className="p-6 space-y-4 text-center">
+                <h2 className="text-xl sm:text-2xl font-black text-[#fb7701]">{S.heading}</h2>
+                <div className="mx-auto w-16 h-16 rounded-full bg-orange-50 dark:bg-slate-800 flex items-center justify-center">
+                  <Lock className="w-8 h-8 text-[#fb7701]" />
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">{S.loginRequiredTitle}</h3>
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">{S.loginRequiredText}</p>
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button type="button" onClick={onOpenLogin} className="flex-1 px-5 py-3.5 rounded-full bg-[#fb7701] hover:bg-[#e65100] text-white text-sm font-black cursor-pointer active:scale-95">{S.login}</button>
+                  <button type="button" onClick={onOpenSignup} className="flex-1 px-5 py-3.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-black cursor-pointer active:scale-95">{S.signup}</button>
+                </div>
+                {!STR[baseLang] && <p className="text-[11px] text-slate-500">{S.fallbackNote}</p>}
+                {onOpenHelpArticles && (
+                  <button type="button" onClick={onOpenHelpArticles} className="text-sm font-black text-[#fb7701] hover:underline cursor-pointer">
+                    {baseLang === 'bn' ? 'সাহায্য আর্টিকেল পড়ুন' : 'Read help articles'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         ) : (
           /* Customer Interactive AI Chat Body */
           <>
@@ -584,6 +618,13 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 </div>
                 <div className="p-4 space-y-4">
                   <h2 className="text-center text-xl sm:text-2xl font-black text-[#fb7701]">{S.heading}</h2>
+                  {onOpenHelpArticles && (
+                    <div className="text-center -mt-2">
+                      <button type="button" onClick={onOpenHelpArticles} className="text-xs font-black text-[#fb7701] hover:underline cursor-pointer">
+                        {baseLang === 'bn' ? 'সাহায্য আর্টিকেল পড়ুন' : 'Read help articles'}
+                      </button>
+                    </div>
+                  )}
                   <form
                     onSubmit={(e) => { e.preventDefault(); const q = askText.trim(); if (q) { setAskText(''); void handleSend(q); } }}
                     className="flex items-center gap-2 rounded-full border-2 border-slate-900 dark:border-slate-200 bg-white dark:bg-slate-800 p-1.5 ps-4"

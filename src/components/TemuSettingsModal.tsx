@@ -32,6 +32,8 @@ interface TemuSettingsModalProps {
   onOpenAdminPanel?: () => void;
   onOpenTrustTab?: (tab: 'privacy' | 'refund' | 'delivery') => void;
   publicSiteUrl?: string;
+  onOpenLogin?: () => void;
+  onOpenHelpArticles?: () => void;
 }
 
 export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
@@ -45,7 +47,9 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   isAdmin = false,
   onOpenAdminPanel,
   onOpenTrustTab,
-  publicSiteUrl
+  publicSiteUrl,
+  onOpenLogin,
+  onOpenHelpArticles
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [activeSubModal, setActiveSubModal] = useState<string | null>(null);
@@ -57,6 +61,15 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [pwError, setPwError] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+  const [largeText, setLargeText] = useState<boolean>(() => {
+    try { return localStorage.getItem('mp_large_text') === '1'; } catch { return false; }
+  });
+  const toggleLargeText = () => {
+    const next = !largeText;
+    setLargeText(next);
+    try { localStorage.setItem('mp_large_text', next ? '1' : '0'); } catch { /* ignore */ }
+    document.documentElement.style.fontSize = next ? '112.5%' : '';
+  };
 
   if (!isOpen) return null;
 
@@ -229,6 +242,12 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
 
         {/* Settings Menu Rows */}
         <div className="mt-2.5 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-[13px] font-bold">
+          {!currentUser && (
+            <div onClick={onOpenLogin} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+              <span className="text-[#fb7701]">{isBn ? 'সাইন ইন / রেজিস্টার' : 'Sign in / Register'}</span>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </div>
+          )}
           <div
             onClick={() => setActiveSubModal('payment')}
             className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
@@ -283,6 +302,29 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <span>{isBn ? 'নোটিফিকেশন অ্যালার্ট' : isAr ? 'الإشعارات' : 'Notifications'}</span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
+
+          <div onClick={() => (onOpenTrustTab ? onOpenTrustTab('privacy') : setActiveSubModal('privacy'))} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+            <span>{isBn ? 'প্রাইভেসি' : isAr ? 'الخصوصية' : 'Privacy'}</span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+          <div onClick={() => setActiveSubModal('permissions')} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+            <span>{isBn ? 'পারমিশন' : isAr ? 'الأذونات' : 'Permissions'}</span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+          <div onClick={() => (onOpenTrustTab ? onOpenTrustTab('refund') : setActiveSubModal('safety'))} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+            <span>{isBn ? 'সেফটি সেন্টার' : isAr ? 'مركز الأمان' : 'Safety center'}</span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+          <div onClick={() => setActiveSubModal('accessibility')} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+            <span>{isBn ? 'অ্যাক্সেসিবিলিটি' : 'Accessibility'}</span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+          {onOpenHelpArticles && (
+            <div onClick={onOpenHelpArticles} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+              <span>{isBn ? 'সাহায্য আর্টিকেল' : 'Help articles'}</span>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </div>
+          )}
         </div>
 
         {/* Secondary Settings Section */}
@@ -335,6 +377,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
 
         {/* Account Actions */}
         <div className="mt-2.5 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-[13px] font-bold">
+          {currentUser && (
           <button
             onClick={() =>
               showToast(
@@ -350,6 +393,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <span>{isBn ? 'অ্যাকাউন্ট পরিবর্তন করুন' : isAr ? 'تبديل الحساب' : 'Switch accounts'}</span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
+          )}
 
           {currentUser && (
             <button
@@ -375,6 +419,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             </button>
           )}
 
+          {currentUser && (
           <button
             onClick={() => {
               onLogout();
@@ -385,6 +430,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
             <span>{t('logout', language)}</span>
             <LogOut className="w-4 h-4" />
           </button>
+          )}
         </div>
       </div>
 
@@ -499,10 +545,10 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
                       : 'Market places - Multilingual global e-commerce storefront (v2.5.0).')}
                   {activeSubModal === 'terms' &&
                     (isBn
-                      ? 'Market places-এর ৫০ দিনের রিটার্ন পলিসি এবং নিরাপদ অর্ডার প্রটেকশন প্রযোজ্য।'
+                      ? 'রিফান্ডের জন্য অর্ডার নম্বর ও সমস্যা জানাতে হবে; ফেরত পাবেন পণ্যের দামের ৩০% কম।'
                       : isAr
-                      ? 'تخضع جميع المشتريات لسياسة إرجاع لمدة 50 يوماً.'
-                      : 'All purchases are protected by a 50-day return policy and secure guarantees.')}
+                      ? 'للاسترداد يلزم رقم الطلب ووصف المشكلة؛ المبلغ المسترد هو السعر ناقص 30٪.'
+                      : 'Refunds need your order number and the problem described; you receive the product price minus 30%.')}
                   {activeSubModal === 'security' &&
                     (isBn
                       ? 'আপনার সেশন ও পাসওয়ার্ড সম্পূর্ণ নিরাপদ এবং সুরক্ষিত।'
@@ -527,6 +573,10 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
                       : isAr
                       ? 'شبكة بائعين موثوقين مع حماية كاملة للعملاء.'
                       : 'Verified seller network with comprehensive customer protection.')}
+                  {activeSubModal === 'accessibility' &&
+                    (isBn
+                      ? 'পড়তে সুবিধার জন্য বড় লেখা চালু করতে পারেন।'
+                      : 'Turn on larger text to make the app easier to read.')}
                   {activeSubModal === 'notifications' &&
                     (isBn
                       ? 'লাইভ অর্ডার স্ট্যাটাস ও ডিসকাউন্ট নোটিফিকেশন চালু আছে।'
@@ -534,6 +584,15 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
                       ? 'إشعارات حالة الطلبات المباشرة والعروض مفعلة.'
                       : 'Real-time order status and promotional alerts are enabled.')}
                 </p>
+
+                {activeSubModal === 'accessibility' && (
+                  <button onClick={toggleLargeText} className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <span className="text-xs font-black">{isBn ? 'বড় লেখা' : 'Larger text'}</span>
+                    <span className={`w-11 h-6 rounded-full p-0.5 transition-colors ${largeText ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'}`}>
+                      <span className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${largeText ? 'translate-x-5' : ''}`} />
+                    </span>
+                  </button>
+                )}
 
                 {(activeSubModal === 'terms' || activeSubModal === 'privacy') && (
                   <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold">

@@ -35,6 +35,8 @@ interface AuthModalProps {
   initialMode?: 'login' | 'register';
   initialMethod?: 'gmail' | 'phone';
   language?: SupportedLanguage;
+  onOpenTrustTab?: (tab: 'privacy' | 'refund' | 'delivery') => void;
+  onOpenSupport?: () => void;
 }
 
 type RegisterStep = 'form' | 'otp' | 'password';
@@ -45,7 +47,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onAuthSuccess,
   initialMode = 'login',
   initialMethod = 'gmail',
-  language = 'bn'
+  language = 'bn',
+  onOpenTrustTab,
+  onOpenSupport
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [loginMethod, setLoginMethod] = useState<'gmail' | 'phone'>(initialMethod);
@@ -72,6 +76,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  // Remembered account for the Temu-style sign-in screen.
+  // Only name + masked identifier are stored locally — never the password.
+  const [remembered, setRemembered] = useState<{ name: string; masked: string } | null>(() => {
+    try { const raw = localStorage.getItem('mp_remembered_account'); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  });
+  const [showRemembered, setShowRemembered] = useState(true);
+  const [showTrouble, setShowTrouble] = useState(false);
+  const rememberAccount = (user: User) => {
+    const id = user.identifier || '';
+    const masked = id.includes('@')
+      ? `${id.slice(0, 1)}***@${id.split('@')[1] || ''}`
+      : id.length > 4 ? `${id.slice(0, 3)}***${id.slice(-2)}` : '***';
+    const rec = { name: user.name || 'Customer', masked };
+    setRemembered(rec);
+    try { localStorage.setItem('mp_remembered_account', JSON.stringify(rec)); } catch { /* ignore */ }
+  };
 
   const baseLang = resolveBaseLang(language);
 
@@ -87,6 +107,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setResendCooldown(0);
       setError('');
       setSuccessMsg('');
+      setShowRemembered(true);
+      setShowTrouble(false);
     }
   }, [isOpen, initialMode, initialMethod]);
 
@@ -167,6 +189,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     if (result.user) {
       setSuccessMsg(baseLang === 'bn' ? 'লগইন সফল হয়েছে!' : baseLang === 'ar' ? 'تم تسجيل الدخول بنجاح!' : 'Login successful!');
+      rememberAccount(result.user);
       setTimeout(() => {
         onAuthSuccess(result.user!);
         onClose();
@@ -292,6 +315,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             ? 'تم إنشاء حسابك الموثق بنجاح!'
             : 'Verified account created successfully!'
       );
+      rememberAccount(result.user);
       setTimeout(() => {
         onAuthSuccess(result.user!);
         onClose();
@@ -365,6 +389,56 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         </div>
 
+        {mode === 'login' && remembered && showRemembered ? (
+          <div className="px-6 py-6 space-y-4 text-center">
+            <div className="flex items-center justify-center gap-1.5 text-emerald-600 text-xs font-black">
+              <Lock className="w-4 h-4" />
+              <span>{baseLang === 'bn' ? 'সব তথ্য সুরক্ষিত' : 'All data is safeguarded'}</span>
+            </div>
+            <div className="mx-auto w-20 h-20 rounded-full bg-rose-600 text-white flex items-center justify-center font-black text-3xl shadow-md">
+              {(remembered.name || 'C').charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <div className="text-lg font-black text-slate-900 dark:text-white">{remembered.name}</div>
+              <div className="text-sm font-semibold text-slate-500">{remembered.masked}</div>
+            </div>
+            <button type="button" onClick={() => setShowRemembered(false)}
+              className="w-full py-3.5 rounded-full bg-[#fb7701] hover:bg-[#e65100] text-white text-base font-black shadow-md cursor-pointer active:scale-[0.98]">
+              {baseLang === 'bn' ? 'সাইন ইন করুন' : 'Sign in'}
+            </button>
+            <button type="button" onClick={() => { setShowRemembered(false); setMode('register'); setRegisterStep('form'); }}
+              className="block w-full text-sm font-bold text-slate-700 dark:text-slate-200 hover:underline cursor-pointer">
+              {baseLang === 'bn' ? 'রেজিস্টার / অন্য অ্যাকাউন্ট দিয়ে সাইন ইন' : 'Register / Sign in with another account'}
+            </button>
+            <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-500">
+              <button type="button" onClick={() => { setRemembered(null); try { localStorage.removeItem('mp_remembered_account'); } catch { /* ignore */ } setShowRemembered(false); }} className="hover:underline cursor-pointer">
+                {baseLang === 'bn' ? 'অ্যাকাউন্ট সরান' : 'Remove account'}
+              </button>
+              <span>|</span>
+              <button type="button" onClick={() => setShowTrouble(!showTrouble)} className="hover:underline cursor-pointer">
+                {baseLang === 'bn' ? 'সাইন ইন করতে সমস্যা?' : 'Trouble signing in?'}
+              </button>
+            </div>
+            {showTrouble && (
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-600 dark:text-slate-300 space-y-2 text-left">
+                <p>{baseLang === 'bn' ? 'পাসওয়ার্ড ভুলে গেলে সাইন আপের OTP দিয়ে নতুন অ্যাকাউন্ট খুলতে পারবেন না — হেল্পলাইনে যোগাযোগ করুন। কাউকে আপনার PIN/OTP দেবেন না।' : 'If you forgot your password, contact our helpline for help. Never share your PIN/OTP with anyone.'}</p>
+                {onOpenSupport && (
+                  <button type="button" onClick={onOpenSupport} className="text-[#fb7701] font-black hover:underline cursor-pointer">
+                    {baseLang === 'bn' ? 'সাপোর্টে যান' : 'Go to Support'}
+                  </button>
+                )}
+              </div>
+            )}
+            <p className="pt-2 text-[11px] text-slate-500 leading-relaxed">
+              {baseLang === 'bn' ? 'সাইন ইন করে আপনি আমাদের ' : 'By signing in, you agree to our '}
+              <button type="button" onClick={() => onOpenTrustTab?.('privacy')} className="underline font-bold cursor-pointer">{baseLang === 'bn' ? 'ব্যবহারের শর্ত' : 'Terms of Use'}</button>
+              {baseLang === 'bn' ? ' ও ' : ' and '}
+              <button type="button" onClick={() => onOpenTrustTab?.('privacy')} className="underline font-bold cursor-pointer">{baseLang === 'bn' ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}</button>
+              {baseLang === 'bn' ? ' মেনে নিচ্ছেন।' : '.'}
+            </p>
+          </div>
+        ) : (
+        <>
         {/* Tab Switcher: Login vs Sign Up */}
         <div className="grid grid-cols-2 p-1.5 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-xs font-bold text-center">
           <button
@@ -873,6 +947,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+        )}
+        <p className="px-6 pb-6 pt-2 text-center text-[11px] text-slate-500 leading-relaxed">
+          {baseLang === 'bn' ? 'সাইন ইন করে আপনি আমাদের ' : 'By signing in, you agree to our '}
+          <button type="button" onClick={() => onOpenTrustTab?.('privacy')} className="underline font-bold cursor-pointer">{baseLang === 'bn' ? 'ব্যবহারের শর্ত' : 'Terms of Use'}</button>
+          {baseLang === 'bn' ? ' ও ' : ' and '}
+          <button type="button" onClick={() => onOpenTrustTab?.('privacy')} className="underline font-bold cursor-pointer">{baseLang === 'bn' ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}</button>
+          {baseLang === 'bn' ? ' মেনে নিচ্ছেন।' : '.'}
+        </p>
+        </>
         )}
 
       </div>
