@@ -14,7 +14,8 @@ import {
   Camera,
   Image as ImageIcon,
   Clock,
-  Lock
+  Lock,
+  Headphones
 } from 'lucide-react';
 import { toBengaliNumber, formatTaka } from '../utils/bengali';
 import {
@@ -57,6 +58,7 @@ interface HeaderProps {
   onOpenLanguageSelector?: () => void;
   onOpenPrivacy?: () => void;
   onOpenGuarantee?: (tab: 'refund' | 'delivery') => void;
+  onOpenSupport?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -88,7 +90,8 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchClick,
   onOpenLanguageSelector,
   onOpenPrivacy,
-  onOpenGuarantee
+  onOpenGuarantee,
+  onOpenSupport
 }) => {
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
   const [internalCategoryDrawerOpen, setInternalCategoryDrawerOpen] = useState(false);
@@ -498,6 +501,20 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {/* Helpline / AI Support — headset at top-right, like a support desk */}
+          {onOpenSupport && (
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              className="relative p-2 text-slate-800 dark:text-slate-100 hover:text-[#fb7701] rounded-full hover:bg-orange-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title="Helpline / AI Support"
+              aria-label="Helpline / AI Support"
+            >
+              <Headphones className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.2]" />
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+            </button>
           )}
 
           {/* Shopping Cart Icon */}
