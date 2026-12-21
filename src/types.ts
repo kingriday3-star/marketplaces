@@ -26,6 +26,9 @@ export interface Product {
   updatedAt?: string;
   colors?: string[];
   sizes?: string[];
+  quality?: string; // মান
+  whatsIncluded?: string; // কি কি আছে
+  benefits?: string; // কেমন সুবিধা
 }
 
 export interface OrderLocation {
@@ -144,6 +147,9 @@ export interface RefundClaim {
   issueType: 'damaged' | 'wrong_item' | 'not_delivered' | 'quality_issue' | 'other';
   description: string;
   requestedAmount: number;
+  productPrice?: number;
+  deductionAmount?: number; // 30% deduction
+  refundAmount?: number; // 70% customer receives
   status: 'pending' | 'approved' | 'rejected' | 'resolved';
   adminNote?: string;
   refundCreditAmount?: number;
