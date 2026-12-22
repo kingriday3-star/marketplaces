@@ -39,7 +39,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   isOpen,
   onClose,
   publicSiteUrl,
-  language = 'bn'
+  language = 'en'
 }) => {
   const { isInstalled, isIOS, isIframe, standaloneUrl, install } = usePWAInstall(publicSiteUrl);
   const [activeTab, setActiveTab] = useState<InstallModalTab>('direct');

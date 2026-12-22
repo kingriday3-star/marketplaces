@@ -85,7 +85,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   wishlistIds = [],
   onToggleWishlist,
   onOpenWishlist,
-  language = 'bn'
+  language = 'en'
 }) => {
   const { isInstalled, isIframe, install } = usePWAInstall();
   const [installing, setInstalling] = useState(false);

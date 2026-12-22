@@ -47,7 +47,7 @@ export async function testLiveInternetConnection(): Promise<boolean> {
 
 export const OfflineBlocker: React.FC<OfflineBlockerProps> = ({
   onRetrySuccess,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [isChecking, setIsChecking] = useState(false);
   const [checkFailed, setCheckFailed] = useState(false);
@@ -249,7 +249,7 @@ export const OfflineBlocker: React.FC<OfflineBlockerProps> = ({
 
 export const OfflineBanner: React.FC<OfflineBlockerProps> = ({
   onRetrySuccess,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [dismissed, setDismissed] = useState(false);
   const [isChecking, setIsChecking] = useState(false);

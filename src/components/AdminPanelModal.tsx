@@ -145,7 +145,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [authError, setAuthError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
-  const [emailOtpStatus, setEmailOtpStatus] = useState<{ emailConfigured: boolean; provider: string } | null>(null);
+  const [emailOtpStatus, setEmailOtpStatus] = useState<{ emailConfigured: boolean; provider: string; lastSend?: { at: string; provider: string; ok: boolean; errorCategory?: string } | null } | null>(null);
 
   const isVerifiedOwner = Boolean(
     currentUser && isAuthorizedAdminEmail(currentUser.identifier) && hasAuthToken()
@@ -552,16 +552,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <Mail className="w-4 h-4" />
                 <span>সাইন-আপ OTP ইমেইল {emailOtpStatus ? (emailOtpStatus.emailConfigured ? '— চালু আছে ✅' : '— এখনো সেট করা হয়নি ⚠️') : '— check হচ্ছে…'}</span>
               </h5>
-              {emailOtpStatus && !emailOtpStatus.emailConfigured && (
+              {emailOtpStatus && (
                 <p className="leading-relaxed">
-                  কাস্টমার সাইন-আপে ৬-ডিজিটের code পেতে Render → market-placesbd → Environment-এ এই দুটি যোগ করুন:
-                  <br /><code className="font-mono font-bold">GMAIL_USER</code> = আপনার Gmail ঠিকানা
-                  <br /><code className="font-mono font-bold">GMAIL_APP_PASSWORD</code> = Google Account → Security → App passwords থেকে বানানো ১৬-অক্ষরের password
-                  <br />অথবা <code className="font-mono font-bold">RESEND_API_KEY</code> যোগ করলেও হবে। যোগ করে Save, rebuild, and deploy চাপ দিন। এই password/key কারো সাথে chat-এ share করবেন না।
+                  {emailOtpStatus.emailConfigured
+                    ? <>OTP email provider: <b>{emailOtpStatus.provider === 'gmail_smtp' ? 'Gmail SMTP' : emailOtpStatus.provider}</b>
+                      {emailOtpStatus.lastSend
+                        ? <> · শেষ চেষ্টা: {emailOtpStatus.lastSend.ok ? 'সফল ✅' : `ব্যর্থ ❌ (${emailOtpStatus.lastSend.errorCategory || 'send_failed'})`} · {new Date(emailOtpStatus.lastSend.at).toLocaleString()}</>
+                        : ' · এখনো কোনো code পাঠানোর চেষ্টা হয়নি'}</>
+                    : 'OTP email এখনো সেট করা হয়নি।'}
+                  {(emailOtpStatus.provider === 'gmail_smtp' || !emailOtpStatus.emailConfigured) && (
+                    <>
+                      <br /><b>গুরুত্বপূর্ণ:</b> Render-এর <b>free</b> service-এ Gmail SMTP port (465/587) বন্ধ থাকে, তাই শুধু <code className="font-mono font-bold">GMAIL_APP_PASSWORD</code> দিয়ে code যাবে না। Free সমাধান — Brevo (HTTPS):
+                      <br />১. brevo.com-এ free account খুলুন, আপনার Gmail-টা sender হিসেবে verify করুন
+                      <br />২. Brevo → SMTP &amp; API → API Keys থেকে key বানান
+                      <br />৩. Render → market-placesbd → Environment-এ যোগ করুন: <code className="font-mono font-bold">BREVO_API_KEY</code> = ওই key (sender হিসেবে <code className="font-mono font-bold">GMAIL_USER</code>-এর Gmail-টাই ব্যবহার হবে)
+                      <br />৪. Save, rebuild, and deploy চাপ দিন। Key/password কারো সাথে chat-এ share করবেন না।
+                    </>
+                  )}
                 </p>
-              )}
-              {emailOtpStatus?.emailConfigured && (
-                <p>OTP code ইমেইলে পাঠানো হচ্ছে ({emailOtpStatus.provider === 'gmail_smtp' ? 'Gmail' : emailOtpStatus.provider})।</p>
               )}
             </div>
             <AdminAnalyticsDashboard

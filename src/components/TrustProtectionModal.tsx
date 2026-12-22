@@ -47,7 +47,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
   onRefundSubmitted,
   onOpenOrders,
   onOpenSupport,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [activeTab, setActiveTab] = useState<TrustProtectionTab>(initialTab);
 

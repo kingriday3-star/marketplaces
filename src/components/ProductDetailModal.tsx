@@ -82,7 +82,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onToggleWishlist,
   wishlistIds = [],
   publicSiteUrl,
-  language = 'bn'
+  language = 'en'
 }) => {
   const opts = getVariantOptionsForProduct(product);
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');

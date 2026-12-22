@@ -20,7 +20,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
   onClose,
   currentUser,
   onReviewAdded,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [reviews, setReviews] = useState<Review[]>(() => getProductReviews(product.id));
   const [rating, setRating] = useState<number>(5);

@@ -69,7 +69,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   activeCategory,
   theme = 'light',
   onThemeToggle,
-  language = 'bn',
+  language = 'en',
   onLanguageChange,
   onOpenLanguageSelector,
   isOnline = true

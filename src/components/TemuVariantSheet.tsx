@@ -18,7 +18,7 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
   onClose,
   product,
   onConfirm,
-  language = 'bn'
+  language = 'en'
 }) => {
   const opts = getVariantOptionsForProduct(product);
   const [selectedColor, setSelectedColor] = useState(opts.colors[0]);

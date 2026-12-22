@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { User } from '../types';
 import { getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
+import { LanguagePickerButton } from './LanguageSelectorModal';
 import { useSubLayerBack } from '../utils/useBackNavigation';
 
 interface Props {
@@ -225,10 +226,7 @@ export const SafetyCenterModal: React.FC<Props> = ({ isOpen, onClose, currentUse
             <ShieldCheck className="w-6 h-6 shrink-0" />
             {article ? (bn ? article.titleBn : article.titleEn) : reportType ? (bn ? 'Report করুন' : 'Report') : (bn ? 'সেফটি সেন্টার' : 'Safety center')}
           </h1>
-          <button type="button" onClick={toggleLang}
-            className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/15 text-[11px] font-black cursor-pointer shrink-0">
-            <Globe className="w-4 h-4" />{bn ? 'English' : 'বাংলা'}
-          </button>
+          <LanguagePickerButton className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/15 text-[11px] font-black cursor-pointer shrink-0" />
         </div>
       </div>
 

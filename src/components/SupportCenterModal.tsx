@@ -67,7 +67,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   onOpenLogin,
   onOpenSignup,
   onOpenHelpArticles,
-  language = 'bn'
+  language = 'en'
 }) => {
   // Support opens in English the first time; the chosen language is remembered.
   const [supportLang, setSupportLang] = useState<string>(() => {

@@ -22,7 +22,7 @@ export const OrderConfirmationModal: React.FC<OrderConfirmationModalProps> = ({
   order,
   onClose,
   supportWhatsapp,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [copied, setCopied] = useState(false);
 

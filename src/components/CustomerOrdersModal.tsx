@@ -52,7 +52,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   isAdmin = false,
   onReorderProduct,
   onCancelOrder,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [activeTab, setActiveTab] = useState<OrderTab>('all');
   const [searchQuery, setSearchQuery] = useState('');

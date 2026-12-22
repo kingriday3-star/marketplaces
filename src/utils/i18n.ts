@@ -1143,12 +1143,12 @@ export const LANGUAGE_CHANGE_EVENT = 'mp-language-change';
 
 const RTL_LANG_PREFIXES = ['ar', 'ur', 'fa', 'he', 'ps'];
 
-export function isRtlLanguage(lang: SupportedLanguage = 'bn'): boolean {
-  const base = (lang || 'bn').split('-')[0].toLowerCase();
+export function isRtlLanguage(lang: SupportedLanguage = 'en'): boolean {
+  const base = (lang || 'en').split('-')[0].toLowerCase();
   return RTL_LANG_PREFIXES.includes(base);
 }
 
-export function resolveBaseLang(lang: SupportedLanguage = 'bn'): string {
+export function resolveBaseLang(lang: SupportedLanguage = 'en'): string {
   if (!lang) return 'bn';
   const lower = lang.toLowerCase();
   if (lower in TRANSLATIONS) return lower;
@@ -1573,7 +1573,7 @@ export function saveLanguage(lang: SupportedLanguage) {
   }
 }
 
-export function t(key: string, lang: SupportedLanguage = 'bn'): string {
+export function t(key: string, lang: SupportedLanguage = 'en'): string {
   const baseLang = resolveBaseLang(lang);
   const exactTable = TRANSLATIONS[lang];
   const baseTable = TRANSLATIONS[baseLang];
@@ -1591,7 +1591,7 @@ export function t(key: string, lang: SupportedLanguage = 'bn'): string {
   );
 }
 
-export function getDistrictLabel(district: string, lang: SupportedLanguage = 'bn'): string {
+export function getDistrictLabel(district: string, lang: SupportedLanguage = 'en'): string {
   const baseLang = resolveBaseLang(lang);
   if (baseLang === 'bn') return district;
   const fee = district.includes('ঢাকার ভিতরে') ? 60 : (district.includes('গাজীপুর') || district.includes('নারায়ণগঞ্জ') || district.includes('নারায়ণগঞ্জ')) ? 100 : 120;
@@ -1670,7 +1670,7 @@ export function getDistrictLabel(district: string, lang: SupportedLanguage = 'bn
   return `${enName} (৳${fee})`;
 }
 
-export function getCategoryName(category: string, lang: SupportedLanguage = 'bn'): string {
+export function getCategoryName(category: string, lang: SupportedLanguage = 'en'): string {
   const baseLang = resolveBaseLang(lang);
   if (baseLang === 'bn') return category;
 
@@ -1988,7 +1988,7 @@ const PRODUCT_MULTILANG: Record<string, {
 
 export function getProductTitle(
   product: { id?: string; title: string; titleEn?: string; updatedAt?: string },
-  lang: SupportedLanguage = 'bn'
+  lang: SupportedLanguage = 'en'
 ): string {
   const baseLang = resolveBaseLang(lang);
   if (baseLang === 'bn') {
@@ -2009,7 +2009,7 @@ export function getProductTitle(
 export function getLocalizedStoredProductTitle(
   productId: string | undefined,
   storedTitle: string,
-  lang: SupportedLanguage = 'bn',
+  lang: SupportedLanguage = 'en',
   products?: Array<{ id?: string; title: string; titleEn?: string; updatedAt?: string }>
 ): string {
   const baseLang = resolveBaseLang(lang);
@@ -2029,7 +2029,7 @@ export function getLocalizedStoredProductTitle(
 
 export function getProductDescription(
   product: { id?: string; description: string; descriptionEn?: string; updatedAt?: string },
-  lang: SupportedLanguage = 'bn'
+  lang: SupportedLanguage = 'en'
 ): string {
   const baseLang = resolveBaseLang(lang);
   if (baseLang === 'bn') {
@@ -2055,7 +2055,7 @@ export function getProductDetailField(
   product: { id?: string; quality?: string; whatsIncluded?: string; benefits?: string;
     qualityEn?: string; whatsIncludedEn?: string; benefitsEn?: string },
   field: ProductDetailField,
-  lang: SupportedLanguage = 'bn'
+  lang: SupportedLanguage = 'en'
 ): string | undefined {
   const baseLang = resolveBaseLang(lang);
   if (baseLang === 'bn') return product[field];
@@ -2068,7 +2068,7 @@ export function getProductDetailField(
 /** Feature bullet list in the selected language. */
 export function getProductFeatures(
   product: { id?: string; features?: string[]; featuresEn?: string[] },
-  lang: SupportedLanguage = 'bn'
+  lang: SupportedLanguage = 'en'
 ): string[] {
   const baseLang = resolveBaseLang(lang);
   if (baseLang === 'bn') return product.features || [];
@@ -2078,7 +2078,7 @@ export function getProductFeatures(
   return product.features || [];
 }
 
-export function getBadgeLabel(badge: string | undefined, lang: SupportedLanguage = 'bn'): string {
+export function getBadgeLabel(badge: string | undefined, lang: SupportedLanguage = 'en'): string {
   if (!badge) return '';
   const baseLang = resolveBaseLang(lang);
   const badgeMap: Record<string, Partial<Record<SupportedLanguage, string>>> = {
@@ -2126,10 +2126,10 @@ export function getBadgeLabel(badge: string | undefined, lang: SupportedLanguage
   return badge;
 }
 
-export function formatNum(num: number | string, lang: SupportedLanguage = 'bn'): string {
+export function formatNum(num: number | string, lang: SupportedLanguage = 'en'): string {
   return toBengaliNumber(num, lang);
 }
 
-export function formatMoney(amount: number, lang: SupportedLanguage = 'bn'): string {
+export function formatMoney(amount: number, lang: SupportedLanguage = 'en'): string {
   return formatTaka(amount, lang);
 }

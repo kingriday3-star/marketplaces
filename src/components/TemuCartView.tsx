@@ -56,7 +56,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
   onOpenTrustTab,
   wishlistIds = [],
   onToggleWishlist,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>(() =>
     cartItems.map((item) => getCartItemKey(item.product.id, item.selectedVariant))

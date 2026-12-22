@@ -37,7 +37,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onReviewClick,
   isAdmin = false,
   compact = false,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [imageError, setImageError] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);

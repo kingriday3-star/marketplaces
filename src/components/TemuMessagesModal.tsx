@@ -60,7 +60,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   onOpenOrders,
   onOpenSupportCenter,
   onOpenTrustTab,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [section, setSection] = useState<MessagesSubSection>(initialSection);
   const [showPreviousMessages, setShowPreviousMessages] = useState(false);

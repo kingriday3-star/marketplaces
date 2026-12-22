@@ -19,7 +19,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
   activeTab,
   onTabChange,
   inDeviceFrame = false,
-  language = 'bn'
+  language = 'en'
 }) => {
   const baseLang = resolveBaseLang(language);
 

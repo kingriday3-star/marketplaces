@@ -158,8 +158,9 @@ export async function setupInitialAdminPassword(
 
 export async function fetchAuthEmailStatus(): Promise<{
   emailConfigured: boolean;
-  provider: 'gmail_smtp' | 'smtp' | 'resend' | 'none';
+  provider: 'brevo' | 'resend' | 'gmail_smtp' | 'smtp' | 'none';
   smsConfigured: boolean;
+  lastSend?: { at: string; provider: string; ok: boolean; errorCategory?: string } | null;
 }> {
   try {
     const token = getAuthToken();

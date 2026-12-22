@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Search, X, Check, Globe } from 'lucide-react';
-import { LANGUAGES, SupportedLanguage, LanguageOption } from '../utils/i18n';
+import { LANGUAGES, SupportedLanguage, LanguageOption, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
 
 interface LanguageSelectorModalProps {
   isOpen: boolean;
@@ -33,7 +33,7 @@ export const LanguageSelectorModal: React.FC<LanguageSelectorModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="mp-modal-root fixed inset-0 z-50 bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+    <div className="mp-modal-root fixed inset-0 z-[100010] bg-white dark:bg-slate-900 sm:bg-black/60 sm:backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
       <div className="w-full h-[100dvh] sm:h-auto sm:max-w-lg bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl border-0 sm:border border-slate-200 dark:border-slate-800 shadow-none sm:shadow-2xl flex flex-col sm:max-h-[88vh] overflow-hidden">
         
         {/* Header */}
@@ -130,5 +130,46 @@ export const LanguageSelectorModal: React.FC<LanguageSelectorModalProps> = ({
 
       </div>
     </div>
+  );
+};
+
+/**
+ * Globe button that opens the full 100+ language selector.
+ * Selecting a language saves it (one source of truth) and the whole
+ * app updates immediately via LANGUAGE_CHANGE_EVENT.
+ */
+export const LanguagePickerButton: React.FC<{ className?: string }> = ({ className }) => {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState<SupportedLanguage>(() => {
+    try { return getSavedLanguage(); } catch { return 'en'; }
+  });
+  React.useEffect(() => {
+    const onLang = (e: Event) => {
+      const code = (e as CustomEvent<string>).detail;
+      if (code) setCurrent(code);
+    };
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+    return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onLang);
+  }, []);
+  const active = LANGUAGES.find((l) => l.code === current) || LANGUAGES[1] || LANGUAGES[0];
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={className || 'flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0'}
+        aria-label={`Language: ${active.name} (${LANGUAGES.length}+ languages)`}
+        title={`Language (${LANGUAGES.length}+)`}
+      >
+        <Globe className="w-4 h-4 shrink-0" />
+        <span data-no-translate className="max-w-[110px] truncate">{active.nativeName}</span>
+      </button>
+      <LanguageSelectorModal
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        currentLanguage={current}
+        onSelectLanguage={(lang) => { setCurrent(lang); try { saveLanguage(lang); } catch { /* ignore */ } }}
+      />
+    </>
   );
 };

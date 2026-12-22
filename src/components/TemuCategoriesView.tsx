@@ -390,7 +390,7 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
   onSelectCategory,
   onOpenSearch,
   onClaimFreeGift,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [selectedSidebar, setSelectedSidebar] = useState('featured');
   const [showGiftModal, setShowGiftModal] = useState(false);

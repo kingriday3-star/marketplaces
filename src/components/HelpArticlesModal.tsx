@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Globe, Headphones, Lock } from 'lucide-react';
 import { User } from '../types';
 import { getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
+import { LanguagePickerButton } from './LanguageSelectorModal';
 
 interface HelpArticlesModalProps {
   isOpen: boolean;
@@ -111,10 +112,7 @@ export const HelpArticlesModal: React.FC<HelpArticlesModalProps> = ({
             <ArrowLeft className="w-6 h-6 stroke-[2.2]" />
           </button>
           <h1 className="text-lg font-black">{bn ? 'সাহায্য আর্টিকেল' : 'Help articles'}</h1>
-          <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setLang(next); try { saveLanguage(next); } catch { /* ignore */ } }}
-            className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer">
-            <Globe className="w-4 h-4" />{bn ? 'English' : 'বাংলা'}
-          </button>
+          <LanguagePickerButton className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0" />
         </div>
       </div>
 

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { User } from '../types';
 import { getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
+import { LanguagePickerButton } from './LanguageSelectorModal';
 import { changePasswordOnServer, deleteAccountOnServer, getAuthToken } from '../utils/auth';
 
 export type SettingsDetailKind = 'account_security' | 'privacy_page' | 'permissions_page';
@@ -133,10 +134,7 @@ export const SettingsDetailPages: React.FC<Props> = ({ kind, currentUser, onBack
             <ArrowLeft className="w-6 h-6 stroke-[2.2] rtl:rotate-180" />
           </button>
           <h1 className="text-lg font-black">{bn ? titles[kind][1] : titles[kind][0]}</h1>
-          <button type="button" onClick={toggleLang}
-            className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer">
-            <Globe className="w-4 h-4" />{bn ? 'English' : 'বাংলা'}
-          </button>
+          <LanguagePickerButton className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0" />
         </div>
       </div>
 

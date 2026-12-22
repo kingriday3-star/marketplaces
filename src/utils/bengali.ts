@@ -3,11 +3,11 @@ const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩
 const HINDI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
 const URDU_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
-function getBaseLanguage(lang: string = 'bn'): string {
-  return (lang || 'bn').split('-')[0].toLowerCase();
+function getBaseLanguage(lang: string = 'en'): string {
+  return (lang || 'en').split('-')[0].toLowerCase();
 }
 
-export function toBengaliNumber(num: number | string, lang: string = 'bn'): string {
+export function toBengaliNumber(num: number | string, lang: string = 'en'): string {
   if (num === undefined || num === null) return '';
   const str = num.toString();
   const baseLang = getBaseLanguage(lang);
@@ -26,7 +26,7 @@ export function toBengaliNumber(num: number | string, lang: string = 'bn'): stri
   return str;
 }
 
-export function formatTaka(amount: number, lang: string = 'bn'): string {
+export function formatTaka(amount: number, lang: string = 'en'): string {
   const baseLang = getBaseLanguage(lang);
   if (isNaN(amount)) {
     if (baseLang === 'bn') return '০ টাকা';
@@ -45,7 +45,7 @@ export function formatTaka(amount: number, lang: string = 'bn'): string {
   return `৳${formatted}`;
 }
 
-export function formatTakaSymbol(amount: number, lang: string = 'bn'): string {
+export function formatTakaSymbol(amount: number, lang: string = 'en'): string {
   const baseLang = getBaseLanguage(lang);
   if (isNaN(amount)) return '৳0';
   const formatted = new Intl.NumberFormat(baseLang === 'bn' ? 'en-IN' : 'en-US').format(amount);

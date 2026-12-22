@@ -69,7 +69,7 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   bkashNumber = '',
   nagadNumber = '',
   sellers = [],
-  language = 'bn'
+  language = 'en'
 }) => {
   const maxStock = typeof product.stockLeft === 'number' ? product.stockLeft : undefined;
   const isOutOfStock = maxStock !== undefined && maxStock <= 0;

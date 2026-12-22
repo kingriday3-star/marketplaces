@@ -47,7 +47,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
   currentUser,
   onLogout,
   onAccountDeleted,
-  language: appLanguage = 'bn',
+  language: appLanguage = 'en',
   onOpenLanguageSelector,
   isAdmin = false,
   onOpenAdminPanel,
@@ -158,9 +158,10 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
           <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white ml-2">
             {isBn ? 'সেটিংস' : isAr ? 'الإعدادات' : 'Settings'}
           </h1>
-          <button type="button" onClick={toggleSettingsLang}
-            className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0">
-            🌐 {isBn ? 'English' : 'বাংলা'}
+          <button type="button" onClick={onOpenLanguageSelector}
+            className="ms-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0"
+            aria-label={`Language: ${activeLangObj.name} (${LANGUAGES.length}+ languages)`}>
+            🌐 <span data-no-translate className="max-w-[110px] truncate">{activeLangObj.nativeName}</span>
           </button>
         </div>
       </div>

@@ -26,6 +26,7 @@ import { SupportedLanguage, LANGUAGES, t, resolveBaseLang, getSavedLanguage, sav
 import { toBengaliNumber } from '../utils/bengali';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { BrandLockup } from './BrandLockup';
+import { LanguagePickerButton } from './LanguageSelectorModal';
 
 interface TemuYouViewProps {
   currentUser: User | null;
@@ -80,7 +81,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
   onToggleWishlist,
   onOpenWishlist,
   onSelectPromoDeal,
-  language = 'bn'
+  language = 'en'
 }) => {
   const { isInstalled, isIframe, install } = usePWAInstall();
   const [installing, setInstalling] = useState(false);
@@ -176,10 +177,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
           <BrandLockup size="md" className="mb-3" />
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-xl sm:text-2xl font-black leading-tight">{G.heading}</h2>
-            <button type="button" onClick={() => { const next = bn ? 'en' : 'bn'; setGuestLang(next); try { saveLanguage(next); } catch { /* ignore */ } }}
-              className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer">
-              <Globe className="w-4 h-4" />{bn ? 'English' : 'বাংলা'}
-            </button>
+            <LanguagePickerButton className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer" />
           </div>
           <div className="grid grid-cols-2 gap-3 mt-5 text-center">
             <div className="flex flex-col items-center gap-1.5">
@@ -285,6 +283,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
               </button>
             )}
 
+            <LanguagePickerButton className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0" />
             <button
               type="button"
               onClick={() => {

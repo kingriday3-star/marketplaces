@@ -45,7 +45,7 @@ export const TemuSearchModal: React.FC<TemuSearchModalProps> = ({
   onProductClick,
   onOrderClick,
   onAddToCart,
-  language = 'bn'
+  language = 'en'
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});

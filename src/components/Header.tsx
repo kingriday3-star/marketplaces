@@ -76,7 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeCategory,
   theme = 'light',
   onThemeToggle,
-  language = 'bn',
+  language = 'en',
   onLanguageChange,
   searchQuery = '',
   onSearchChange,

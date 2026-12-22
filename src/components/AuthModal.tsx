@@ -48,7 +48,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onAuthSuccess,
   initialMode = 'login',
   initialMethod = 'gmail',
-  language = 'bn',
+  language = 'en',
   onOpenTrustTab,
   onOpenSupport
 }) => {

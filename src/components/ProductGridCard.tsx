@@ -38,7 +38,7 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
   isWishlisted = false,
   onToggleWishlist,
   isAdmin = false,
-  language = 'bn'
+  language = 'en'
 }) => {
   const [imageError, setImageError] = useState(false);
 
