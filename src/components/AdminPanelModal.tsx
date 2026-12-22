@@ -47,6 +47,7 @@ import { AdminAnalyticsDashboard } from './AdminAnalyticsDashboard';
 import { AgentManagement } from './AgentManagement';
 import { CustomerHistory } from './CustomerHistory';
 import { AdminReferralDashboard } from './AdminReferralDashboard';
+import { AdminPromotions } from './AdminPromotions';
 import { getProductTitle, getCategoryName, getLocalizedStoredProductTitle } from '../utils/i18n';
 import { useSavedLanguage } from '../hooks/useSavedLanguage';
 import { submitRefundClaim } from '../utils/realtimeClient';
@@ -101,7 +102,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onUpdateRefundClaim,
   onOpenSupportAiSetup
 }) => {
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history' | 'referral'>(initialTab as any);
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history' | 'referral' | 'promotions'>(initialTab as any);
   const language = useSavedLanguage();
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered' | 'cancelled'>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -550,6 +551,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           >
             <span>🎁 রেফারেল / Invite</span>
           </button>
+<button
+            onClick={() => setActiveTab('promotions')}
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              activeTab === 'promotions'
+                ? 'bg-[#fb7701] text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span>🎡 অফার / টিকেট</span>
+          </button>
         </div>
 
         {/* Tab Body */}
@@ -598,6 +609,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           {activeTab === 'history' && <CustomerHistory />}
           {activeTab === 'referral' && <AdminReferralDashboard />}
+          {activeTab === 'promotions' && <AdminPromotions />}
 
           {/* TAB 2: Orders List with GPS Maps & Bookkeeping Export */}
           {activeTab === 'orders' && (

@@ -33,6 +33,8 @@ export interface Product {
   qualityEn?: string;
   whatsIncludedEn?: string;
   benefitsEn?: string;
+  giftEligible?: boolean;
+  giftPrice?: number;
 }
 
 export interface OrderLocation {

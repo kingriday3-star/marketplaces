@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SupportTicketsList } from './AdminPromotions';
 import { User, Product, AgentApplication, Order, DEFAULT_AGENT_PERMISSIONS } from '../types';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
 import {
@@ -691,7 +692,8 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
               )}
 
               {/* TAB 3: My Orders */}
-              {activeTab === 'orders' && perms.viewOrders && (
+              {activeTab === 'orders' && perms.viewOrders && (<>
+              <SupportTicketsList />
                 <div className="space-y-2.5">
                   {myOrders.length === 0 ? (
                     <p className="text-xs text-slate-500 text-center py-6">আপনার পণ্যের এখনো কোনো অর্ডার আসেনি।</p>
@@ -735,7 +737,7 @@ export const AgentPortalModal: React.FC<AgentPortalModalProps> = ({
                     })
                   )}
                 </div>
-              )}
+              </>)}
 
             </div>
           )}

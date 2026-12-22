@@ -61,6 +61,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [qualityEn, setQualityEn] = useState(product?.qualityEn || '');
   const [whatsIncludedEn, setWhatsIncludedEn] = useState(product?.whatsIncludedEn || '');
   const [benefitsEn, setBenefitsEn] = useState(product?.benefitsEn || '');
+  const [giftEligible, setGiftEligible] = useState<boolean>(Boolean(product?.giftEligible));
+  const [giftPrice, setGiftPrice] = useState(product?.giftPrice ? String(product.giftPrice) : '');
   const [ownerId, setOwnerId] = useState(product?.sellerRole === 'agent' && product?.sellerId ? product.sellerId : 'admin');
 
   useEffect(() => {
@@ -81,7 +83,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setBenefits(product.benefits || '');
       setQualityEn(product.qualityEn || '');
       setWhatsIncludedEn(product.whatsIncludedEn || '');
-      setBenefitsEn(product.benefitsEn || '');
+      setBenefitsEn(product.benefitsEn || ''); setGiftEligible(Boolean(product.giftEligible)); setGiftPrice(product.giftPrice ? String(product.giftPrice) : '');
       setImage(product.image);
       setFeaturesText(product.features?.join('\n') || '');
       setColorsText(product.colors?.join(', ') || '');
@@ -212,6 +214,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       qualityEn: qualityEn.trim() || undefined,
       whatsIncludedEn: whatsIncludedEn.trim() || undefined,
       benefitsEn: benefitsEn.trim() || undefined,
+      giftEligible,
+      giftPrice: giftEligible ? (Math.round(Number(giftPrice) || 0) || Math.round(numPrice)) : undefined,
       unit: unit.trim() || 'পিস',
       updatedAt: new Date().toISOString()
     };
@@ -417,6 +421,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             />
           </label>
 
+          <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/20 border border-rose-200 space-y-2">
+            <label className="flex items-center justify-between gap-3 cursor-pointer"><span className="text-sm font-black">🎁 ফ্রি পণ্য (gift) হিসেবে রাখুন</span>
+            <input type="checkbox" checked={giftEligible} onChange={(e)=>setGiftEligible(e.target.checked)} className="w-5 h-5 accent-rose-500 cursor-pointer"/></label>
+            {giftEligible&&<div><label className="block text-xs font-bold mb-1">ফ্রি পণ্য হিসেবে দাম (৳) — আপনি ঠিক করবেন</label>
+            <input type="number" value={giftPrice} onChange={(e)=>setGiftPrice(e.target.value)} placeholder="যেমন: 500" className="w-full px-3.5 py-2 text-sm border rounded-lg"/></div>}
+            <p className="text-[11px] text-slate-500">অফারে শর্ত পূর্ণ হলে কাস্টমার এই তালিকা থেকে বেছে নিবে।</p>
+          </div>
           {/* Rich product details: মান / কি কি আছে / সুবিধা */}
           <div className="space-y-3 p-3.5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800">
             <p className="text-xs font-black text-emerald-800 dark:text-emerald-200">পণ্যের বিস্তারিত (কাস্টমার ও AI সহকারী এগুলো বলবে)</p>

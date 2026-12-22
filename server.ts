@@ -51,6 +51,12 @@ interface StoredUser extends User {
 interface ReferralSettings { enabled: boolean; rewardAmount: number; minOrder: number; expiryDays: number; updatedAt: string }
 interface ReferralRecord { id: string; inviterUserId: string; inviterName: string; inviteeUserId: string; inviteeName: string; source: 'signup' | 'existing'; rewardAmount: number; createdAt: string }
 interface PersonalCoupon { id: string; code: string; userId: string; amount: number; minOrder: number; source: string; createdAt: string; expiresAt: string; usedAt?: string; usedOrderId?: string }
+type OfferType='buy_free'|'spin'|'pick_gifts'|'energy'|'discount_card'|'deal_day'|'coupon_pack'|'credit_progress'|'invite_milestones';
+interface OfferConfig { type:OfferType; enabled:boolean; threshold:number; rewardAmount:number; rewardValue:number; minOrder:number; expiryDays:number; cap:number; prizes?:number[] }
+interface PromotionSettings { offers:OfferConfig[]; updatedAt:string }
+interface PromotionClaim { id:string; userId:string; userName:string; offerType:string; milestone?:number; status:'pending'|'approved'|'rejected'|'fulfilled'; rewardAmount?:number; couponCode?:string; giftProductIds?:string[]; giftTitles?:string[]; note?:string; createdAt:string; decidedAt?:string }
+interface SupportTicket { id:string; userId:string; customerName:string; customerPhone?:string; orderId?:string; productTitle?:string; type:'damage'|'refund'|'cancel'|'late_delivery'|'not_received'|'other'; problem:string; status:'open'|'in_progress'|'resolved'|'rejected'; agentIds:string[]; refundAmount?:number; createdAt:string; updatedAt:string }
+function defaultPromotionSettings():PromotionSettings{const o=(type:OfferType,threshold:number,rewardAmount:number,rewardValue=0,prizes?:number[]):OfferConfig=>({type,enabled:true,threshold,rewardAmount,rewardValue,minOrder:500,expiryDays:30,cap:1000,prizes});return{updatedAt:new Date().toISOString(),offers:[o('buy_free',1000,0,500),o('spin',500,50,0,[20,50,50,100]),o('pick_gifts',100,0,500),o('energy',1000,100),o('discount_card',1000,150),o('deal_day',500,50),o('coupon_pack',500,50),o('credit_progress',2000,100),o('invite_milestones',3,100)]}}
 interface UserNotification { id: string; userId: string; category: 'promotions' | 'orders' | 'credit'; titleBn: string; titleEn: string; bodyBn: string; bodyEn: string; refId?: string; createdAt: string; readAt?: string }
 function defaultReferralSettings(): ReferralSettings { return { enabled: true, rewardAmount: 50, minOrder: 500, expiryDays: 30, updatedAt: new Date().toISOString() }; }
 
@@ -85,6 +91,10 @@ interface StoreState {
   referrals: ReferralRecord[];
   personalCoupons: PersonalCoupon[];
   userNotifications: UserNotification[];
+  promotionSettings: PromotionSettings;
+  promotionClaims: PromotionClaim[];
+  supportTickets: SupportTicket[];
+  giftPicks: Record<string,string[]>;
 }
 
 function defaultSupportConfig(): SupportAgentConfig {
@@ -511,7 +521,11 @@ function defaultStore(): StoreState {
     referralSettings: defaultReferralSettings(),
     referrals: [],
     personalCoupons: [],
-    userNotifications: []
+    userNotifications: [],
+    promotionSettings: defaultPromotionSettings(),
+    promotionClaims: [],
+    supportTickets: [],
+    giftPicks: {}
   };
 }
 
@@ -572,7 +586,11 @@ function loadStore(): StoreState {
         referralSettings: { ...defaultReferralSettings(), ...(((parsed as any).referralSettings && typeof (parsed as any).referralSettings === 'object') ? (parsed as any).referralSettings : {}) },
         referrals: Array.isArray((parsed as any).referrals) ? (parsed as any).referrals.slice(0, 10000) : [],
         personalCoupons: Array.isArray((parsed as any).personalCoupons) ? (parsed as any).personalCoupons.slice(0, 20000) : [],
-        userNotifications: Array.isArray((parsed as any).userNotifications) ? (parsed as any).userNotifications.slice(0, 20000) : []
+        userNotifications: Array.isArray((parsed as any).userNotifications) ? (parsed as any).userNotifications.slice(0, 20000) : [],
+        promotionSettings: (()=>{const d=defaultPromotionSettings();const raw=(parsed as any).promotionSettings;if(raw&&Array.isArray(raw.offers)){d.offers=d.offers.map(o=>({...o,...(raw.offers.find((x:any)=>x.type===o.type)||{})}))}return d})(),
+        promotionClaims: Array.isArray((parsed as any).promotionClaims)?(parsed as any).promotionClaims.slice(0,10000):[],
+        supportTickets: Array.isArray((parsed as any).supportTickets)?(parsed as any).supportTickets.slice(0,10000):[],
+        giftPicks: (parsed as any).giftPicks&&typeof (parsed as any).giftPicks==='object'?(parsed as any).giftPicks:{}
       };
     }
   } catch (err) {
@@ -649,6 +667,37 @@ function restorePersonalCouponForOrder(order: Order) {
   if (!order.couponCode || !order.couponCode.startsWith('REF-')) return;
   const pc = (store.personalCoupons || []).find((c) => c.code === order.couponCode && c.usedOrderId === order.id);
   if (pc) { pc.usedAt = undefined; pc.usedOrderId = undefined; }
+}
+
+function issueCoupon(u:StoredUser,amount:number,minOrder:number,expiryDays:number,source:string,prefix='REF-'):PersonalCoupon{
+ let code=''; do{code=`${prefix}${crypto.randomBytes(4).toString('hex').toUpperCase().slice(0,8)}`}while((store.personalCoupons||[]).some(c=>c.code===code));
+ const pc:PersonalCoupon={id:`PC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,code,userId:u.id,amount:Math.max(0,Math.round(amount)),minOrder:Math.max(0,Math.round(minOrder)),source,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+Math.max(1,expiryDays)*86400000).toISOString()};
+ store.personalCoupons=[pc,...(store.personalCoupons||[])];
+ notifyUser(u.id,'credit','কুপন পেয়েছেন 🎟️','Coupon received 🎟️',`আপনি ${pc.amount}৳ ছাড়ের কুপন পেয়েছেন: ${pc.code} (কমপক্ষে ${pc.minOrder}৳ অর্ডারে)।`,`You received a ${pc.amount}৳ off coupon: ${pc.code} (min ${pc.minOrder}৳ order).`,pc.code);
+ return pc;
+}
+function userOrders(u:StoredUser){return store.orders.filter(o=>o.customerId===u.id||(u.type==='phone'&&normalizePhone(o.customerPhone||'')===normalizePhone(u.identifier)))}
+function qualifyingSpend(u:StoredUser){return userOrders(u).filter(o=>o.status==='delivered'||(o.status==='confirmed'&&o.paymentMethod!=='cod')).reduce((a,o)=>a+Math.max(0,(o.productPrice||o.totalAmount||0)),0)}
+function offerProgress(u:StoredUser){
+ const spend=qualifyingSpend(u); const referrals=(store.referrals||[]).filter(r=>r.inviterUserId===u.id).length;
+ const energy=Math.min(600,referrals*20+Math.floor(spend/10));
+ return {spend,referrals,energy,tokens:Math.floor(energy/10),delivered:userOrders(u).filter(o=>o.status==='delivered').length};
+}
+function giftProducts(){return store.products.filter(p=>(p as any).giftEligible&&(!p.approvalStatus||p.approvalStatus==='approved')).map(p=>({id:p.id,title:p.title,titleEn:p.titleEn,image:p.image,price:p.price,giftPrice:(p as any).giftPrice||p.price,stockLeft:p.stockLeft,stockStatus:p.stockStatus}))}
+function createSupportTicket(u:StoredUser,type:SupportTicket['type'],problem:string,order?:Order):SupportTicket{
+ const agentIds=Array.from(new Set((order?.items||[]).map(i=>i.sellerId).filter((x):x is string=>Boolean(x&&x!=='admin'))));
+ if(order?.sellerId&&order.sellerId!=='admin'&&!agentIds.includes(order.sellerId))agentIds.push(order.sellerId);
+ const price=order?Math.max(0,Math.round(order.productPrice||order.totalAmount||0)):0;
+ const t:SupportTicket={id:`TKT-${Date.now().toString().slice(-6)}${crypto.randomInt(10,99)}`,userId:u.id,customerName:u.name,customerPhone:order?.customerPhone||(u.type==='phone'?u.identifier:undefined),orderId:order?.id,productTitle:order?.productTitle,type,problem:cleanStr(problem,1000),status:'open',agentIds,refundAmount:type==='refund'&&price?price-Math.round(price*0.3):undefined,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+ store.supportTickets=[t,...(store.supportTickets||[])];
+ const admin=store.users.find(x=>isAdminUser(x));
+ const titleBn=type==='damage'?'পণ্য ড্যামেজ রিপোর্ট ⚠️':type==='refund'?'রিফান্ড আবেদন ↩️':type==='cancel'?'অর্ডার বাতিলের আবেদন ❌':type==='late_delivery'?'ডেলিভারি দেরি হচ্ছে ⏰':type==='not_received'?'পণ্য পায়নি বলে জানিয়েছে 📦':'সাপোর্ট টিকেট';
+ const bodyBn=`টিকেট ${t.id} · কাস্টমার: ${u.name}${order?` · অর্ডার #${order.id} · ${order.productTitle}`:''} · সমস্যা: ${t.problem}`;
+ notifyUser(admin?.id,'orders',titleBn,'Support ticket',bodyBn,`Ticket ${t.id}: ${t.problem}`,t.id);
+ agentIds.forEach(id=>notifyUser(id,'orders',titleBn,'Support ticket',bodyBn,`Ticket ${t.id}: ${t.problem}`,t.id));
+ notifyUser(u.id,'orders','আপনার টিকেট তৈরি হয়েছে ✅','Your ticket was created ✅',`টিকেট নম্বর ${t.id}। এডমিন${agentIds.length?' ও সংশ্লিষ্ট এজেন্ট':''}কে জানানো হয়েছে। অবস্থা বদলালে এখানে জানাবো।`,`Ticket ${t.id}. Admin${agentIds.length?' and the relevant agent':''} have been notified.`,t.id);
+ audit('support_ticket',`user:${u.identifier}`,`${titleBn} ${t.id} অর্ডার ${order?.id||'-'}: ${t.problem}`,order?.id,t.customerPhone);
+ return t;
 }
 
 function audit(type: string, actor: string, summary: string, orderId?: string, customerPhone?: string) {
@@ -1739,7 +1788,9 @@ async function startServer() {
       sizes: strArr(r.sizes ?? base?.sizes, 20, 40),
       quality: cleanStr(r.quality ?? base?.quality, 500) || undefined,
       whatsIncluded: cleanStr(r.whatsIncluded ?? base?.whatsIncluded, 1000) || undefined,
-      benefits: cleanStr(r.benefits ?? base?.benefits, 1000) || undefined
+      benefits: cleanStr(r.benefits ?? base?.benefits, 1000) || undefined,
+      giftEligible: Boolean(r.giftEligible ?? (base as any)?.giftEligible),
+      giftPrice: Math.round(cleanNum(r.giftPrice ?? (base as any)?.giftPrice, 0, 1000000)) || undefined
     };
   };
 
@@ -2827,6 +2878,7 @@ async function startServer() {
     };
 
     store.refunds = [claim, ...store.refunds];
+    { const ru=store.users.find(x=>x.id===refundOrder.customerId)||store.users.find(x=>normalizePhone(x.identifier)===normalizePhone(claim.customerPhone)); if(ru) createSupportTicket(ru,'refund',claim.description,refundOrder); }
     audit('refund_requested', `customer:${claim.customerPhone}`,
       `রিফান্ড আবেদন ${claim.id} অর্ডার ${claim.orderId} — ${claim.description} — ফেরত ${claim.refundAmount}৳`,
       claim.orderId, claim.customerPhone);
@@ -3066,6 +3118,88 @@ async function startServer() {
     res.json({ ok: true, userId: target.id, referralDisabled: target.referralDisabled });
   });
 
+  // --- PROMOTIONS HUB + SUPPORT TICKETS ---
+  app.get('/api/promotions/me',(req:Request,res:Response)=>{
+    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
+    const code=ensureReferralCode(u); saveStore(store);
+    res.json({ok:true,settings:store.promotionSettings,referralSettings:store.referralSettings,referralCode:code,progress:offerProgress(u),giftProducts:giftProducts(),giftPicks:(store.giftPicks||{})[u.id]||[],claims:(store.promotionClaims||[]).filter(c=>c.userId===u.id).slice(0,100),coupons:(store.personalCoupons||[]).filter(c=>c.userId===u.id).slice(0,100)});
+  });
+  app.post('/api/promotions/gift-picks',(req:Request,res:Response)=>{
+    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
+    const ids=Array.isArray((req.body||{}).productIds)?(req.body.productIds as any[]).map(x=>cleanStr(x,80)).filter(Boolean).slice(0,6):[];
+    const valid=new Set(giftProducts().map(p=>p.id)); const picks=ids.filter(id=>valid.has(id));
+    store.giftPicks={...(store.giftPicks||{}),[u.id]:picks}; saveStore(store); res.json({ok:true,giftPicks:picks});
+  });
+  app.post('/api/promotions/claim',(req:Request,res:Response)=>{
+    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
+    if(rateLimited(`promo:${u.id}:${clientIp(req)}`,20,60*60_000)){tooMany(res);return}
+    const type=cleanStr((req.body||{}).offerType,40) as OfferType; const milestone=Math.round(Number((req.body||{}).milestone)||0)||undefined;
+    const cfg=(store.promotionSettings.offers||[]).find(o=>o.type===type);
+    if(!cfg||!cfg.enabled){res.status(400).json({error:'এই অফার এখন বন্ধ আছে। / This offer is currently off.'});return}
+    const totalClaims=(store.promotionClaims||[]).filter(c=>c.offerType===type&&c.status!=='rejected').length;
+    if(cfg.cap>0&&totalClaims>=cfg.cap){res.status(400).json({error:'এই অফারের সীমা শেষ হয়ে গেছে। / Offer limit reached.'});return}
+    if((store.promotionClaims||[]).some(c=>c.userId===u.id&&c.offerType===type&&(c.milestone||0)===(milestone||0)&&c.status!=='rejected')){res.status(409).json({error:'এই পুরস্কার আগেই নেওয়া হয়েছে। / Already claimed.'});return}
+    const pr=offerProgress(u); let eligible=false; let need='';
+    if(type==='invite_milestones'){const m=milestone||cfg.threshold; eligible=pr.referrals>=m; need=`${m} জন বন্ধু যোগ দিলে পাবেন (এখন ${pr.referrals} জন)।`}
+    else if(type==='pick_gifts'){eligible=pr.energy>=cfg.threshold; need=`${cfg.threshold} পাওয়ার লাগবে (এখন ${pr.energy})। বন্ধু invite ও ডেলিভারি হওয়া অর্ডারে পাওয়ার বাড়বে।`}
+    else {eligible=pr.spend>=cfg.threshold; need=`ডেলিভারি/পেমেন্ট নিশ্চিত অর্ডারে মোট ${cfg.threshold}৳ লাগবে (এখন ${pr.spend}৳)। আর ${Math.max(0,cfg.threshold-pr.spend)}৳ হলেই পাবেন।`}
+    if(!eligible){res.status(400).json({error:need,progress:pr});return}
+    let amount=cfg.rewardAmount; if(type==='spin'){const prizes=(cfg.prizes&&cfg.prizes.length?cfg.prizes:[20,50,100]); amount=prizes[crypto.randomInt(0,prizes.length)];}
+    const picks=((store.giftPicks||{})[u.id]||[]).slice(0,6);
+    const gifts=giftProducts().filter(g=>picks.includes(g.id));
+    if((type==='buy_free'||type==='pick_gifts')){
+      if(!gifts.length){res.status(400).json({error:'আগে ফ্রি পণ্যের তালিকা থেকে পণ্য বেছে নিন। এডমিন ফ্রি পণ্য যোগ করলে এখানে দেখা যাবে।'});return}
+      const value=gifts.reduce((a,g)=>a+(g.giftPrice||g.price),0);
+      if(cfg.rewardValue>0&&value>cfg.rewardValue){res.status(400).json({error:`বেছে নেওয়া ফ্রি পণ্যের দাম ${value}৳, এই অফারে সর্বোচ্চ ${cfg.rewardValue}৳ পর্যন্ত নেওয়া যাবে।`});return}
+      if(gifts.some(g=>typeof g.stockLeft==='number'&&g.stockLeft<=0)){res.status(409).json({error:'বেছে নেওয়া একটি পণ্যের স্টক শেষ। অন্য পণ্য বেছে নিন।'});return}
+    }
+    const claim:PromotionClaim={id:`PRM-${Date.now().toString().slice(-6)}${crypto.randomInt(10,99)}`,userId:u.id,userName:u.name,offerType:type,milestone,status:(type==='buy_free'||type==='pick_gifts')?'pending':'approved',rewardAmount:amount||undefined,giftProductIds:(type==='buy_free'||type==='pick_gifts')?gifts.map(g=>g.id):undefined,giftTitles:(type==='buy_free'||type==='pick_gifts')?gifts.map(g=>g.title):undefined,createdAt:new Date().toISOString()};
+    if(amount>0){const pc=issueCoupon(u,amount,cfg.minOrder,cfg.expiryDays,`offer_${type}`,'REF-'); claim.couponCode=pc.code;}
+    store.promotionClaims=[claim,...(store.promotionClaims||[])];
+    notifyUser(u.id,'promotions','অফারের পুরস্কার 🎉','Offer reward 🎉',claim.couponCode?`আপনার কুপন: ${claim.couponCode} (${amount}৳ ছাড়)।`:`আপনার ফ্রি পণ্যের আবেদন ${claim.id} এডমিনের অনুমোদনের অপেক্ষায়।`,claim.couponCode?`Your coupon: ${claim.couponCode}`:`Gift claim ${claim.id} is awaiting admin approval.`,claim.id);
+    const admin=store.users.find(x=>isAdminUser(x)); if(claim.status==='pending')notifyUser(admin?.id,'promotions','ফ্রি পণ্যের আবেদন 🎁','Free gift claim',`${u.name} · ${claim.id} · ${(claim.giftTitles||[]).join(', ')}`,`${u.name} · ${claim.id}`,claim.id);
+    audit('promotion_claim',`user:${u.identifier}`,`অফার ${type} দাবি ${claim.id} ${claim.couponCode||''} ${(claim.giftTitles||[]).join(',')}`);
+    saveStore(store); res.status(201).json({ok:true,claim,progress:pr});
+  });
+  app.get('/api/admin/promotions',(req:Request,res:Response)=>{if(!requireAdmin(req,res))return;res.json({ok:true,settings:store.promotionSettings,claims:(store.promotionClaims||[]).slice(0,500),tickets:(store.supportTickets||[]).slice(0,500),giftProducts:giftProducts()})});
+  app.put('/api/admin/promotions/settings',(req:Request,res:Response)=>{
+    if(!requireAdmin(req,res))return; const incoming=Array.isArray((req.body||{}).offers)?req.body.offers:[];
+    const d=defaultPromotionSettings();
+    store.promotionSettings={updatedAt:new Date().toISOString(),offers:d.offers.map(base=>{const x=incoming.find((o:any)=>o.type===base.type)||{};return{...base,enabled:x.enabled!==false,threshold:Math.round(cleanNum(x.threshold,0,1000000))||base.threshold,rewardAmount:Math.round(cleanNum(x.rewardAmount,0,100000)),rewardValue:Math.round(cleanNum(x.rewardValue,0,1000000)),minOrder:Math.round(cleanNum(x.minOrder,0,1000000)),expiryDays:Math.round(cleanNum(x.expiryDays,1,365))||30,cap:Math.round(cleanNum(x.cap,0,100000)),prizes:Array.isArray(x.prizes)?x.prizes.map((n:any)=>Math.round(cleanNum(n,0,100000))).filter((n:number)=>n>0).slice(0,12):base.prizes}})};
+    audit('promotion_settings','admin','অফার সেটিংস বদলানো হয়েছে'); saveStore(store); res.json({ok:true,settings:store.promotionSettings});
+  });
+  app.patch('/api/admin/promotions/claims/:id',(req:Request,res:Response)=>{
+    if(!requireAdmin(req,res))return; const c=(store.promotionClaims||[]).find(x=>x.id===req.params.id); if(!c){res.status(404).json({error:'Claim not found'});return}
+    const st=cleanStr((req.body||{}).status,30); if(!['pending','approved','rejected','fulfilled'].includes(st)){res.status(400).json({error:'ভুল স্ট্যাটাস'});return}
+    if((st==='approved'||st==='fulfilled')&&c.status==='pending'){for(const id of c.giftProductIds||[]){const prod=store.products.find(p=>p.id===id); if(prod&&typeof prod.stockLeft==='number'){if(prod.stockLeft<=0){res.status(409).json({error:`${prod.title} স্টক শেষ`});return} prod.stockLeft-=1;}}}
+    c.status=st as PromotionClaim['status']; c.decidedAt=new Date().toISOString(); c.note=cleanStr((req.body||{}).note,500)||c.note;
+    notifyUser(c.userId,'promotions','অফারের অবস্থা বদলেছে','Offer update',`আপনার আবেদন ${c.id}: ${st==='approved'?'অনুমোদন হয়েছে ✅ পরের অর্ডারের সাথে ফ্রি পণ্য পাঠানো হবে।':st==='fulfilled'?'ফ্রি পণ্য পাঠানো হয়েছে 🎁':st==='rejected'?'দুঃখিত, আবেদনটি অনুমোদন হয়নি।':'অপেক্ষমাণ'}`,`Claim ${c.id}: ${st}`,c.id);
+    audit('promotion_claim_decision','admin',`অফার দাবি ${c.id}: ${st}`); saveStore(store); broadcastSSE('products:updated',store.products); res.json({ok:true,claim:c});
+  });
+  app.post('/api/support/tickets',(req:Request,res:Response)=>{
+    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
+    if(rateLimited(`ticket:${u.id}:${clientIp(req)}`,10,60*60_000)){tooMany(res);return}
+    const problem=cleanStr((req.body||{}).problem,1000); if(!problem){res.status(400).json({error:'সমস্যাটা লিখুন।'});return}
+    const orderId=cleanStr((req.body||{}).orderId,60); const order=orderId?userOrders(u).find(o=>o.id.toLowerCase()===orderId.toLowerCase())||(isAdminUser(u)?store.orders.find(o=>o.id.toLowerCase()===orderId.toLowerCase()):undefined):undefined;
+    if(orderId&&!order){res.status(404).json({error:'এই অর্ডার নম্বর আপনার অ্যাকাউন্টে পাওয়া যায়নি।'});return}
+    const type=['damage','refund','cancel','late_delivery','not_received','other'].includes((req.body||{}).type)?(req.body.type):'other';
+    const t=createSupportTicket(u,type,problem,order); saveStore(store); res.status(201).json({ok:true,ticket:t});
+  });
+  app.get('/api/support/tickets',(req:Request,res:Response)=>{
+    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
+    const list=isAdminUser(u)?store.supportTickets:u.role==='agent'?(store.supportTickets||[]).filter(t=>t.agentIds.includes(u.id)||t.userId===u.id):(store.supportTickets||[]).filter(t=>t.userId===u.id);
+    res.json({ok:true,tickets:(list||[]).slice(0,500)});
+  });
+  app.patch('/api/support/tickets/:id',(req:Request,res:Response)=>{
+    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
+    const t=(store.supportTickets||[]).find(x=>x.id===req.params.id); if(!t){res.status(404).json({error:'Ticket not found'});return}
+    if(!isAdminUser(u)&&!(u.role==='agent'&&t.agentIds.includes(u.id))){res.status(403).json({error:'Forbidden'});return}
+    const st=cleanStr((req.body||{}).status,30); if(!['open','in_progress','resolved','rejected'].includes(st)){res.status(400).json({error:'ভুল স্ট্যাটাস'});return}
+    t.status=st as SupportTicket['status']; t.updatedAt=new Date().toISOString();
+    notifyUser(t.userId,'orders','টিকেটের অবস্থা বদলেছে','Ticket update',`টিকেট ${t.id}: ${st==='resolved'?'সমাধান হয়েছে ✅':st==='in_progress'?'কাজ চলছে ⏳':st==='rejected'?'দুঃখিত, আবেদনটি গ্রহণ হয়নি।':'খোলা আছে'}`,`Ticket ${t.id}: ${st}`,t.id);
+    audit('support_ticket_update',`${u.role}:${u.identifier}`,`টিকেট ${t.id}: ${st}`,t.orderId,t.customerPhone); saveStore(store); res.json({ok:true,ticket:t});
+  });
+
   app.get('/api/support/config', (_req: Request, res: Response) => {
     res.json({ ok: true, supportConfig: store.supportConfig });
   });
@@ -3278,6 +3412,39 @@ async function startServer() {
           ? `📦 অর্ডার #${o.id}\n• পণ্য: ${items}\n• অবস্থা: ${statusLabel(o.status)}\n• মোট: ${taka(o.totalAmount)} (ডেলিভারি চার্জ ${taka(o.deliveryCharge)})\n• পেমেন্ট: ${o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : o.paymentMethod}${o.paymentTrxId ? ` · লেনদেন নম্বর: ${o.paymentTrxId}` : ''}\n• তারিখ: ${date} · জেলা: ${o.district}`
           : `📦 Order #${o.id}\n• Items: ${items}\n• Status: ${statusLabel(o.status)}\n• Total: ${taka(o.totalAmount)} (delivery ${taka(o.deliveryCharge)})\n• Payment: ${o.paymentMethod === 'cod' ? 'Cash on Delivery' : o.paymentMethod}${o.paymentTrxId ? ` · TrxID: ${o.paymentTrxId}` : ''}\n• Date: ${date} · District: ${o.district}`;
       };
+      const isGreeting=/^(হেলো|হ্যালো|hello|hi|hey|আসসালামু আলাইকুম|assalamu alaikum|সালাম)[\s!।.]*$/i.test(rawMsg.trim());
+      if(isGreeting){
+        return replyLang==='bn'?'জি স্যার, আপনাকে কীভাবে সাহায্য করতে পারি?'
+        :replyLang==='bn-latn'?'Ji sir, apnake kivabe sahajjo korte pari?'
+        :'Yes sir, how may I help you?';
+      }
+      const damageIntent=has('ড্যামেজ','damage','damaged','ভাঙা','ভেঙে','নষ্ট','ছেঁড়া','broken');
+      const refundIntent=has('রিফান্ড চাই','refund chai','refund want','টাকা ফেরত চাই','refund korun','রিফান্ড করুন');
+      const cancelIntent=has('অর্ডার বাতিল','বাতিল করতে চাই','বাতিল করুন','cancel order','order cancel','cancel korte chai');
+      const lateIntent=has('ডেলিভারি দেরি','দেরি হচ্ছে','দেরি হয়ে','এখনো আসেনি','এখনো আসে নাই','কবে আসবে','late delivery','delivery late','ekhono aseni','ekhono ase nai');
+      const notReceivedIntent=has('পণ্য পাইনি','পাইনি','পাই নাই','পৌঁছায়নি','পৌঁছায় নাই','not received','did not receive','pai nai','paini');
+      if(damageIntent||refundIntent||cancelIntent||lateIntent||notReceivedIntent){
+        const oid=(rawMsg.toUpperCase().match(/ORD[-_]?\d+/i)||[])[0];
+        const ord=oid?myOrders.find(o=>o.id.toUpperCase().replace(/[-_]/g,'')===oid.toUpperCase().replace(/[-_]/g,'')):myOrders[0];
+        if(!ord) return replyLang==='bn'?'জি স্যার, দুঃখিত। টিকেট তৈরি করতে আপনার অর্ডার নম্বরটা লিখুন, আর কি সমস্যা হয়েছে বলুন। আমি সাথে সাথে এডমিনকে জানিয়ে দিবো।':'Yes sir, sorry about that. Please write your order number and the problem, and I will notify the admin right away.';
+        const ticketType=damageIntent?'damage':refundIntent?'refund':cancelIntent?'cancel':notReceivedIntent?'not_received':'late_delivery'; const t=createSupportTicket(chatUser,ticketType,rawMsg,ord); saveStore(store);
+        return replyLang==='bn'
+          ?`জি স্যার, দুঃখিত। আপনার ${damageIntent?'ড্যামেজ রিপোর্ট':refundIntent?'রিফান্ড আবেদন':cancelIntent?'অর্ডার বাতিলের আবেদন':notReceivedIntent?'পণ্য না পাওয়ার অভিযোগ':'ডেলিভারি দেরির অভিযোগ'} নেওয়া হয়েছে।\n• টিকেট নম্বর: ${t.id}\n• অর্ডার: #${ord.id} — ${ord.productTitle}\nএডমিন${t.agentIds.length?' ও সংশ্লিষ্ট এজেন্ট':''}কে মেসেজ দিয়ে জানানো হয়েছে।${t.refundAmount?`\nরিফান্ড অনুমোদন হলে পাবেন ${t.refundAmount}৳ (দামের ৩০% বাদ দিয়ে)।`:''}\nঅবস্থা বদলালে Messages-এ জানিয়ে দেওয়া হবে।`
+          :`Yes sir, sorry about that. Your ${damageIntent?'damage report':refundIntent?'refund request':cancelIntent?'cancellation request':notReceivedIntent?'not-received report':'late delivery report'} is received.\n• Ticket: ${t.id}\n• Order: #${ord.id} — ${ord.productTitle}\nAdmin${t.agentIds.length?' and the relevant agent':''} have been notified.${t.refundAmount?`\nIf approved, refund is ${t.refundAmount}৳ (price minus 30%).`:''}`;
+      }
+      if(has('বিকাশ','bkash','নগদ','nagad')&&has('পেমেন্ট','payment','করা যাবে','যাবে','pay','চলে','আছে','করবো','করতে')){
+        const num=has('নগদ','nagad')&&!has('বিকাশ','bkash')?cfg.nagadNumber:cfg.bkashNumber;
+        const name=has('নগদ','nagad')&&!has('বিকাশ','bkash')?'নগদ':'বিকাশ';
+        return replyLang==='bn'
+          ?`হ্যাঁ স্যার, ${name}ে পেমেন্ট করা যাবে।${isRealBdNumber(num)?`\nদোকানের ${name} নম্বর: ${num}`:''}\nঅর্ডারের সময় চেকআউটে ${name} বেছে নিলে কোন নম্বরে কত টাকা পাঠাতে হবে দেখানো হবে। টাকা পাঠিয়ে আপনার নম্বর ও TrxID দিলেই হবে। PIN বা OTP কাউকে দিবেন না। ক্যাশ অন ডেলিভারিও আছে — পণ্য হাতে পেয়ে টাকা দিতে পারবেন।`
+          :`Yes sir, you can pay with ${name==='নগদ'?'Nagad':'bKash'}.${isRealBdNumber(num)?`\nShop number: ${num}`:''}\nAt checkout, choose ${name==='নগদ'?'Nagad':'bKash'} and you will see which number to send how much to. Then enter your sender number and TrxID. Never share PIN or OTP. Cash on Delivery is also available.`;
+      }
+      if(has('অফার','offer','স্পিন','spin','ফ্রি পণ্য','free product','টোকেন','token','পাওয়ার','energy','গিফট','gift')){
+        const pr=offerProgress(chatUser);
+        return replyLang==='bn'
+          ?`জি স্যার, অনেকগুলো অফার আছে — Messages → Promotions-এ সব দেখতে পাবেন:\n• ১০০০৳ কেনাকাটায় ফ্রি পণ্য বেছে নেওয়ার অফার\n• স্পিন করে কুপন জেতা\n• গিফট প্যাক ও পাওয়ার/টোকেন ধাপ\n• ডিসকাউন্ট কার্ড, কুপন প্যাক, ক্রেডিট ধাপ\n• বন্ধু invite-এর ধাপে ধাপে পুরস্কার\nআপনার এখন পাওয়ার ${pr.energy}, টোকেন ${pr.tokens}। আর একটু হলেই পরের ধাপের পুরস্কার পাবেন। প্রতিটা অফারের Rules ওই পেজেই লেখা আছে।`
+          :`Yes sir, there are many offers in Messages → Promotions: free product on 1000৳ shopping, spin for coupons, gift pack with power/token steps, discount card, coupon pack, credit steps and invite milestones. Your power is ${pr.energy}, tokens ${pr.tokens}. Rules are written on that page.`;
+      }
       // Specific order number lookup
       const idTokens = rawMsg.toUpperCase().match(/[A-Z]{2,}[-_]?\d{3,}|\b\d{5,}\b/g) || [];
       if (idTokens.length) {
@@ -3379,10 +3546,10 @@ async function startServer() {
         return isBn
           ? (isRealBdNumber(cfg.bkashNumber) || isRealBdNumber(cfg.nagadNumber)
               ? `💳 বিকাশ ও নগদে পেমেন্ট করা যাবে। চেকআউটে বিকাশ/নগদ বেছে নিলে কোন নম্বরে কত টাকা পাঠাতে হবে তা স্পষ্ট দেখানো হবে — যার পণ্য, টাকা তারই বিকাশে যাবে, আর এডমিনের পার্সেন্টেজ থাকলে সেটাও আলাদা করে দেখানো হবে। টাকা পাঠিয়ে আপনার নম্বর ও TrxID দিন।\nদোকানের বিকাশ: ${cfg.bkashNumber || '-'} · নগদ: ${cfg.nagadNumber || '-'}`
-              : '💳 বিকাশ/নগদ নম্বর এখনো সেট করা হয়নি। আপাতত ক্যাশ অন ডেলিভারিতে অর্ডার করুন — পণ্য হাতে পেয়ে টাকা দিলেই হবে।')
+              : '💳 হ্যাঁ স্যার, বিকাশ/নগদে পেমেন্ট করা যাবে। চেকআউটে বিকাশ/নগদ বেছে নিলে কোন নম্বরে কত টাকা পাঠাতে হবে দেখানো হবে। ক্যাশ অন ডেলিভারিও আছে।')
           : (isRealBdNumber(cfg.bkashNumber) || isRealBdNumber(cfg.nagadNumber)
               ? `💳 bKash and Nagad are accepted. At checkout you will see exactly which number to send how much to — payment goes to the product owner's own bKash, with any admin percentage shown separately. Then enter your sender number and TrxID.\nShop bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`
-              : '💳 bKash/Nagad numbers are not set yet. Please order with Cash on Delivery for now — pay when you receive the parcel.');
+              : '💳 Yes sir, bKash/Nagad payment is available. At checkout you will see which number to send how much to. Cash on Delivery is also available.');
       }
       // Order status
       if (has('অর্ডার','order','ট্র্যাক','track','status','অবস্থা')) {
@@ -3401,7 +3568,7 @@ async function startServer() {
       // Greeting
       if (has('হ্যালো','আসসালামু','সালাম') || /\b(hello|hi|hey|assalamu alaikum)\b/.test(msg)) {
         return isBn
-          ? 'আসসালামু আলাইকুম! 👋 Market places-এ স্বাগতম। কোন পণ্য খুঁজছেন? নাকি ডেলিভারি, পেমেন্ট বা রিফান্ড সম্পর্কে জানতে চান? লিখুন, আমি সাহায্য করছি।'
+          ? 'জি স্যার, আপনাকে কীভাবে সাহায্য করতে পারি?'
           : 'Hello! 👋 Welcome to Market places. Tell me which product you are looking for, or ask about delivery, payment or refunds.';
       }
       // Product search / details
@@ -3437,6 +3604,7 @@ async function startServer() {
       .filter((line) => !/(হেল্পলাইন|helpline|whatsapp)/i.test(line) || /\d{5,}/.test(line))
       .join('\n')
       .trim();
+    if(/^(হেলো|হ্যালো|hello|hi|hey|আসসালামু আলাইকুম|assalamu alaikum|সালাম)[\s!।.]*$/i.test(rawMsg.trim())||/(ড্যামেজ|damage|ভাঙা|নষ্ট|রিফান্ড চাই|refund chai|অর্ডার বাতিল|বাতিল করতে|cancel order|ডেলিভারি দেরি|দেরি হচ্ছে|এখনো আসেনি|পণ্য পাইনি|পাইনি|not received|বিকাশ|bkash|নগদ|nagad)/i.test(rawMsg)){res.json({ok:true,reply:cleanReply(ruleReply()),agentName:cfg.agentName});return;}
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.json({ ok: true, reply: cleanReply(ruleReply()), agentName: cfg.agentName });
