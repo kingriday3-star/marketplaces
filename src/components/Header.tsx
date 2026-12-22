@@ -444,7 +444,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Globe className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="text-[11px] font-extrabold uppercase">
-                  {baseLang.toUpperCase()}
+                  {baseLang==='bn'?'বাংলা':baseLang.toUpperCase()}
                 </span>
                 <span className="text-[8px] opacity-60">▼</span>
               </button>

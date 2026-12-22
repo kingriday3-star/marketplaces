@@ -1616,13 +1616,14 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4">
 
-        <a href="/offers" onClick={(e) => { e.preventDefault(); openMessages('promotions'); }} className="block w-full mb-3.5 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99] overflow-hidden relative">
+        {selectedCategory==='সব পণ্য'&&<a href="/offers" onClick={(e) => { e.preventDefault(); openMessages('promotions'); }} className="block w-full mb-3.5 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99] overflow-hidden relative">
           <div className="font-black text-base sm:text-lg">🎁 {language === 'bn' ? 'অফার ও পুরস্কার' : 'Offers & rewards'}</div>
           <div className="text-xs sm:text-sm mt-1 opacity-95">{language === 'bn' ? '১০০০৳ কিনলে ৫০০৳ পর্যন্ত ফ্রি পণ্য · 🎡 স্পিন করে কুপন · ⚡ পাওয়ার/টোকেন · 🎟️ কুপন · 👥 বন্ধু invite' : 'Buy 1000৳, get up to 500৳ free product · 🎡 Spin for coupons · ⚡ Power/tokens · 🎟️ Coupons · 👥 Invite friends'}</div>
           <div className="mt-2.5 flex items-center gap-2"><span className="bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{language === 'bn' ? 'সব অফার দেখুন ›' : 'See all offers ›'}</span><span className="text-[11px] font-bold opacity-90">{language === 'bn' ? 'লগইন ছাড়াই অফার নিন, এক ফোনে একবার' : 'Claim offers with no login, once per phone'}</span></div>
-        </a>
+        </a>}
+        {selectedCategory!=='সব পণ্য'&&<div className="mb-3.5"><h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white">{getCategoryName(selectedCategory,language)}</h1><p className="text-xs text-slate-500 mt-1">{language==='bn'?'এই ক্যাটাগরির পণ্য · ক্যাশ অন ডেলিভারি সারা বাংলাদেশে':'Products in this category · Cash on Delivery across Bangladesh'}</p></div>}
         {/* 1B. Dual Hero Deal Cards: Clearance deals + Lightning deals (Screenshot 6) */}
-        {clearanceSpotlight && lightningSpotlight && (
+        {selectedCategory==='সব পণ্য' && clearanceSpotlight && lightningSpotlight && (
           <section className="mb-3.5 grid grid-cols-2 gap-2.5 sm:gap-3.5">
             {/* Left Warm Gold Card: Clearance deals */}
             <div
@@ -1714,7 +1715,7 @@ export default function App() {
         )}
 
         {/* 2. Lightning deals section */}
-        <section className="mb-4 bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        {selectedCategory==='সব পণ্য'&&<section className="mb-4 bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between mb-3">
             <button
               type="button"
@@ -1789,10 +1790,10 @@ export default function App() {
               </a>
             ))}
           </div>
-        </section>
+        </section>}
 
         {/* Recently Viewed Horizontal Strip */}
-        {recentlyViewedProducts.length > 0 && (
+        {selectedCategory==='সব পণ্য' && recentlyViewedProducts.length > 0 && (
           <section className="mb-4 bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
             <div className="flex items-center justify-between mb-2.5">
               <h3 className="text-sm sm:text-base font-black text-slate-950 dark:text-white flex items-center gap-1.5">

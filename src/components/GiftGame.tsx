@@ -15,7 +15,7 @@ export const GiftGame:React.FC<{isBn:boolean;currentUser?:any;phone?:string;onIn
   if(!d) return null;
   if(!d.enabled) return null;
   const cfg=d.config, g=d.game, coins=d.coins, gifts=d.giftProducts||[];
-  const picks:string[]=g.picks||[]; const need=Math.min(cfg.pickCount,gifts.length);
+  const picks:string[]=g.picks||[]; const need=cfg.pickCount;
   const pickedGifts=picks.map(id=>gifts.find((x:any)=>x.id===id)).filter(Boolean);
   const value=pickedGifts.reduce((a:number,x:any)=>a+(x.giftPrice||x.price),0);
   const ready=picks.length>=need&&need>0&&!!g.address&&coins.total>=coins.target&&!g.claimId;
@@ -61,7 +61,7 @@ export const GiftGame:React.FC<{isBn:boolean;currentUser?:any;phone?:string;onIn
         {idx>=0&&<span className="absolute top-1 left-1 bg-emerald-600 text-white text-[10px] font-black rounded-full px-2 py-0.5">{ORD[idx]} ✓</span>}
         <div className="p-2"><div className="text-[11px] font-bold line-clamp-2">{isBn?x.title:(x.titleEn||x.title)}</div><div className="text-[11px] font-black text-emerald-600">{isBn?'ফ্রি':'FREE'} · {x.giftPrice}৳</div></div></button>})}</div>
       {/* bottom tray */}
-      <div className="sticky bottom-2 z-10 bg-slate-900 text-white rounded-3xl p-3 shadow-xl">
+      <div className="sticky bottom-2 z-10 bg-slate-900 text-white rounded-3xl p-3 shadow-xl"><div className="text-[11px] font-black mb-2">🎁 {isBn?`বাছাই করা গিফট ট্রে (${picks.length}/${need})`:`Picked gifts tray (${picks.length}/${need})`}</div>
         <div className="flex gap-2">{Array.from({length:cfg.pickCount}).map((_,i)=>{const x=pickedGifts[i];return <div key={i} className="flex-1 text-center">
           <div className={`h-14 rounded-2xl overflow-hidden border-2 ${x?'border-emerald-400':'border-dashed border-white/40'} bg-white/10 flex items-center justify-center`}>{x?<img src={x.image} alt="" className="w-full h-full object-cover"/>:<span className="text-xl opacity-60">🎁</span>}</div>
           <div className="text-[10px] font-black mt-1">{ORD[i]}{x?' ✓':''}</div></div>})}</div>
