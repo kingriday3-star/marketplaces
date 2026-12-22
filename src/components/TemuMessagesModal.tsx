@@ -24,6 +24,7 @@ import { SupportedLanguage, formatMoney, resolveBaseLang, t } from '../utils/i18
 import { toBengaliNumber } from '../utils/bengali';
 import { ProductGridCard } from './ProductGridCard';
 import { claimPromoCredit } from '../utils/realtimeClient';
+import { PUBLIC_COUPONS } from '../utils/checkout';
 
 export type MessagesSubSection = 'inbox' | 'promotions' | 'wallet';
 
@@ -68,6 +69,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   const [showWalletInfo, setShowWalletInfo] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [claimingPromoId, setClaimingPromoId] = useState<string | null>(null);
+  const [copiedCoupon, setCopiedCoupon] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -434,17 +436,39 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
         {/* SUB-SECTION 1: PROMOTIONS PRODUCTS & BONUS SHOWCASE */}
         {section === 'promotions' && (
           <div className="p-3 sm:p-4 space-y-4">
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-[#fb7701] to-[#ff5000] text-white shadow-lg flex items-center justify-between gap-3">
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-[#fb7701] to-[#ff5000] text-white shadow-lg space-y-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
                   <Gift className="w-6 h-6 text-white" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-orange-100 uppercase">
-                    {isBn ? 'কুপন কোড (চেকআউটে ব্যবহার করুন)' : 'Coupon codes (use at checkout)'}
+                    {isBn ? 'কুপন চালু আছে — ট্যাপ করে কপি করুন, চেকআউটে বসান' : 'Coupons are active — tap to copy, use at checkout'}
                   </div>
                   <div className="text-sm sm:text-lg font-black">WELCOME10 • MEGA100 • FREESHIP</div>
                 </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {PUBLIC_COUPONS.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(c.code).catch(() => {});
+                      setCopiedCoupon(c.code);
+                      setTimeout(() => setCopiedCoupon(null), 2000);
+                    }}
+                    className="text-left bg-white/15 hover:bg-white/25 rounded-xl px-3 py-2 cursor-pointer"
+                  >
+                    <div className="font-black text-sm flex items-center justify-between gap-2">
+                      <span>{c.code}</span>
+                      <span className="text-[10px] font-bold text-orange-100">
+                        {copiedCoupon === c.code ? (isBn ? '✓ কপি হয়েছে' : '✓ Copied') : (isBn ? 'কপি' : 'Copy')}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-orange-50">{isBn ? c.titleBn : c.titleEn}</div>
+                  </button>
+                ))}
               </div>
             </div>
 

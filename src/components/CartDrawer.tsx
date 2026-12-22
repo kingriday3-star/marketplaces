@@ -776,6 +776,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <span>-{formatTaka(couponDiscount, language)}</span>
                   </div>
                 )}
+                {couponCheck?.valid && couponCheck.freeShipping && (
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>{isBn ? `কুপন (${appliedCoupon})` : `Coupon (${appliedCoupon})`}</span>
+                    <span>{isBn ? 'ডেলিভারি ফ্রি' : 'Free delivery'}</span>
+                  </div>
+                )}
+                {couponCheck && !couponCheck.valid && appliedCoupon && (
+                  <div className="text-rose-600 font-bold">
+                    {isBn ? couponCheck.messageBn : couponCheck.messageEn}
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>{t('deliveryCharge', language)}</span>
                   <span>
