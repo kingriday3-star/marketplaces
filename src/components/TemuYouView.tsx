@@ -175,7 +175,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-24 text-slate-900 dark:text-slate-100">
         <div className="bg-white dark:bg-slate-900 px-4 pt-5 pb-5 border-b border-slate-200 dark:border-slate-800">
           <BrandLockup size="md" className="mb-3" />
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col items-start gap-2">
             <h2 className="text-xl sm:text-2xl font-black leading-tight">{G.heading}</h2>
             <LanguagePickerButton className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer" />
           </div>
@@ -229,12 +229,12 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       {/* 1. Header Profile Info */}
       <div className="bg-white dark:bg-slate-900 px-4 pt-4 pb-3 border-b border-slate-200 dark:border-slate-800">
         <BrandLockup size="sm" className="mb-2.5" />
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-3 min-w-0 w-full">
             <div className="w-12 h-12 rounded-full bg-rose-600 text-white flex items-center justify-center font-black text-xl shadow-xs shrink-0">
               {initialLetter}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="text-base sm:text-lg font-black text-slate-950 dark:text-white truncate">
                 {displayName}
               </h2>
@@ -266,24 +266,9 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {!isInstalled && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenDownload) onOpenDownload();
-                  else handleDirectInstall();
-                }}
-                disabled={installing}
-                className="px-2.5 sm:px-3 py-1.5 bg-gradient-to-r from-[#fb7701] to-[#ff5000] hover:brightness-110 active:scale-95 text-white text-xs font-black rounded-full flex items-center gap-1 shadow-md transition-all cursor-pointer"
-                title={t('downloadApp', language)}
-              >
-                <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>{baseLang === 'bn' ? 'ইনস্টল' : baseLang === 'ar' ? 'تثبيت' : 'Install'}</span>
-              </button>
-            )}
-
-            <LanguagePickerButton className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0" />
+          <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 w-full">
+            <LanguagePickerButton className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0 max-w-full" />
+            <div className="flex items-center gap-1.5 sm:gap-2 ms-auto shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -314,6 +299,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             >
               <Settings className="w-7 h-7 stroke-[2.2]" />
             </button>
+            </div>
           </div>
         </div>
 

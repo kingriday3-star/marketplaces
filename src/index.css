@@ -76,6 +76,13 @@ body,
   overflow-x: clip;
 }
 
+/* No pull-to-refresh / overscroll navigation: scrolling at the top of
+   Profile (or any tab) must never reload the page and jump to Home. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
 .mp-modal-root {
   position: fixed;
   inset: 0;

@@ -345,7 +345,18 @@ export default function App() {
     };
   }, []);
 
-  const [activeNavTab, setActiveNavTab] = useState<'home' | 'categories' | 'you' | 'cart'>('home');
+  // Restore the tab after any reload (pull-to-refresh etc.) so scrolling
+  // in Profile can never land the user back on Home.
+  const [activeNavTab, setActiveNavTab] = useState<'home' | 'categories' | 'you' | 'cart'>(() => {
+    try {
+      const saved = sessionStorage.getItem('mp_active_tab');
+      if (saved === 'home' || saved === 'categories' || saved === 'you' || saved === 'cart') return saved;
+    } catch { /* ignore */ }
+    return 'home';
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem('mp_active_tab', activeNavTab); } catch { /* ignore */ }
+  }, [activeNavTab]);
   const [variantSheetProduct, setVariantSheetProduct] = useState<Product | null>(null);
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
