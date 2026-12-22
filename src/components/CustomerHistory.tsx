@@ -11,6 +11,9 @@ interface CustomerRow {
   orderCount: number;
   totalSpent: number;
   lastOrderAt: string;
+  deliveredCount?: number;
+  segment?: string;
+  segmentLabelBn?: string;
 }
 
 function authHeaders(): Record<string, string> {
@@ -150,7 +153,7 @@ export const CustomerHistory: React.FC = () => {
               <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 {c.name} · {c.phone}
                 <span className="block text-xs font-medium text-slate-500">
-                  অর্ডার {toBengaliNumber(c.orderCount)}টি · মোট কেনাকাটা {formatTaka(c.totalSpent)} · শেষ অর্ডার {dhaka(c.lastOrderAt)}
+                  {c.segment==='old'?'⭐ পুরনো কাস্টমার':c.segment==='new'?'🆕 নতুন কাস্টমার':'মাঝারি কাস্টমার'} · অর্ডার {toBengaliNumber(c.orderCount)}টি (ডেলিভারি {toBengaliNumber(c.deliveredCount||0)}) · মোট কেনাকাটা {formatTaka(c.totalSpent)} · শেষ অর্ডার {dhaka(c.lastOrderAt)}
                 </span>
               </span>
               <span className="text-slate-400">{open ? '▲' : '▼'}</span>
