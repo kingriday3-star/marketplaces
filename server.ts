@@ -3119,6 +3119,7 @@ async function startServer() {
   });
 
   // --- PROMOTIONS HUB + SUPPORT TICKETS ---
+  app.get('/api/promotions/public',(req:Request,res:Response)=>{res.json({ok:true,settings:store.promotionSettings,referralSettings:store.referralSettings,giftProducts:giftProducts()})});
   app.get('/api/promotions/me',(req:Request,res:Response)=>{
     const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
     const code=ensureReferralCode(u); saveStore(store);

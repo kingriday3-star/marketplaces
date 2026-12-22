@@ -46,6 +46,7 @@ interface TemuMessagesModalProps {
   onOpenSupportCenter?: () => void;
   onOpenTrustTab?: (tab: 'privacy' | 'refund' | 'delivery') => void;
   onOpenReferral?: () => void;
+  onRequireLogin?: () => void;
   currentUser?: User | null;
   language?: SupportedLanguage;
 }
@@ -66,6 +67,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   onOpenSupportCenter,
   onOpenTrustTab,
   onOpenReferral,
+  onRequireLogin,
   currentUser,
   language = 'en'
 }) => {
@@ -460,7 +462,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
         {section === 'promotions' && (
           <div className="p-3 sm:p-4 space-y-4">
             {renderNotifs('promotions')}
-            <PromotionsHub isBn={isBn} currentUser={currentUser} onOpenReferral={onOpenReferral} />
+            <PromotionsHub isBn={isBn} currentUser={currentUser} onOpenReferral={onOpenReferral} onRequireLogin={onRequireLogin} />
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-[#fb7701]" />

@@ -1539,6 +1539,11 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4">
 
+        <button type="button" onClick={() => openMessages('promotions')} className="w-full mb-3.5 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99] overflow-hidden relative">
+          <div className="font-black text-base sm:text-lg">🎁 {language === 'bn' ? 'অফার ও পুরস্কার' : 'Offers & rewards'}</div>
+          <div className="text-xs sm:text-sm mt-1 opacity-95">{language === 'bn' ? '১০০০৳ কিনলে ৫০০৳ পর্যন্ত ফ্রি পণ্য · 🎡 স্পিন করে কুপন · ⚡ পাওয়ার/টোকেন · 🎟️ কুপন · 👥 বন্ধু invite' : 'Buy 1000৳, get up to 500৳ free product · 🎡 Spin for coupons · ⚡ Power/tokens · 🎟️ Coupons · 👥 Invite friends'}</div>
+          <div className="mt-2.5 flex items-center gap-2"><span className="bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{language === 'bn' ? 'সব অফার দেখুন ›' : 'See all offers ›'}</span><span className="text-[11px] font-bold opacity-90">{language === 'bn' ? 'দেখা সবার জন্য ফ্রি, নিতে লগইন' : 'Free to view, log in to claim'}</span></div>
+        </button>
         {/* 1B. Dual Hero Deal Cards: Clearance deals + Lightning deals (Screenshot 6) */}
         {clearanceSpotlight && lightningSpotlight && (
           <section className="mb-3.5 grid grid-cols-2 gap-2.5 sm:gap-3.5">
@@ -1941,6 +1946,7 @@ export default function App() {
           goToTab('home');
         }}
         onOpenSearch={openSearchModal}
+        onOpenPromotions={() => openMessages('promotions')}
         language={language}
       />
     </div>
@@ -1967,6 +1973,7 @@ export default function App() {
         onOpenWallet={() => openMessages('wallet')}
         onOpenSupportCenter={openSupportCenter}
         onOpenReferral={openReferral}
+        onOpenPromotions={() => openMessages('promotions')}
         walletBalance={wallet?.balance || 0}
         wishlistCount={wishlistIds.length}
         wishlistIds={wishlistIds}
@@ -2251,6 +2258,7 @@ export default function App() {
         onOpenSupportCenter={openSupportCenter}
         onOpenTrustTab={openTrustTab}
         onOpenReferral={openReferral}
+        onRequireLogin={() => openAuth('login', 'gmail')}
         currentUser={currentUser}
         language={language}
       />

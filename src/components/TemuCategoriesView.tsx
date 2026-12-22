@@ -8,6 +8,7 @@ interface TemuCategoriesViewProps {
   onSelectCategory: (category: string) => void;
   onOpenSearch: () => void;
   onClaimFreeGift?: () => void;
+  onOpenPromotions?: () => void;
   language?: SupportedLanguage;
 }
 
@@ -390,6 +391,7 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
   onSelectCategory,
   onOpenSearch,
   onClaimFreeGift,
+  onOpenPromotions,
   language = 'en'
 }) => {
   const [selectedSidebar, setSelectedSidebar] = useState('featured');
@@ -445,6 +447,11 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
         </div>
       </div>
 
+      <button type="button" onClick={() => onOpenPromotions?.()} className="mx-3 mt-3 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99]">
+        <div className="font-black text-base">🎁 {isBn ? 'অফার ও পুরস্কার — সব দেখুন' : 'Offers & rewards — see all'}</div>
+        <div className="text-xs mt-1 opacity-95">{isBn ? '১০০০৳ কিনলে ৫০০৳ ফ্রি পণ্য · 🎡 স্পিন · ⚡ পাওয়ার/টোকেন · কুপন · বন্ধু invite' : 'Buy 1000৳ get 500৳ free product · 🎡 Spin · ⚡ Power/tokens · Coupons · Invite friends'}</div>
+        <div className="mt-2 inline-block bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{isBn ? 'অফার খুলুন ›' : 'Open offers ›'}</div>
+      </button>
       {/* 2. Dual-Pane Categories Content (Sidebar Left, Grid Right) */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Vertical Category Nav (Scrollable) */}
@@ -547,15 +554,15 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
             </h4>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {isBn
-                ? 'Market places এ ৳১৫০০+ অর্ডারে ফ্রি ডেলিভারি, WELCOME10 কুপনে ১০% ছাড় এবং MEGA100 কুপনে ৳১০০ ছাড় উপভোগ করুন!'
-                : 'Enjoy free shipping on ৳1500+ orders plus WELCOME10 (10% off) & MEGA100 (৳100 off) promo codes!'}
+                ? '১০০০৳ কিনলে ৫০০৳ পর্যন্ত ফ্রি পণ্য, স্পিন, পাওয়ার/টোকেন, WELCOME10-এ ১০% ছাড় (সর্বোচ্চ ৩০০৳), MEGA100-এ ১০০০৳+ অর্ডারে ১০০৳ ছাড়, ১৫০০৳+ অর্ডারে ফ্রি ডেলিভারি!'
+                : 'Buy 1000৳, get up to 500৳ free product, spin, power/tokens, WELCOME10 10% off (up to 300৳), MEGA100 100৳ off on 1000৳+ orders, free delivery on 1500৳+!'}
             </p>
             <button
               type="button"
-              onClick={() => setShowGiftModal(false)}
+              onClick={() => { setShowGiftModal(false); onOpenPromotions?.(); }}
               className="w-full py-3 bg-[#fb7701] hover:bg-[#e65100] text-white font-black text-xs rounded-xl shadow-md cursor-pointer"
             >
-              {isBn ? 'ঠিক আছে, কেনাকাটা করি' : 'OK, shop deals'}
+              {isBn ? '🎁 সব অফার দেখুন' : '🎁 See all offers'}
             </button>
           </div>
         </div>

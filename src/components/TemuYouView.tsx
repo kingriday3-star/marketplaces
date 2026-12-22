@@ -47,6 +47,7 @@ interface TemuYouViewProps {
   onOpenWallet?: () => void;
   onOpenSupportCenter?: () => void;
   onOpenReferral?: () => void;
+  onOpenPromotions?: () => void;
   onClaimFreeGift?: () => Promise<boolean>;
   walletBalance?: number;
   freeGiftClaimed?: boolean;
@@ -76,6 +77,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
   onOpenWallet,
   onOpenSupportCenter,
   onOpenReferral,
+  onOpenPromotions,
   onClaimFreeGift,
   walletBalance = 0,
   freeGiftClaimed = false,
@@ -163,8 +165,8 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
     const rows = [
       { icon: ClipboardList, label: G.orders, action: onOpenLogin },
       { icon: MessageSquare, label: G.messages, action: onOpenLogin },
-      { icon: Ticket, label: G.coupons, action: onOpenLogin },
-      { icon: Users, label: bn ? 'বন্ধু invite করুন' : 'Invite friends', action: onOpenLogin },
+      { icon: Ticket, label: G.coupons, action: () => onOpenPromotions?.() },
+      { icon: Users, label: bn ? 'বন্ধু invite করুন' : 'Invite friends', action: () => onOpenPromotions?.() },
       { icon: Wallet, label: G.credit, action: onOpenLogin }
     ];
     const icons = [
@@ -353,7 +355,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onOpenMessages?.()}
+            onClick={() => onOpenPromotions?.()}
             className="hover:bg-slate-50 dark:hover:bg-slate-800/60 py-1 rounded-r-xl transition-colors cursor-pointer"
           >
             <div className="text-sm font-black text-slate-900 dark:text-white">

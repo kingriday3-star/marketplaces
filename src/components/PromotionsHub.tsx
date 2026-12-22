@@ -14,26 +14,26 @@ const META: Record<string,{icon:string;bn:string;en:string;descBn:string;descEn:
   invite_milestones:{icon:'👥',bn:'বন্ধু invite ধাপ',en:'Invite milestones',descBn:'বন্ধু যত যোগ দিবে, ধাপে ধাপে পুরস্কার',descEn:'More friends, more milestone rewards',color:'from-pink-600 to-rose-400'},
 };
 
-export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferral?:()=>void}> = ({isBn,currentUser,onOpenReferral})=>{
+export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferral?:()=>void;onRequireLogin?:()=>void}> = ({isBn,currentUser,onOpenReferral,onRequireLogin})=>{
   const [data,setData]=useState<any>(null); const [msg,setMsg]=useState(''); const [showRules,setShowRules]=useState(false); const [spinDeg,setSpinDeg]=useState(0); const [busy,setBusy]=useState('');
-  const load=()=>{ if(currentUser) referralFetch('/api/promotions/me').then(r=>{if(r.ok)setData(r)}).catch(()=>{}); };
+  const load=()=>{ referralFetch(currentUser?'/api/promotions/me':'/api/promotions/public').then(r=>{if(r.ok)setData(r)}).catch(()=>{}); };
   useEffect(load,[currentUser?.id]);
-  if(!currentUser) return <div className="rounded-2xl bg-white dark:bg-slate-900 border p-4 text-sm font-bold">{isBn?'অফারগুলো দেখতে আগে লগইন করুন। আপনার পাওয়ার, টোকেন আর পুরস্কার এখানেই দেখা যাবে।':'Log in to see offers, your power, tokens and rewards.'}</div>;
   if(!data) return <div className="rounded-2xl bg-white dark:bg-slate-900 border p-4 text-sm">{isBn?'অফার লোড হচ্ছে…':'Loading offers…'}</div>;
   const pr=data.progress||{spend:0,referrals:0,energy:0,tokens:0};
   const offers=(data.settings?.offers||[]).filter((o:any)=>o.enabled);
   const claimed=new Set((data.claims||[]).filter((c:any)=>c.status!=='rejected').map((c:any)=>c.offerType));
-  const link=`${window.location.origin}/?ref=${data.referralCode}`;
+  const guest=!currentUser; const link=data.referralCode?`${window.location.origin}/?ref=${data.referralCode}`:'';
   const copy=(t:string)=>{navigator.clipboard?.writeText(t).catch(()=>{});setMsg(isBn?'✓ কপি হয়েছে':'✓ Copied');};
   const claim=async(type:string)=>{
     if(type==='spin') setSpinDeg(d=>d+720+Math.floor(Math.random()*360));
+    if(guest){setMsg(isBn?'🔐 পুরস্কার নিতে / স্পিন খেলতে লগইন করুন — অফার দেখা সবার জন্য ফ্রি।':'🔐 Log in to claim / spin — viewing offers is free for everyone.'); setTimeout(()=>onRequireLogin?.(),700); return;}
     setBusy(type);
     const r=await referralFetch('/api/promotions/claim',{method:'POST',body:JSON.stringify({offerType:type})}).catch(()=>null);
     setBusy('');
     setMsg(r?.ok?(r.claim?.couponCode?(isBn?`🎉 কুপন পেয়েছেন: ${r.claim.couponCode}`:`🎉 Coupon: ${r.claim.couponCode}`):(isBn?'🎁 আবেদন পাঠানো হয়েছে, এডমিন অনুমোদন করলেই জানাবো।':'🎁 Claim sent for admin approval.')):(r?.error||(isBn?'এখনো হয়নি, আর একটু হলেই পাবেন।':'Not yet — almost there.')));
     load();
   };
-  const togglePick=async(id:string)=>{
+  const togglePick=async(id:string)=>{ if(guest){setMsg(isBn?'🔐 ফ্রি পণ্য বেছে রাখতে লগইন করুন।':'🔐 Log in to save gift picks.'); setTimeout(()=>onRequireLogin?.(),700); return;}
     const cur:string[]=data.giftPicks||[]; const next=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id].slice(0,6);
     setData({...data,giftPicks:next});
     await referralFetch('/api/promotions/gift-picks',{method:'POST',body:JSON.stringify({productIds:next})}).catch(()=>{});
@@ -49,13 +49,14 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
       <div className="mt-2 h-3 rounded-full bg-white/25 overflow-hidden"><div className="h-full bg-gradient-to-r from-yellow-200 to-white transition-all duration-700" style={{width:`${Math.min(100,pr.energy%100|| (pr.energy?100:0))}%`}}/></div>
       <div className="text-xs mt-2 text-orange-50">{isBn?`আর ${100-(pr.energy%100||0)} পাওয়ার হলেই পরের ধাপ! বন্ধু invite আর ডেলিভারি হওয়া অর্ডারে পাওয়ার বাড়বে।`:`${100-(pr.energy%100||0)} more power to the next step!`}</div>
       <div className="mt-3 bg-white/15 rounded-2xl p-3">
-        <div className="text-xs font-bold">{isBn?'আপনার invite কোড':'Your invite code'}: <span className="font-black text-base">{data.referralCode}</span></div>
-        <div className="text-[11px] break-all opacity-90">{link}</div>
+        <div className="text-xs font-bold">{guest?(isBn?'👥 বন্ধু invite করুন — দুজনেই কুপন পাবেন':'👥 Invite friends — both get a coupon'):(isBn?'আপনার invite কোড':'Your invite code')}{!guest&&<span className="font-black text-base">: {data.referralCode}</span>}</div>
+        <div className="text-[11px] break-all opacity-90">{guest?(isBn?`লগইন করলেই আপনার নিজের invite কোড ও লিংক পাবেন। বন্ধু যোগ দিলে দুজনেই ${data.referralSettings?.rewardAmount||50}৳ কুপন (${data.referralSettings?.minOrder||500}৳+ অর্ডারে)।`:`Log in to get your own invite code & link. When a friend joins, you both get a ${data.referralSettings?.rewardAmount||50}৳ coupon (${data.referralSettings?.minOrder||500}৳+ orders).`):link}</div>
         <div className="flex gap-2 mt-2 flex-wrap">
+          {guest?<button onClick={()=>onRequireLogin?.()} className="px-4 py-2 bg-white text-orange-700 rounded-full text-xs font-black cursor-pointer">{isBn?'🔐 লগইন করে শুরু করুন':'🔐 Log in to start'}</button>:<>
           <button onClick={()=>copy(data.referralCode)} className="px-3 py-1.5 bg-white text-orange-700 rounded-full text-xs font-black cursor-pointer">{isBn?'কোড কপি':'Copy code'}</button>
           <button onClick={()=>copy(link)} className="px-3 py-1.5 bg-white text-orange-700 rounded-full text-xs font-black cursor-pointer">{isBn?'লিংক কপি':'Copy link'}</button>
           <a href={`https://wa.me/?text=${encodeURIComponent(link)}`} target="_blank" rel="noreferrer" className="px-3 py-1.5 bg-emerald-600 text-white rounded-full text-xs font-black">WhatsApp</a>
-          <button onClick={()=>onOpenReferral?.()} className="px-3 py-1.5 bg-black/25 text-white rounded-full text-xs font-black cursor-pointer">{isBn?'বন্ধু invite':'Invite friends'}</button>
+          <button onClick={()=>onOpenReferral?.()} className="px-3 py-1.5 bg-black/25 text-white rounded-full text-xs font-black cursor-pointer">{isBn?'বন্ধু invite':'Invite friends'}</button></>}
         </div>
       </div>
     </div>
@@ -76,14 +77,18 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
             <div><div className="font-black text-sm">{isBn?m.bn:m.en}</div><div className="text-[11px] opacity-90">{isBn?m.descBn:m.descEn}</div></div>
           </div>
           <div className="p-3 space-y-2">
-            <div className="flex justify-between text-[11px] font-bold"><span>{p.label}</span><span>{done?(isBn?'হয়ে গেছে! 🎉':'Done! 🎉'):(isBn?'আর একটু হলেই পাবেন':'Almost there')}</span></div>
+            <div className="flex justify-between text-[11px] font-bold"><span>{p.label}</span><span>{guest?(isBn?'লগইন করে শুরু করুন':'Log in to start'):done?(isBn?'হয়ে গেছে! 🎉':'Done! 🎉'):(isBn?'আর একটু হলেই পাবেন':'Almost there')}</span></div>
             <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div className="h-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-700" style={{width:`${pct}%`}}/></div>
             <div className="text-[11px] text-slate-500">{o.rewardAmount?`${isBn?'পুরস্কার':'Reward'}: ${o.rewardAmount}৳ ${isBn?'কুপন':'coupon'}`:o.rewardValue?`${isBn?'সর্বোচ্চ':'Up to'} ${o.rewardValue}৳ ${isBn?'ফ্রি পণ্য':'free product'}`:''}</div>
             <button disabled={isClaimed||busy===o.type} onClick={()=>claim(o.type)} className={`w-full py-2.5 rounded-full text-sm font-black cursor-pointer ${isClaimed?'bg-slate-200 text-slate-500':done?'bg-[#fb7701] text-white animate-pulse':'bg-orange-50 text-orange-700 border border-orange-200'}`}>
-              {isClaimed?(isBn?'✓ নেওয়া হয়েছে':'✓ Claimed'):o.type==='spin'?(isBn?'🎡 স্পিন করুন':'🎡 Spin now'):done?(isBn?'🎁 পুরস্কার নিন':'🎁 Claim reward'):(isBn?'কত বাকি দেখুন':'See what is left')}
+              {guest?(o.type==='spin'?(isBn?'🎡 স্পিন দেখুন — খেলতে লগইন':'🎡 Preview spin — log in to play'):(isBn?'🔐 লগইন করে নিন':'🔐 Log in to claim')):isClaimed?(isBn?'✓ নেওয়া হয়েছে':'✓ Claimed'):o.type==='spin'?(isBn?'🎡 স্পিন করুন':'🎡 Spin now'):done?(isBn?'🎁 পুরস্কার নিন':'🎁 Claim reward'):(isBn?'কত বাকি দেখুন':'See what is left')}
             </button>
           </div>
         </div>})}
+    </div>
+    <div className="rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white p-4 flex items-center gap-3">
+      <div className="text-3xl">👥</div><div className="flex-1"><div className="font-black text-sm">{isBn?'বন্ধু invite — দুজনেই কুপন':'Invite friends — both get a coupon'}</div><div className="text-[11px] opacity-90">{isBn?`নতুন বন্ধু আপনার লিংকে যোগ দিলে দুজনেই ${data.referralSettings?.rewardAmount||50}৳ কুপন পাবেন।`:`When a new friend joins with your link, you both get a ${data.referralSettings?.rewardAmount||50}৳ coupon.`}</div></div>
+      <button onClick={()=>guest?onRequireLogin?.():onOpenReferral?.()} className="px-3 py-2 bg-white text-emerald-700 rounded-full text-xs font-black cursor-pointer shrink-0">{guest?(isBn?'লগইন':'Log in'):(isBn?'invite করুন':'Invite')}</button>
     </div>
     <div className="rounded-3xl bg-white dark:bg-slate-900 border p-4">
       <button onClick={()=>setShowRules(!showRules)} className="font-black text-sm cursor-pointer">📜 {isBn?'নিয়ম (Rules) ও ইতিহাস':'Rules & history'} {showRules?'▲':'▼'}</button>
