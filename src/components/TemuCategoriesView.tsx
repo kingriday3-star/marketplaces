@@ -544,8 +544,9 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
 
       {/* Gift Modal */}
       {showGiftModal && (
-        <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl border border-amber-300 animate-in zoom-in-95">
+        <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onClick={() => setShowGiftModal(false)}>
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl border border-amber-300 animate-in zoom-in-95 relative" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => setShowGiftModal(false)} aria-label="Close" className="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 text-lg font-black cursor-pointer">✕</button>
             <div className="w-16 h-16 mx-auto bg-gradient-to-tr from-amber-400 to-orange-500 rounded-2xl flex items-center justify-center text-white text-3xl shadow-lg">
               🎁
             </div>
@@ -564,6 +565,7 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
             >
               {isBn ? '🎁 সব অফার দেখুন' : '🎁 See all offers'}
             </button>
+            <button type="button" onClick={() => setShowGiftModal(false)} className="w-full py-2 text-slate-500 font-bold text-xs cursor-pointer">{isBn ? 'পরে দেখবো' : 'Maybe later'}</button>
           </div>
         </div>
       )}
