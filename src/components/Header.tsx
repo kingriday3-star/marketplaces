@@ -255,7 +255,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Brand Logo */}
         <div className="order-1 shrink-0 flex items-center gap-2 min-w-0">
           <a
-            href="#"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
               onSelectCategory('সব পণ্য');
@@ -521,10 +521,10 @@ export const Header: React.FC<HeaderProps> = ({
           {categories.map((cat, index) => {
             const isSelected = index === 0 ? activeCategory === 'সব পণ্য' : activeCategory === cat.id;
             return (
-              <button
+              <a
                 key={`${cat.id}-${index}`}
-                type="button"
-                onClick={() => onSelectCategory(cat.id)}
+                href={cat.id === 'সব পণ্য' ? '/' : `/c/${encodeURIComponent(cat.id)}`}
+                onClick={(e) => { e.preventDefault(); onSelectCategory(cat.id); }}
                 className={`py-2 relative transition-colors cursor-pointer ${
                   isSelected
                     ? 'text-slate-950 dark:text-white font-extrabold text-xs sm:text-sm'
@@ -535,7 +535,7 @@ export const Header: React.FC<HeaderProps> = ({
                 {isSelected && (
                   <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-900 dark:bg-white rounded-full" />
                 )}
-              </button>
+              </a>
             );
           })}
         </div>

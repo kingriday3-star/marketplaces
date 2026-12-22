@@ -50,9 +50,9 @@ import { ReferralModal } from './components/ReferralModal';
 import { captureRefFromUrl } from './utils/referral';
 import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/auth';
 import { getCartItemKey } from './utils/checkout';
-import { parseDeepLinkFromLocation } from './utils/storeUrl';
+import { parseDeepLinkFromLocation, productPath, categoryPath, OFFERS_PATH } from './utils/storeUrl';
 import { formatTaka, toBengaliNumber } from './utils/bengali';
-import { SupportedLanguage, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT, t, getProductTitle, isRtlLanguage, getBadgeLabel } from './utils/i18n';
+import { SupportedLanguage, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT, t, getProductTitle, isRtlLanguage, getBadgeLabel, getCategoryName, getProductDescription } from './utils/i18n';
 import { useBackNavigation, ModalKey, NavTabKey } from './utils/useBackNavigation';
 import { broadcastNewOrder, broadcastOrderUpdate, broadcastProductsUpdate, subscribeToNewOrders, playOrderAlertSound } from './utils/orderAlert';
 import {
@@ -114,9 +114,6 @@ export default function App() {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = language;
       document.documentElement.dir = isRtlLanguage(language) ? 'rtl' : 'ltr';
-      document.title = language.split('-')[0] === 'bn'
-        ? 'Market places | অনলাইন দোকান বাংলাদেশ — ক্যাশ অন ডেলিভারি, বিকাশ পেমেন্ট'
-        : 'Market places | Online Shop Bangladesh — Cash on Delivery, bKash Payment';
     }
   }, [language]);
 
@@ -289,7 +286,10 @@ export default function App() {
   };
 
   // Filters, Sorting & Sub-Tabs
-  const [selectedCategory, setSelectedCategory] = useState<string>('সব পণ্য');
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => {
+    try { return parseDeepLinkFromLocation(window.location.pathname, '').category || 'সব পণ্য'; }
+    catch { return 'সব পণ্য'; }
+  });
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeSubTab, setActiveSubTab] = useState<'all' | 'deals' | '5-star' | 'best-selling' | 'wishlist'>('all');
   const [sortBy, setSortBy] = useState<'recommended' | 'price-asc' | 'price-desc' | 'rating' | 'discount'>('recommended');
@@ -351,6 +351,10 @@ export default function App() {
   // in Profile can never land the user back on Home.
   const [activeNavTab, setActiveNavTab] = useState<'home' | 'categories' | 'you' | 'cart'>(() => {
     try {
+      const dl = parseDeepLinkFromLocation(window.location.pathname, '');
+      if (dl.productId || dl.category || dl.offers) return 'home';
+    } catch { /* ignore */ }
+    try {
       const saved = sessionStorage.getItem('mp_active_tab');
       if (saved === 'home' || saved === 'categories' || saved === 'you' || saved === 'cart') return saved;
     } catch { /* ignore */ }
@@ -397,6 +401,55 @@ export default function App() {
 
   const [isMessagesOpen, setIsMessagesOpen] = useState(false);
   const [messagesSection, setMessagesSection] = useState<MessagesSubSection>('inbox');
+
+  // Per-page title / description / canonical / OG (product, category,
+  // offers, home) so refresh + sharing + Google see the real page.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const bn = language.split('-')[0] === 'bn';
+    const origin = window.location.origin;
+    let title = bn ? 'Market places | অনলাইন দোকান বাংলাদেশ — ক্যাশ অন ডেলিভারি, বিকাশ পেমেন্ট'
+      : 'Market places | Online Shop Bangladesh — Cash on Delivery, bKash Payment';
+    let desc = bn ? 'Market places — বাংলাদেশের অনলাইন দোকান। ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট, সারা দেশে হোম ডেলিভারি।'
+      : 'Market places — online shop in Bangladesh. Cash on delivery and bKash/Nagad payment, home delivery nationwide.';
+    let path = '/';
+    if (detailProduct) {
+      path = productPath(detailProduct.id);
+      title = `${getProductTitle(detailProduct, language)} — ${formatTaka(detailProduct.price, language)} | Market places`;
+      desc = (getProductDescription(detailProduct, language) || desc).slice(0, 155);
+    } else if (isMessagesOpen && messagesSection === 'promotions') {
+      path = OFFERS_PATH;
+      title = bn ? 'অফার ও কুপন — Market places' : 'Offers & Coupons — Market places';
+      desc = bn ? 'Market places অফার: WELCOME10 ১০% ছাড়, MEGA100 ৳১,০০০+ অর্ডারে ৳১০০ ছাড়, FREESHIP ডেলিভারি ফ্রি।'
+        : 'Market places offers: WELCOME10 10% off, MEGA100 ৳100 off on ৳1,000+ orders, FREESHIP free delivery.';
+    } else if (selectedCategory && selectedCategory !== 'সব পণ্য' && activeNavTab === 'home') {
+      path = categoryPath(selectedCategory);
+      const catName = getCategoryName(selectedCategory, language);
+      title = bn ? `${catName} কিনুন অনলাইনে — ক্যাশ অন ডেলিভারি | Market places`
+        : `Buy ${catName} online — Cash on Delivery | Market places`;
+      desc = bn ? `${catName} — Market places অনলাইন দোকানে ক্যাশ অন ডেলিভারিতে সারা বাংলাদেশে হোম ডেলিভারি।`
+        : `${catName} at Market places — cash on delivery, home delivery across Bangladesh.`;
+    }
+    document.title = title;
+    const setMeta = (sel: string, attr: string, val: string) => {
+      let el = document.head.querySelector(sel) as HTMLElement | null;
+      if (!el) {
+        el = document.createElement(sel.startsWith('link') ? 'link' : 'meta');
+        if (sel.includes('canonical')) el.setAttribute('rel', 'canonical');
+        else if (sel.includes('property=')) el.setAttribute('property', sel.split('"')[1]);
+        else el.setAttribute('name', sel.split('"')[1]);
+        document.head.appendChild(el);
+      }
+      el.setAttribute(attr, val);
+    };
+    setMeta('meta[name="description"]', 'content', desc);
+    setMeta('link[rel="canonical"]', 'href', origin + path);
+    setMeta('meta[property="og:title"]', 'content', title);
+    setMeta('meta[property="og:description"]', 'content', desc);
+    setMeta('meta[property="og:url"]', 'content', origin + path);
+    setMeta('meta[name="twitter:title"]', 'content', title);
+    setMeta('meta[name="twitter:description"]', 'content', desc);
+  }, [detailProduct, isMessagesOpen, messagesSection, selectedCategory, activeNavTab, language]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isLanguageSelectorOpen, setIsLanguageSelectorOpen] = useState(false);
   const [trustModalState, setTrustModalState] = useState<{
@@ -436,7 +489,7 @@ export default function App() {
     isHelpArticlesOpen;
 
   // Dispatcher to close a modal by key (called on popstate / back button)
-  const handleCloseModalByKey = useCallback((key: ModalKey, _tab?: NavTabKey) => {
+  const handleCloseModalByKey = useCallback((key: ModalKey, _tab?: NavTabKey, _data?: string) => {
     switch (key) {
       case 'search_modal':
         setIsSearchModalOpen(false);
@@ -507,6 +560,9 @@ export default function App() {
       case 'referral_modal':
         setIsReferralOpen(false);
         break;
+      case 'category_page':
+        setSelectedCategory('সব পণ্য');
+        break;
       case 'nav_tab':
         setActiveNavTab('home');
         break;
@@ -558,10 +614,11 @@ export default function App() {
       messagesSection, checkoutSelection]);
 
   // Reopen the layer underneath after the top layer is closed by back.
-  const handleRestoreModal = useCallback((key: ModalKey, tab?: NavTabKey) => {
+  const handleRestoreModal = useCallback((key: ModalKey, tab?: NavTabKey, data?: string) => {
     const snap = layerSnapshotRef.current;
     closeAllOverlays();
     switch (key) {
+      case 'category_page': setActiveNavTab('home'); if (data) setSelectedCategory(data); break;
       case 'nav_tab': setActiveNavTab(tab || 'home'); break;
       case 'search_modal': setIsSearchModalOpen(true); break;
       case 'product_detail': if (snap.detailProduct) setDetailProduct(snap.detailProduct); break;
@@ -637,11 +694,25 @@ export default function App() {
     closeAllOverlays();
     setMessagesSection(section);
     setIsMessagesOpen(true);
-    pushModal('messages_modal');
+    pushModal('messages_modal', undefined, section === 'promotions' ? OFFERS_PATH : undefined, section);
   };
   const closeMessages = () => {
-    popModal('messages_modal');
+    if (!popModal('messages_modal')) window.history.replaceState({}, '', '/');
   };
+
+  // Category = real page (/c/<category>): filtered catalog, back step.
+  const selectCategoryRoute = useCallback((category: string) => {
+    setActiveNavTab('home');
+    if (!category || category === 'সব পণ্য') {
+      setSelectedCategory('সব পণ্য');
+      window.history.replaceState(window.history.state, '', '/');
+      return;
+    }
+    if (category === selectedCategory && window.location.pathname === categoryPath(category)) return;
+    setSelectedCategory(category);
+    pushModal('category_page', undefined, categoryPath(category), category);
+    window.scrollTo({ top: 0 });
+  }, [pushModal, selectedCategory]);
 
   const [refundOrderId, setRefundOrderId] = useState<string | undefined>(undefined);
   const openRefundCenter = (orderId?: string) => { setRefundOrderId(orderId); openTrustTab('refund'); };
@@ -764,10 +835,10 @@ export default function App() {
     closeAllOverlays();
     setRecentlyViewedIds((prev) => [prod.id, ...prev.filter((id) => id !== prod.id)].slice(0, 10));
     setDetailProduct(prod);
-    pushModal('product_detail');
+    pushModal('product_detail', undefined, productPath(prod.id), prod.id);
   }, [closeAllOverlays, pushModal]);
   const closeProductDetail = () => {
-    popModal('product_detail');
+    if (!popModal('product_detail')) window.history.replaceState({}, '', '/');
   };
 
   const openQuickOrder = (
@@ -877,11 +948,14 @@ export default function App() {
 
     if (parsed.productId) {
       const target = products.find((p) => p.id === parsed.productId);
-      if (target) {
-        openProductDetail(target);
-      } else {
-        setPendingDeepLinkProductId(parsed.productId);
-      }
+      if (target) setDetailProduct(target);
+      else setPendingDeepLinkProductId(parsed.productId);
+    } else if (parsed.offers) {
+      setMessagesSection('promotions');
+      setIsMessagesOpen(true);
+    } else if (parsed.category) {
+      setSelectedCategory(parsed.category);
+      setActiveNavTab('home');
     } else if (parsed.tab === 'orders') {
       openCustomerOrders();
     } else if (parsed.tab === 'cart') {
@@ -889,7 +963,10 @@ export default function App() {
     }
 
     if (parsed.shouldCleanUrl) {
-      window.history.replaceState({}, '', '/');
+      const canonical = parsed.productId ? productPath(parsed.productId)
+        : parsed.offers ? OFFERS_PATH
+        : parsed.category ? categoryPath(parsed.category) : '/';
+      window.history.replaceState({}, '', canonical);
     }
     // Run only once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -899,7 +976,7 @@ export default function App() {
     if (!pendingDeepLinkProductId) return;
     const target = products.find((p) => p.id === pendingDeepLinkProductId);
     if (target) {
-      openProductDetail(target);
+      setDetailProduct(target);
       setPendingDeepLinkProductId(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1516,7 +1593,7 @@ export default function App() {
             onDownloadClick={openDownloadModal}
             cartCount={cartItems.reduce((sum, item) => sum + item.quantity, 0)}
             orderCount={orders.length}
-            onSelectCategory={setSelectedCategory}
+            onSelectCategory={selectCategoryRoute}
             activeCategory={selectedCategory}
             theme={theme}
             onThemeToggle={handleThemeToggle}
@@ -1539,11 +1616,11 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4">
 
-        <button type="button" onClick={() => openMessages('promotions')} className="w-full mb-3.5 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99] overflow-hidden relative">
+        <a href="/offers" onClick={(e) => { e.preventDefault(); openMessages('promotions'); }} className="block w-full mb-3.5 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99] overflow-hidden relative">
           <div className="font-black text-base sm:text-lg">🎁 {language === 'bn' ? 'অফার ও পুরস্কার' : 'Offers & rewards'}</div>
           <div className="text-xs sm:text-sm mt-1 opacity-95">{language === 'bn' ? '১০০০৳ কিনলে ৫০০৳ পর্যন্ত ফ্রি পণ্য · 🎡 স্পিন করে কুপন · ⚡ পাওয়ার/টোকেন · 🎟️ কুপন · 👥 বন্ধু invite' : 'Buy 1000৳, get up to 500৳ free product · 🎡 Spin for coupons · ⚡ Power/tokens · 🎟️ Coupons · 👥 Invite friends'}</div>
           <div className="mt-2.5 flex items-center gap-2"><span className="bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{language === 'bn' ? 'সব অফার দেখুন ›' : 'See all offers ›'}</span><span className="text-[11px] font-bold opacity-90">{language === 'bn' ? 'লগইন ছাড়াই অফার নিন, এক ফোনে একবার' : 'Claim offers with no login, once per phone'}</span></div>
-        </button>
+        </a>
         {/* 1B. Dual Hero Deal Cards: Clearance deals + Lightning deals (Screenshot 6) */}
         {clearanceSpotlight && lightningSpotlight && (
           <section className="mb-3.5 grid grid-cols-2 gap-2.5 sm:gap-3.5">
@@ -1662,10 +1739,11 @@ export default function App() {
           {/* Horizontal scroll cards */}
           <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none">
             {lightningDeals.map((deal) => (
-              <div
+              <a
                 key={deal.id}
-                onClick={() => openProductDetail(deal)}
-                className="w-36 sm:w-44 shrink-0 bg-[#fafafa] dark:bg-slate-800/80 rounded-xl overflow-hidden border border-slate-200/70 dark:border-slate-700/80 cursor-pointer hover:shadow-md transition-all group"
+                href={productPath(deal.id)}
+                onClick={(e) => { e.preventDefault(); openProductDetail(deal); }}
+                className="block w-36 sm:w-44 shrink-0 bg-[#fafafa] dark:bg-slate-800/80 rounded-xl overflow-hidden border border-slate-200/70 dark:border-slate-700/80 cursor-pointer hover:shadow-md transition-all group"
               >
                 {/* Image */}
                 <div className="relative aspect-square bg-slate-100 dark:bg-slate-700 overflow-hidden">
@@ -1708,7 +1786,7 @@ export default function App() {
                     <Clock className="w-2.5 h-2.5 text-slate-700 dark:text-slate-300 shrink-0" />
                   </div>
                 </div>
-              </div>
+              </a>
             ))}
           </div>
         </section>
@@ -1724,11 +1802,11 @@ export default function App() {
             </div>
             <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-none">
               {recentlyViewedProducts.map((item) => (
-                <button
+                <a
                   key={item.id}
-                  type="button"
-                  onClick={() => openProductDetail(item)}
-                  className="w-28 sm:w-32 shrink-0 bg-[#fafafa] dark:bg-slate-800/80 rounded-xl overflow-hidden border border-slate-200/70 dark:border-slate-700/80 text-left cursor-pointer hover:shadow-sm transition-all"
+                  href={productPath(item.id)}
+                  onClick={(e) => { e.preventDefault(); openProductDetail(item); }}
+                  className="block w-28 sm:w-32 shrink-0 bg-[#fafafa] dark:bg-slate-800/80 rounded-xl overflow-hidden border border-slate-200/70 dark:border-slate-700/80 text-left cursor-pointer hover:shadow-sm transition-all"
                 >
                   <div className="aspect-square bg-slate-100 dark:bg-slate-700 overflow-hidden">
                     <img
@@ -1746,7 +1824,7 @@ export default function App() {
                       {formatTaka(item.price, language)}
                     </div>
                   </div>
-                </button>
+                </a>
               ))}
             </div>
           </section>
@@ -1941,10 +2019,7 @@ export default function App() {
     <div className="flex-1 pb-20">
       <TemuCategoriesView
         products={approvedProducts}
-        onSelectCategory={(category) => {
-          setSelectedCategory(category);
-          goToTab('home');
-        }}
+        onSelectCategory={(category) => selectCategoryRoute(category)}
         onOpenSearch={openSearchModal}
         onOpenPromotions={() => openMessages('promotions')}
         language={language}

@@ -162,11 +162,10 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
           </div>
 
           {/* Title */}
-          <h3
-            onClick={() => onProductClick && onProductClick(product)}
-            className="font-extrabold text-slate-950 dark:text-white text-xs sm:text-sm line-clamp-2 mb-1 leading-snug group-hover:text-[#fb7701] transition-colors cursor-pointer"
-          >
-            {displayTitle}
+          <h3 className="font-extrabold text-slate-950 dark:text-white text-xs sm:text-sm line-clamp-2 mb-1 leading-snug group-hover:text-[#fb7701] transition-colors">
+            <a href={`/p/${encodeURIComponent(product.id)}`}
+              onClick={(e) => { e.preventDefault(); onProductClick && onProductClick(product); }}
+              className="cursor-pointer">{displayTitle}</a>
           </h3>
 
           {/* Description snippet in selected language */}

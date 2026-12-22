@@ -233,10 +233,11 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               {categories.map((cat) => {
                 const isSelected = activeCategory === cat.id;
                 return (
-                  <button
+                  <a
                     key={cat.id}
-                    type="button"
-                    onClick={() => {
+                    href={cat.id === 'সব পণ্য' ? '/' : `/c/${encodeURIComponent(cat.id)}`}
+                    onClick={(e) => {
+                      e.preventDefault();
                       onSelectCategory(cat.id);
                       onClose();
                     }}
@@ -255,7 +256,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                         {t(cat.badgeKey, language)}
                       </span>
                     )}
-                  </button>
+                  </a>
                 );
               })}
             </div>

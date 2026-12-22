@@ -1204,7 +1204,7 @@ function seoSnapshotHtml(reqPath: string) {
 function injectSeo(html: string, reqPath: string, isBot: boolean): { html: string; status: number } {
   const page = seoPage(reqPath);
   const clean = reqPath.replace(/\/+$/, '') || '/';
-  const url = `${SITE_URL}${clean === '/' ? '/' : clean.split('/').map(encodeURIComponent).join('/')}`;
+  const url = `${SITE_URL}${clean === '/' ? '/' : clean.split('/').map((seg) => { try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); } }).join('/')}`;
   let title = 'Market places | Online Shop Bangladesh — Cash on Delivery, bKash Payment';
   let desc = 'Market places — বাংলাদেশের অনলাইন দোকান। ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট, সারা দেশে হোম ডেলিভারি।';
   const lds: any[] = [];

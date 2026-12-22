@@ -24,6 +24,7 @@ export type ModalKey =
   | 'help_articles'
   | 'safety_center'
   | 'referral_modal'
+  | 'category_page'
   | 'nav_tab';
 
 export type NavTabKey = 'home' | 'categories' | 'you' | 'cart';
@@ -31,11 +32,13 @@ export type NavTabKey = 'home' | 'categories' | 'you' | 'cart';
 interface StackEntry {
   key: ModalKey;
   tab?: NavTabKey;
+  url?: string;
+  data?: string;
 }
 
 interface BackNavigationOptions {
-  onCloseModal: (key: ModalKey, tab?: NavTabKey) => void;
-  onRestoreModal?: (key: ModalKey, tab?: NavTabKey) => void;
+  onCloseModal: (key: ModalKey, tab?: NavTabKey, data?: string) => void;
+  onRestoreModal?: (key: ModalKey, tab?: NavTabKey, data?: string) => void;
   isAnyModalOpen: boolean;
   onRootBack?: () => boolean;
 }
@@ -70,7 +73,7 @@ export function useBackNavigation({ onCloseModal, onRestoreModal, onRootBack }: 
 
   const restoreTop = useCallback(() => {
     const top = stackRef.current[stackRef.current.length - 1];
-    if (top) callbacksRef.current.onRestoreModal?.(top.key, top.tab);
+    if (top) callbacksRef.current.onRestoreModal?.(top.key, top.tab, top.data);
   }, []);
 
   const rearmGuardIfRoot = useCallback(() => {
@@ -109,7 +112,7 @@ export function useBackNavigation({ onCloseModal, onRestoreModal, onRootBack }: 
 
       if (stackRef.current.length > 0) {
         const top = stackRef.current.pop()!;
-        callbacksRef.current.onCloseModal(top.key, top.tab);
+        callbacksRef.current.onCloseModal(top.key, top.tab, top.data);
         restoreTop();
         rearmGuardIfRoot();
         return;
@@ -140,32 +143,37 @@ export function useBackNavigation({ onCloseModal, onRestoreModal, onRootBack }: 
   // If the previous layer was closed by UI in the same tick (close-then-open
   // transitions like support -> login), the new layer replaces it, so back
   // skips the closed layer instead of reopening it.
-  const pushModal = useCallback((key: ModalKey, tab?: NavTabKey) => {
+  const pushModal = useCallback((key: ModalKey, tab?: NavTabKey, url?: string, data?: string) => {
     const top = stackRef.current[stackRef.current.length - 1];
     if (pendingCloseRef.current) {
       clearTimeout(pendingCloseRef.current.timer);
       pendingCloseRef.current.entry.key = key;
       pendingCloseRef.current.entry.tab = tab;
+      pendingCloseRef.current.entry.url = url;
+      pendingCloseRef.current.entry.data = data;
       pendingCloseRef.current = null;
-      window.history.replaceState({ __app_modal: key, depth: stackRef.current.length + 1 }, '');
+      window.history.replaceState({ __app_modal: key, depth: stackRef.current.length + 1 }, '', url);
       return;
     }
-    if (top && top.key === key && top.tab === tab) return;
-    stackRef.current.push({ key, tab });
-    window.history.pushState({ __app_modal: key, depth: stackRef.current.length + 1 }, '');
+    if (top && top.key === key && top.tab === tab && top.url === url && top.data === data) return;
+    stackRef.current.push({ key, tab, url, data });
+    // url (e.g. /p/<id>, /c/<category>, /offers) makes the layer a real
+    // shareable/refreshable page; back returns to the previous URL.
+    window.history.pushState({ __app_modal: key, depth: stackRef.current.length + 1 }, '', url);
   }, []);
 
-  const pushNavTab = useCallback((tab: NavTabKey) => pushModal('nav_tab', tab), [pushModal]);
+  const pushNavTab = useCallback((tab: NavTabKey, url = '/') => pushModal('nav_tab', tab, url), [pushModal]);
 
   // Close a layer via in-app UI (X, back arrow, backdrop).
-  const popModal = useCallback((key: ModalKey) => {
+  const popModal = useCallback((key: ModalKey): boolean => {
     const top = stackRef.current[stackRef.current.length - 1];
-    callbacksRef.current.onCloseModal(key);
+    callbacksRef.current.onCloseModal(key, top?.key === key ? top.tab : undefined, top?.key === key ? top.data : undefined);
     if (!top || top.key !== key) {
-      // Not on top (or not tracked): drop its entry if present, no history move.
+      // Not on top (or not tracked, e.g. direct deep-link load): drop its
+      // entry if present, no history move. Caller normalises the URL.
       const idx = stackRef.current.map((e) => e.key).lastIndexOf(key);
       if (idx !== -1) stackRef.current.splice(idx, 1);
-      return;
+      return false;
     }
     // Defer history sync one tick: a same-tick open replaces this layer.
     if (pendingCloseRef.current) clearTimeout(pendingCloseRef.current.timer);
@@ -180,6 +188,7 @@ export function useBackNavigation({ onCloseModal, onRestoreModal, onRootBack }: 
       rearmGuardIfRoot();
     }, 0);
     pendingCloseRef.current = { entry: top, timer };
+    return true;
   }, [restoreTop, rearmGuardIfRoot]);
 
   // Bottom-nav tab tap while layers are open: forget modal layers so back

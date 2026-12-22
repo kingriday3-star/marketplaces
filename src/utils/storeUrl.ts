@@ -60,10 +60,17 @@ export function getStoreDisplayHost(customSiteUrl?: string): string {
 
 export interface ParsedDeepLink {
   productId?: string;
+  category?: string;
+  offers?: boolean;
   tab?: 'orders' | 'cart';
   install?: boolean;
   shouldCleanUrl: boolean;
 }
+
+export const productPath = (id: string) => `/p/${encodeURIComponent(id)}`;
+export const categoryPath = (category: string) =>
+  !category || category === 'সব পণ্য' ? '/' : `/c/${encodeURIComponent(category)}`;
+export const OFFERS_PATH = '/offers';
 
 /**
  * Parses both clean single-path URLs (/p/<id>, /orders, /cart, /install)
@@ -74,6 +81,8 @@ export function parseDeepLinkFromLocation(pathname: string, search: string): Par
   const params = new URLSearchParams(search || '');
 
   let productId: string | undefined;
+  let category: string | undefined;
+  let offers = false;
   let tab: 'orders' | 'cart' | undefined;
   let install = false;
 
@@ -87,6 +96,11 @@ export function parseDeepLinkFromLocation(pathname: string, search: string): Par
         productId = rawId;
       }
     }
+  } else if (cleanPath.startsWith('/c/')) {
+    const raw = cleanPath.slice(3).split('/')[0];
+    if (raw) { try { category = decodeURIComponent(raw); } catch { category = raw; } }
+  } else if (cleanPath === '/offers') {
+    offers = true;
   } else if (cleanPath === '/orders') {
     tab = 'orders';
   } else if (cleanPath === '/cart') {
@@ -108,12 +122,12 @@ export function parseDeepLinkFromLocation(pathname: string, search: string): Par
     install = true;
   }
 
+  // Clean SEO paths (/p/…, /c/…, /offers) stay in the address bar so
+  // refresh, sharing and Google all see the real page. Only legacy
+  // query links and app-only paths are normalised.
   const shouldCleanUrl =
-    Boolean(search) ||
-    cleanPath === '/orders' ||
-    cleanPath === '/cart' ||
-    cleanPath === '/install' ||
-    cleanPath.startsWith('/p/');
+    Boolean(qProduct || qTab || params.get('direct_install') || params.get('install')) ||
+    cleanPath === '/orders' || cleanPath === '/cart' || cleanPath === '/install';
 
-  return { productId, tab, install, shouldCleanUrl };
+  return { productId, category, offers, tab, install, shouldCleanUrl };
 }

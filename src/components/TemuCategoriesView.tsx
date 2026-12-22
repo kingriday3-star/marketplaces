@@ -447,11 +447,11 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
         </div>
       </div>
 
-      <button type="button" onClick={() => onOpenPromotions?.()} className="mx-3 mt-3 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99]">
+      <a href="/offers" onClick={(e) => { e.preventDefault(); onOpenPromotions?.(); }} className="block mx-3 mt-3 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99]">
         <div className="font-black text-base">🎁 {isBn ? 'অফার ও পুরস্কার — সব দেখুন' : 'Offers & rewards — see all'}</div>
         <div className="text-xs mt-1 opacity-95">{isBn ? '১০০০৳ কিনলে ৫০০৳ ফ্রি পণ্য · 🎡 স্পিন · ⚡ পাওয়ার/টোকেন · কুপন · বন্ধু invite' : 'Buy 1000৳ get 500৳ free product · 🎡 Spin · ⚡ Power/tokens · Coupons · Invite friends'}</div>
         <div className="mt-2 inline-block bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{isBn ? 'অফার খুলুন ›' : 'Open offers ›'}</div>
-      </button>
+      </a>
       {/* 2. Dual-Pane Categories Content (Sidebar Left, Grid Right) */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Vertical Category Nav (Scrollable) */}
@@ -490,9 +490,10 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
             {subItems.map((sub) => {
               const hasErr = imgErrors[sub.id];
               return (
-                <div
+                <a
                   key={sub.id}
-                  onClick={() => onSelectCategory(sub.filterCategory)}
+                  href={`/c/${encodeURIComponent(sub.filterCategory)}`}
+                  onClick={(e) => { e.preventDefault(); onSelectCategory(sub.filterCategory); }}
                   className="flex flex-col items-center text-center cursor-pointer group active:scale-95 transition-transform"
                 >
                   {/* Circular image with optional HOT badge */}
@@ -520,7 +521,7 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
                   <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 line-clamp-2 leading-tight">
                     {getSubcategoryName(sub)}
                   </span>
-                </div>
+                </a>
               );
             })}
           </div>
