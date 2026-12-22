@@ -3,6 +3,7 @@ import { referralFetch } from '../utils/referral';
 import { PUBLIC_COUPONS } from '../utils/checkout';
 import { getDeviceIdentity } from '../utils/device';
 
+const GiftGame=React.lazy(()=>import('./GiftGame').then(m=>({default:m.GiftGame})));
 const META: Record<string,{icon:string;bn:string;en:string;descBn:string;descEn:string;color:string}> = {
   buy_free:{icon:'🎁',bn:'কিনলেই ফ্রি পণ্য',en:'Buy & get a free product',descBn:'নির্দিষ্ট টাকার কেনাকাটা হলেই ফ্রি পণ্য বেছে নিন',descEn:'Reach the spend target and pick a free product',color:'from-rose-500 to-orange-500'},
   spin:{icon:'🎡',bn:'স্পিন করে কুপন জিতুন',en:'Spin & win a coupon',descBn:'সত্যিকারের পুরস্কার — যা উঠবে তাই কুপন',descEn:'Real prizes — you get the coupon you land on',color:'from-violet-600 to-fuchsia-500'},
@@ -21,7 +22,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
   useEffect(load,[currentUser?.id]);
   if(!data) return <div className="rounded-2xl bg-white dark:bg-slate-900 border p-4 text-sm">{isBn?'অফার লোড হচ্ছে…':'Loading offers…'}</div>;
   const pr=data.progress||{spend:0,referrals:0,energy:0,tokens:0};
-  const offers=(data.settings?.offers||[]).filter((o:any)=>o.enabled);
+  const offers=(data.settings?.offers||[]).filter((o:any)=>o.enabled&&o.type!=='gift_game');
   const claimed=new Set((data.claims||[]).filter((c:any)=>c.status!=='rejected').map((c:any)=>c.offerType));
   const guest=!currentUser; const link=data.referralCode?`${window.location.origin}/?ref=${data.referralCode}`:'';
   const copy=(t:string)=>{navigator.clipboard?.writeText(t).catch(()=>{});setMsg(isBn?'✓ কপি হয়েছে':'✓ Copied');};
@@ -74,6 +75,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
         </div>
       </div>
     </div>
+    <React.Suspense fallback={null}><GiftGame isBn={isBn} currentUser={currentUser} phone={phone} onInvite={()=>guest?onRequireLogin?.():onOpenReferral?.()}/></React.Suspense>
     <div className="rounded-2xl bg-white dark:bg-slate-900 border px-4 py-3 text-xs leading-relaxed">
       <div className="font-black text-sm mb-1">{isBn?'কীভাবে পাবেন — মাত্র ৩ ধাপ':'How it works — just 3 steps'}</div>
       <div>{isBn?'১) অফার দেখুন · ২) শর্ত পূর্ণ করুন · ৩) লগইন ছাড়াই একবার চাপ দিলেই পুরস্কার (এক ফোনে একবার)। কোনো লুকানো শর্ত নেই, তাড়াহুড়ার টাইমার নেই।':'1) View offers · 2) Meet the condition · 3) Claim with one tap, no login (once per phone). No hidden conditions, no countdown pressure.'}</div>
@@ -83,7 +85,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
     <div className="grid grid-cols-3 gap-2">
       {PUBLIC_COUPONS.map(c=><button key={c.code} onClick={()=>copy(c.code)} className="bg-white dark:bg-slate-900 border-2 border-dashed border-orange-300 rounded-2xl px-2 py-2 text-left cursor-pointer"><div className="font-black text-xs">{c.code}</div><div className="text-[10px] text-slate-500">{isBn?c.titleBn:c.titleEn}</div></button>)}
     </div>
-    {(data.giftProducts||[]).length>0&&<div className="rounded-3xl bg-white dark:bg-slate-900 border p-3">
+    {false&&<div className="rounded-3xl bg-white dark:bg-slate-900 border p-3">
       <div className="font-black text-sm">🎁 {isBn?'ফ্রি পণ্য বেছে রাখুন (৬টা পর্যন্ত)':'Pick your free products (up to 6)'}</div>
       <div className="grid grid-cols-3 gap-2 mt-2">{data.giftProducts.map((g:any)=>{const picked=(data.giftPicks||[]).includes(g.id);return <button key={g.id} onClick={()=>togglePick(g.id)} className={`rounded-2xl border-2 overflow-hidden text-left cursor-pointer ${picked?'border-emerald-500 ring-2 ring-emerald-200':'border-slate-200'}`}>
         <img loading="lazy" decoding="async" src={g.image} alt="" className="w-full h-20 object-cover"/><div className="p-2"><div className="text-[11px] font-bold line-clamp-2">{isBn?g.title:(g.titleEn||g.title)}</div><div className="text-[11px] font-black text-emerald-600">{isBn?'ফ্রি':'FREE'} · {g.giftPrice}৳ {picked?'✓':''}</div></div></button>})}</div>
