@@ -1,3 +1,4 @@
+import { getDeviceIdentity } from './device';
 import type {
   Product,
   Order,
@@ -214,7 +215,7 @@ export async function pushOrderToServer(
     const res = await fetch('/api/orders', {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify(order)
+      body: JSON.stringify({...order,...getDeviceIdentity()})
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

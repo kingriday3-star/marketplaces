@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getDeviceIdentity } from '../utils/device';
 import type { Product, Order, User, OrderLocation, SellerPaymentInfo } from '../types';
 import { buildPaymentGroups } from '../utils/paymentSplits';
 import { PaymentSplitNotice } from './PaymentSplitNotice';
@@ -145,7 +146,7 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
       return;
     }
     if (target.startsWith('REF-')) {
-      const r = await referralFetch('/api/referral/coupon/validate', { method: 'POST', body: JSON.stringify({ code: target, subtotal, district: district }) });
+      const r = await referralFetch('/api/referral/coupon/validate', { method: 'POST', body: JSON.stringify({ code: target, subtotal, district: district, ...getDeviceIdentity() }) });
       if (!r.valid) { setCouponError(r.error || (isBn ? 'কুপনটি চলবে না' : 'Coupon not valid')); return; }
       setPersonalCoupon({ code: target, discount: Number(r.discount) || 0 });
       setCouponInput(target);

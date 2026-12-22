@@ -8,9 +8,10 @@ export const AdminPromotions:React.FC=()=>{
   const load=()=>referralFetch('/api/admin/promotions').then(r=>{if(r.ok){setData(r);setOffers(r.settings.offers||[])}}).catch(()=>{});
   useEffect(()=>{load()},[]);
   if(!data) return <div className="text-sm p-4">অফার লোড হচ্ছে…</div>;
-  const save=async()=>{const r=await referralFetch('/api/admin/promotions/settings',{method:'PUT',body:JSON.stringify({offers})});setMsg(r.ok?'✓ সেভ হয়েছে':'সেভ হয়নি');load();};
+  const save=async()=>{const r=await referralFetch('/api/admin/promotions/settings',{method:'PUT',body:JSON.stringify({offers,blockedDevices:data.settings?.blockedDevices||[]})});setMsg(r.ok?'✓ সেভ হয়েছে':'সেভ হয়নি');load();};
   const set=(i:number,k:string,v:any)=>setOffers(prev=>prev.map((o,j)=>j===i?{...o,[k]:v}:o));
   const claimAct=async(id:string,status:string)=>{await referralFetch(`/api/admin/promotions/claims/${id}`,{method:'PATCH',body:JSON.stringify({status})});load();};
+  const blockAct=async(hash:string,blocked:boolean)=>{await referralFetch('/api/admin/promotions/block-device',{method:'POST',body:JSON.stringify({hash,blocked})});load();};
   const ticketAct=async(id:string,status:string)=>{await referralFetch(`/api/support/tickets/${id}`,{method:'PATCH',body:JSON.stringify({status})});load();};
   const num=(i:number,k:string,label:string)=><label className="text-[11px] font-bold">{label}<input type="number" value={offers[i][k]??0} onChange={e=>set(i,k,Number(e.target.value))} className="w-full mt-1 border rounded-lg px-2 py-1.5 text-sm"/></label>;
   return <div className="space-y-4" data-no-translate>
@@ -21,15 +22,23 @@ export const AdminPromotions:React.FC=()=>{
         <div className="flex justify-between items-center"><b className="text-sm">{NAMES[o.type]||o.type}</b>
         <button onClick={()=>set(i,'enabled',!o.enabled)} className={`px-3 py-1 rounded-full text-xs font-black cursor-pointer ${o.enabled?'bg-emerald-600 text-white':'bg-slate-200'}`}>{o.enabled?'চালু':'বন্ধ'}</button></div>
         <div className="grid grid-cols-3 gap-2">{num(i,'threshold','শর্ত (৳/পাওয়ার/জন)')}{num(i,'rewardAmount','কুপন ৳')}{num(i,'rewardValue','ফ্রি পণ্য সর্বোচ্চ ৳')}{num(i,'minOrder','কুপন min অর্ডার')}{num(i,'expiryDays','মেয়াদ দিন')}{num(i,'cap','মোট সীমা')}</div>
-        {o.type==='spin'&&<label className="text-[11px] font-bold block">স্পিনের পুরস্কার (কমা দিয়ে)<input value={(o.prizes||[]).join(',')} onChange={e=>set(i,'prizes',e.target.value.split(',').map(x=>Number(x.trim())).filter(Boolean))} className="w-full mt-1 border rounded-lg px-2 py-1.5 text-sm"/></label>}
+        <div className="flex flex-wrap gap-1">
+          <button onClick={()=>set(i,'guestEnabled',o.guestEnabled===false)} className={`px-2 py-1 rounded-full text-[11px] font-black cursor-pointer ${o.guestEnabled!==false?'bg-emerald-100 text-emerald-700':'bg-slate-200'}`}>লগইন ছাড়া: {o.guestEnabled!==false?'চালু':'বন্ধ'}</button>
+          <button onClick={()=>set(i,'guestFreeClaim',!o.guestFreeClaim)} className={`px-2 py-1 rounded-full text-[11px] font-black cursor-pointer ${o.guestFreeClaim?'bg-amber-100 text-amber-700':'bg-slate-200'}`}>শর্ত ছাড়া guest claim: {o.guestFreeClaim?'চালু':'বন্ধ'}</button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">{num(i,'perDeviceLimit','এক ফোনে কয়বার')}{num(i,'periodDays','কত দিন পর আবার (0=একবারই)')}{o.type==='energy'?<>{num(i,'energyPerReferral','বন্ধুতে পাওয়ার')}{num(i,'spendPerEnergy','কত ৳-তে ১ পাওয়ার')}{num(i,'tokenDivisor','কত পাওয়ারে ১ টোকেন')}</>:null}</div>
+        {o.type==='spin'&&<><label className="text-[11px] font-bold block">স্পিনের পুরস্কার ৳ (কমা দিয়ে)<input value={(o.prizes||[]).join(',')} onChange={e=>set(i,'prizes',e.target.value.split(',').map(x=>Number(x.trim())).filter(Boolean))} className="w-full mt-1 border rounded-lg px-2 py-1.5 text-sm"/></label>
+        <label className="text-[11px] font-bold block">কোন পুরস্কার কতবার উঠবে / সম্ভাবনা (একই ক্রমে কমা দিয়ে, যেমন 70,20,10)<input value={(o.prizeWeights||[]).join(',')} onChange={e=>set(i,'prizeWeights',e.target.value.split(',').map(x=>Number(x.trim())))} className="w-full mt-1 border rounded-lg px-2 py-1.5 text-sm"/></label></>}
       </div>)}
     </div>
     <button onClick={save} className="px-5 py-2.5 bg-[#fb7701] text-white rounded-full font-black text-sm cursor-pointer">অফার সেভ করুন</button>
     <div className="border rounded-2xl p-3 bg-white dark:bg-slate-900">
-      <b className="text-sm">🎁 ফ্রি পণ্য / অফারের আবেদন ({(data.claims||[]).length})</b>
+      <b className="text-sm">🎁 অফারের আবেদন / claim ({(data.claims||[]).length}) · guest {(data.stats?.guestClaims||0)} · কুপন {(data.stats?.couponsGiven||0)} · বন্ধ ফোন {(data.stats?.blockedDevices||0)}</b><div className="text-[11px] text-slate-500">IP শুধু এডমিন দেখতে পাবেন। VPN ব্যবহার করলে আসল IP দেখা সম্ভব নয় — সন্দেহজনক হলে ⚠️ চিহ্ন আসবে, সাধারণ মোবাইল IP বন্ধ হবে না।</div>
       {(data.claims||[]).slice(0,50).map((c:any)=><div key={c.id} className="flex flex-wrap gap-2 items-center justify-between border-t py-2 text-xs">
-        <span>{c.id} · {c.userName} · {NAMES[c.offerType]||c.offerType} · <b>{c.status}</b>{(c.giftTitles||[]).length?` · ${c.giftTitles.join(', ')}`:''}{c.couponCode?` · ${c.couponCode}`:''}</span>
-        <span className="flex gap-1">{['approved','fulfilled','rejected'].map(st=><button key={st} onClick={()=>claimAct(c.id,st)} className="px-2 py-1 rounded-full bg-slate-100 font-bold cursor-pointer">{st==='approved'?'অনুমোদন':st==='fulfilled'?'পাঠানো হয়েছে':'বাতিল'}</button>)}</span>
+        <span>{c.id} · {c.userName}{c.guest?' (guest)':''} · {NAMES[c.offerType]||c.offerType} · <b>{c.status}</b>{c.disabled?' · বন্ধ করা':''}{(c.giftTitles||[]).length?` · ${c.giftTitles.join(', ')}`:''}{c.couponCode?` · ${c.couponCode}`:''}<br/><span className="text-slate-500">IP: {c.ip||'—'}{(c.ipFlags||[]).length?` · ⚠️ ${c.ipFlags.join(', ')}`:''} · Device: {(c.deviceHash||c.fingerprintHash||'—').slice(0,8)} · {new Date(c.createdAt).toLocaleString()}</span></span>
+        <span className="flex gap-1 flex-wrap">{['approved','fulfilled','rejected'].map(st=><button key={st} onClick={()=>claimAct(c.id,st)} className="px-2 py-1 rounded-full bg-slate-100 font-bold cursor-pointer">{st==='approved'?'অনুমোদন':st==='fulfilled'?'পাঠানো হয়েছে':'বাতিল'}</button>)}
+        <button onClick={()=>claimAct(c.id,c.disabled?'enabled':'disabled')} className="px-2 py-1 rounded-full bg-rose-100 text-rose-700 font-bold cursor-pointer">{c.disabled?'claim চালু':'claim বন্ধ'}</button>
+        {(c.deviceHash||c.fingerprintHash)&&<button onClick={()=>blockAct(c.deviceHash||c.fingerprintHash,!(data.settings?.blockedDevices||[]).includes(c.deviceHash||c.fingerprintHash))} className="px-2 py-1 rounded-full bg-slate-800 text-white font-bold cursor-pointer">{(data.settings?.blockedDevices||[]).includes(c.deviceHash||c.fingerprintHash)?'ফোন চালু করুন':'এই ফোন বন্ধ করুন'}</button>}</span>
       </div>)}
     </div>
     <div className="border rounded-2xl p-3 bg-white dark:bg-slate-900">

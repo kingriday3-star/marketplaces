@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getDeviceIdentity } from '../utils/device';
 import { CartItem, Order, User, SellerPaymentInfo } from '../types';
 import { buildPaymentGroups } from '../utils/paymentSplits';
 import { PaymentSplitNotice } from './PaymentSplitNotice';
@@ -170,7 +171,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
     if (target.startsWith('REF-')) {
-      const r = await referralFetch('/api/referral/coupon/validate', { method: 'POST', body: JSON.stringify({ code: target, subtotal, district: selectedDistrict }) });
+      const r = await referralFetch('/api/referral/coupon/validate', { method: 'POST', body: JSON.stringify({ code: target, subtotal, district: selectedDistrict, ...getDeviceIdentity() }) });
       if (!r.valid) { setCouponError(r.error || (isBn ? 'কুপনটি চলবে না' : 'Coupon not valid')); return; }
       setPersonalCoupon({ code: target, discount: Number(r.discount) || 0 });
       setCouponInput(target);

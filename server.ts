@@ -50,13 +50,13 @@ interface StoredUser extends User {
 
 interface ReferralSettings { enabled: boolean; rewardAmount: number; minOrder: number; expiryDays: number; updatedAt: string }
 interface ReferralRecord { id: string; inviterUserId: string; inviterName: string; inviteeUserId: string; inviteeName: string; source: 'signup' | 'existing'; rewardAmount: number; createdAt: string }
-interface PersonalCoupon { id: string; code: string; userId: string; amount: number; minOrder: number; source: string; createdAt: string; expiresAt: string; usedAt?: string; usedOrderId?: string }
+interface PersonalCoupon { id: string; code: string; userId: string; amount: number; minOrder: number; source: string; createdAt: string; expiresAt: string; usedAt?: string; usedOrderId?: string; deviceHash?: string; ipHash?: string; voided?: boolean }
 type OfferType='buy_free'|'spin'|'pick_gifts'|'energy'|'discount_card'|'deal_day'|'coupon_pack'|'credit_progress'|'invite_milestones';
-interface OfferConfig { type:OfferType; enabled:boolean; threshold:number; rewardAmount:number; rewardValue:number; minOrder:number; expiryDays:number; cap:number; prizes?:number[] }
-interface PromotionSettings { offers:OfferConfig[]; updatedAt:string }
-interface PromotionClaim { id:string; userId:string; userName:string; offerType:string; milestone?:number; status:'pending'|'approved'|'rejected'|'fulfilled'; rewardAmount?:number; couponCode?:string; giftProductIds?:string[]; giftTitles?:string[]; note?:string; createdAt:string; decidedAt?:string }
+interface OfferConfig { type:OfferType; enabled:boolean; threshold:number; rewardAmount:number; rewardValue:number; minOrder:number; expiryDays:number; cap:number; prizes?:number[]; prizeWeights?:number[]; guestEnabled?:boolean; guestFreeClaim?:boolean; perDeviceLimit?:number; periodDays?:number; energyPerReferral?:number; spendPerEnergy?:number; tokenDivisor?:number }
+interface PromotionSettings { offers:OfferConfig[]; updatedAt:string; blockedDevices?:string[] }
+interface PromotionClaim { id:string; userId:string; userName:string; offerType:string; milestone?:number; status:'pending'|'approved'|'rejected'|'fulfilled'; rewardAmount?:number; couponCode?:string; giftProductIds?:string[]; giftTitles?:string[]; note?:string; createdAt:string; decidedAt?:string; guest?:boolean; deviceHash?:string; ipHash?:string; fingerprintHash?:string; phone?:string; disabled?:boolean; ip?:string; ipChain?:string[]; ipFlags?:string[] }
 interface SupportTicket { id:string; userId:string; customerName:string; customerPhone?:string; orderId?:string; productTitle?:string; type:'damage'|'refund'|'cancel'|'late_delivery'|'not_received'|'other'; problem:string; status:'open'|'in_progress'|'resolved'|'rejected'; agentIds:string[]; refundAmount?:number; createdAt:string; updatedAt:string }
-function defaultPromotionSettings():PromotionSettings{const o=(type:OfferType,threshold:number,rewardAmount:number,rewardValue=0,prizes?:number[]):OfferConfig=>({type,enabled:true,threshold,rewardAmount,rewardValue,minOrder:500,expiryDays:30,cap:1000,prizes});return{updatedAt:new Date().toISOString(),offers:[o('buy_free',1000,0,500),o('spin',500,50,0,[20,50,50,100]),o('pick_gifts',100,0,500),o('energy',1000,100),o('discount_card',1000,150),o('deal_day',500,50),o('coupon_pack',500,50),o('credit_progress',2000,100),o('invite_milestones',3,100)]}}
+function defaultPromotionSettings():PromotionSettings{const o=(type:OfferType,threshold:number,rewardAmount:number,rewardValue=0,prizes?:number[]):OfferConfig=>({type,enabled:true,threshold,rewardAmount,rewardValue,minOrder:500,expiryDays:30,cap:1000,prizes,prizeWeights:prizes?prizes.map(()=>1):undefined,guestEnabled:type!=='invite_milestones',guestFreeClaim:['spin','deal_day','coupon_pack'].includes(type),perDeviceLimit:1,periodDays:0,energyPerReferral:20,spendPerEnergy:10,tokenDivisor:10});return{updatedAt:new Date().toISOString(),blockedDevices:[],offers:[o('buy_free',1000,0,500),o('spin',500,50,0,[20,50,50,100]),o('pick_gifts',100,0,500),o('energy',1000,100),o('discount_card',1000,150),o('deal_day',500,50),o('coupon_pack',500,50),o('credit_progress',2000,100),o('invite_milestones',3,100)]}}
 interface UserNotification { id: string; userId: string; category: 'promotions' | 'orders' | 'credit'; titleBn: string; titleEn: string; bodyBn: string; bodyEn: string; refId?: string; createdAt: string; readAt?: string }
 function defaultReferralSettings(): ReferralSettings { return { enabled: true, rewardAmount: 50, minOrder: 500, expiryDays: 30, updatedAt: new Date().toISOString() }; }
 
@@ -334,9 +334,9 @@ function rateLimited(key: string, limit: number, windowMs: number): boolean {
   b.count += 1;
   return b.count > limit;
 }
-function clientIp(req: Request): string {
-  return (req.ip || req.socket.remoteAddress || 'unknown').toString();
-}
+function cleanIp(v:unknown):string{let ip=String(v||'').trim().replace(/^::ffff:/i,'');if(ip.startsWith('['))ip=ip.slice(1,ip.indexOf(']'));const v4=ip.match(/^(\d{1,3}\.){3}\d{1,3}$/);if(v4)return ip.split('.').every(n=>Number(n)<=255)?ip:'';return /^[0-9a-fA-F:]{3,45}$/.test(ip)&&ip.includes(':')?ip.toLowerCase():''}
+function clientIpInfo(req:Request){const xff=String(req.headers['x-forwarded-for']||'');const chain=xff.split(',').map(cleanIp).filter(Boolean);const real=chain[0]||cleanIp(req.ip)||cleanIp(req.socket.remoteAddress)||'unknown';const flags:string[]=[];if(chain.length>1)flags.push('proxy_chain');if(req.headers['via']||req.headers['forwarded']||req.headers['x-real-ip'])flags.push('proxy_headers');if(/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)/.test(real))flags.push('private_ip');return{ip:real,chain,flags}}
+function clientIp(req: Request): string { return clientIpInfo(req).ip; }
 function tooMany(res: Response) {
   res.status(429).json({ error: 'অনেক বেশি চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।' });
 }
@@ -424,7 +424,8 @@ function computeServerOrderPricing(
   subtotal: number,
   district: string,
   couponCode?: string,
-  couponUser?: StoredUser | null
+  couponUser?: StoredUser | null,
+  deviceHash?: string
 ): { deliveryCharge: number; couponDiscount: number; normalizedCoupon?: string; personalCouponId?: string; personalCouponError?: string } {
   const cleanSubtotal = Math.max(0, Math.round(Number(subtotal || 0)));
   const cleanDistrict = (district || '').trim();
@@ -453,8 +454,9 @@ function computeServerOrderPricing(
   let personalCouponError: string | undefined;
   if (code.startsWith('REF-')) {
     const pc = (store.personalCoupons || []).find((c) => c.code === code);
-    if (!couponUser) personalCouponError = 'এই কুপন ব্যবহার করতে আগে লগইন করুন। / Please log in to use this coupon.';
-    else if (!pc || pc.userId !== couponUser.id) personalCouponError = 'এই কুপনটি আপনার অ্যাকাউন্টের নয় বা সঠিক নয়। / This coupon is not valid for your account.';
+    if (!pc) personalCouponError = 'এই কুপনটি সঠিক নয়। / This coupon is not valid.';
+    else if (pc.voided) personalCouponError = 'এই কুপনটি এডমিন বন্ধ করে দিয়েছেন। / This coupon was disabled by admin.';
+    else if (!((couponUser && pc.userId === couponUser.id) || (pc.deviceHash && deviceHash && pc.deviceHash === deviceHash))) personalCouponError = 'এই কুপনটি এই ফোন/অ্যাকাউন্টের নয়। যেই ফোনে পেয়েছেন সেই ফোন থেকে অর্ডার করুন। / This coupon belongs to another phone/account.';
     else if (pc.usedAt) personalCouponError = 'এই কুপনটি আগেই ব্যবহার করা হয়েছে। / This coupon was already used.';
     else if (new Date(pc.expiresAt).getTime() < Date.now()) personalCouponError = 'এই কুপনের মেয়াদ শেষ হয়ে গেছে। / This coupon has expired.';
     else if (cleanSubtotal < pc.minOrder) personalCouponError = `এই কুপনের জন্য কমপক্ষে ${pc.minOrder}৳ অর্ডার লাগবে। / Minimum ${pc.minOrder}৳ order needed for this coupon.`;
@@ -669,20 +671,23 @@ function restorePersonalCouponForOrder(order: Order) {
   if (pc) { pc.usedAt = undefined; pc.usedOrderId = undefined; }
 }
 
-function issueCoupon(u:StoredUser,amount:number,minOrder:number,expiryDays:number,source:string,prefix='REF-'):PersonalCoupon{
+function issueCoupon(u:{id:string}|StoredUser,amount:number,minOrder:number,expiryDays:number,source:string,prefix='REF-',device?:{deviceHash?:string;ipHash?:string}):PersonalCoupon{
  let code=''; do{code=`${prefix}${crypto.randomBytes(4).toString('hex').toUpperCase().slice(0,8)}`}while((store.personalCoupons||[]).some(c=>c.code===code));
- const pc:PersonalCoupon={id:`PC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,code,userId:u.id,amount:Math.max(0,Math.round(amount)),minOrder:Math.max(0,Math.round(minOrder)),source,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+Math.max(1,expiryDays)*86400000).toISOString()};
+ const pc:PersonalCoupon={id:`PC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,code,userId:u.id,deviceHash:device?.deviceHash||undefined,ipHash:device?.ipHash||undefined,amount:Math.max(0,Math.round(amount)),minOrder:Math.max(0,Math.round(minOrder)),source,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+Math.max(1,expiryDays)*86400000).toISOString()};
  store.personalCoupons=[pc,...(store.personalCoupons||[])];
- notifyUser(u.id,'credit','কুপন পেয়েছেন 🎟️','Coupon received 🎟️',`আপনি ${pc.amount}৳ ছাড়ের কুপন পেয়েছেন: ${pc.code} (কমপক্ষে ${pc.minOrder}৳ অর্ডারে)।`,`You received a ${pc.amount}৳ off coupon: ${pc.code} (min ${pc.minOrder}৳ order).`,pc.code);
+ if(!String(u.id).startsWith('guest:'))notifyUser(u.id,'credit','কুপন পেয়েছেন 🎟️','Coupon received 🎟️',`আপনি ${pc.amount}৳ ছাড়ের কুপন পেয়েছেন: ${pc.code} (কমপক্ষে ${pc.minOrder}৳ অর্ডারে)।`,`You received a ${pc.amount}৳ off coupon: ${pc.code} (min ${pc.minOrder}৳ order).`,pc.code);
  return pc;
 }
 function userOrders(u:StoredUser){return store.orders.filter(o=>o.customerId===u.id||(u.type==='phone'&&normalizePhone(o.customerPhone||'')===normalizePhone(u.identifier)))}
 function qualifyingSpend(u:StoredUser){return userOrders(u).filter(o=>o.status==='delivered'||(o.status==='confirmed'&&o.paymentMethod!=='cod')).reduce((a,o)=>a+Math.max(0,(o.productPrice||o.totalAmount||0)),0)}
 function offerProgress(u:StoredUser){
  const spend=qualifyingSpend(u); const referrals=(store.referrals||[]).filter(r=>r.inviterUserId===u.id).length;
- const energy=Math.min(600,referrals*20+Math.floor(spend/10));
- return {spend,referrals,energy,tokens:Math.floor(energy/10),delivered:userOrders(u).filter(o=>o.status==='delivered').length};
+ const cfg=(store.promotionSettings?.offers||[]).find(o=>o.type==='energy'); const energy=Math.min(600,referrals*(cfg?.energyPerReferral??20)+Math.floor(spend/Math.max(1,cfg?.spendPerEnergy||10)));
+ return {spend,referrals,energy,tokens:Math.floor(energy/Math.max(1,cfg?.tokenDivisor||10)),delivered:userOrders(u).filter(o=>o.status==='delivered').length};
 }
+function hashId(v:string){return crypto.createHash('sha256').update(String(v||'')).digest('hex').slice(0,32)}
+function deviceIdentity(req:Request,body:any){const deviceId=cleanStr(body?.deviceId,100);const fp=cleanStr(body?.fingerprint,500);const ua=cleanStr(req.headers['user-agent'],300);const deviceHash=deviceId?hashId('dev:'+deviceId):'';const fingerprintHash=fp?hashId('fp:'+fp+'|'+ua):'';const info=clientIpInfo(req);const ipHash=hashId('ip:'+info.ip);return{deviceHash,fingerprintHash,ipHash,ip:info.ip,ipChain:info.chain,ipFlags:info.flags,identityKey:deviceHash||fingerprintHash}}
+function guestProgress(phoneRaw?:string){const phone=normalizePhone(phoneRaw||'');const orders=phone?store.orders.filter(o=>normalizePhone(o.customerPhone||'')===phone):[];const spend=orders.filter(o=>o.status==='delivered'||(o.status==='confirmed'&&o.paymentMethod!=='cod')).reduce((a,o)=>a+Math.max(0,(o.productPrice||o.totalAmount||0)),0);const cfg=(store.promotionSettings.offers||[]).find(o=>o.type==='energy');const energy=Math.min(600,Math.floor(spend/Math.max(1,cfg?.spendPerEnergy||10)));return{spend,referrals:0,energy,tokens:Math.floor(energy/Math.max(1,cfg?.tokenDivisor||10)),delivered:orders.filter(o=>o.status==='delivered').length}}
 function giftProducts(){return store.products.filter(p=>(p as any).giftEligible&&(!p.approvalStatus||p.approvalStatus==='approved')).map(p=>({id:p.id,title:p.title,titleEn:p.titleEn,image:p.image,price:p.price,giftPrice:(p as any).giftPrice||p.price,stockLeft:p.stockLeft,stockStatus:p.stockStatus}))}
 function createSupportTicket(u:StoredUser,type:SupportTicket['type'],problem:string,order?:Order):SupportTicket{
  const agentIds=Array.from(new Set((order?.items||[]).map(i=>i.sellerId).filter((x):x is string=>Boolean(x&&x!=='admin'))));
@@ -1434,7 +1439,7 @@ async function startServer() {
 
     const subtotal = Math.max(0, Math.round(authoritativeSubtotal));
     const orderSessionUser = sessionDbUser(req);
-    const pricing = computeServerOrderPricing(subtotal, incoming.district, incoming.couponCode, orderSessionUser);
+    const pricing = computeServerOrderPricing(subtotal, incoming.district, incoming.couponCode, orderSessionUser, deviceIdentity(req,incoming).deviceHash);
     if (pricing.personalCouponError) { res.status(400).json({ error: pricing.personalCouponError }); return; }
     const serverDelivery = pricing.deliveryCharge;
     const serverDiscount = pricing.couponDiscount;
@@ -3083,7 +3088,7 @@ async function startServer() {
     const u = sessionDbUser(req);
     const code = cleanStr((req.body || {}).code, 40).toUpperCase();
     const subtotal = Math.max(0, Math.round(Number((req.body || {}).subtotal) || 0));
-    const pricing = computeServerOrderPricing(subtotal, cleanStr((req.body || {}).district, 100), code, u);
+    const pricing = computeServerOrderPricing(subtotal, cleanStr((req.body || {}).district, 100), code, u, deviceIdentity(req,req.body||{}).deviceHash);
     if (pricing.personalCouponError) { res.json({ ok: false, valid: false, error: pricing.personalCouponError }); return; }
     res.json({ ok: true, valid: Boolean(pricing.personalCouponId), discount: pricing.couponDiscount, code: pricing.normalizedCoupon });
   });
@@ -3120,33 +3125,48 @@ async function startServer() {
 
   // --- PROMOTIONS HUB + SUPPORT TICKETS ---
   app.get('/api/promotions/public',(req:Request,res:Response)=>{res.json({ok:true,settings:store.promotionSettings,referralSettings:store.referralSettings,giftProducts:giftProducts()})});
+  app.post('/api/promotions/guest-state',(req:Request,res:Response)=>{
+    const id=deviceIdentity(req,req.body||{}); const phone=cleanStr((req.body||{}).phone,30);
+    const mine=(store.promotionClaims||[]).filter(c=>(id.deviceHash&&c.deviceHash===id.deviceHash)||(id.fingerprintHash&&c.fingerprintHash===id.fingerprintHash&&c.ipHash===id.ipHash));
+    res.json({ok:true,settings:store.promotionSettings,referralSettings:store.referralSettings,progress:guestProgress(phone),giftProducts:giftProducts(),giftPicks:(store.giftPicks||{})['guest:'+id.identityKey]||[],claims:mine.slice(0,100).map(c=>({...c,deviceHash:undefined,ipHash:undefined,fingerprintHash:undefined,ip:undefined,ipChain:undefined})),coupons:(store.personalCoupons||[]).filter(c=>id.deviceHash&&c.deviceHash===id.deviceHash).slice(0,100).map(c=>({...c,deviceHash:undefined,ipHash:undefined}))});
+  });
   app.get('/api/promotions/me',(req:Request,res:Response)=>{
     const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
     const code=ensureReferralCode(u); saveStore(store);
     res.json({ok:true,settings:store.promotionSettings,referralSettings:store.referralSettings,referralCode:code,progress:offerProgress(u),giftProducts:giftProducts(),giftPicks:(store.giftPicks||{})[u.id]||[],claims:(store.promotionClaims||[]).filter(c=>c.userId===u.id).slice(0,100),coupons:(store.personalCoupons||[]).filter(c=>c.userId===u.id).slice(0,100)});
   });
   app.post('/api/promotions/gift-picks',(req:Request,res:Response)=>{
-    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
+    const u=sessionDbUser(req); const id=deviceIdentity(req,req.body||{});
+    if(!u&&!id.identityKey){res.status(400).json({error:'ফোনটি চেনা যাচ্ছে না, আবার চেষ্টা করুন।'});return}
     const ids=Array.isArray((req.body||{}).productIds)?(req.body.productIds as any[]).map(x=>cleanStr(x,80)).filter(Boolean).slice(0,6):[];
-    const valid=new Set(giftProducts().map(p=>p.id)); const picks=ids.filter(id=>valid.has(id));
-    store.giftPicks={...(store.giftPicks||{}),[u.id]:picks}; saveStore(store); res.json({ok:true,giftPicks:picks});
+    const valid=new Set(giftProducts().map(p=>p.id)); const picks=ids.filter(x=>valid.has(x));
+    const key=u?u.id:'guest:'+id.identityKey;
+    store.giftPicks={...(store.giftPicks||{}),[key]:picks}; saveStore(store); res.json({ok:true,giftPicks:picks});
   });
   app.post('/api/promotions/claim',(req:Request,res:Response)=>{
-    const u=sessionDbUser(req); if(!u){res.status(401).json({error:'login_required'});return}
-    if(rateLimited(`promo:${u.id}:${clientIp(req)}`,20,60*60_000)){tooMany(res);return}
+    const u=sessionDbUser(req); const id=deviceIdentity(req,req.body||{}); const phone=cleanStr((req.body||{}).phone,30);
+    if(!u&&!id.identityKey){res.status(400).json({error:'ফোনটি চেনা যাচ্ছে না, আবার চেষ্টা করুন। / Device not recognised.'});return}
+    if((store.promotionSettings.blockedDevices||[]).includes(id.deviceHash)||(store.promotionSettings.blockedDevices||[]).includes(id.fingerprintHash)){res.status(403).json({error:'এই ফোন থেকে অফার নেওয়া বন্ধ করা হয়েছে। / Offers are blocked for this phone.'});return}
+    if(rateLimited(`promo:${u?u.id:id.identityKey}:${clientIp(req)}`,20,60*60_000)){tooMany(res);return}
     const type=cleanStr((req.body||{}).offerType,40) as OfferType; const milestone=Math.round(Number((req.body||{}).milestone)||0)||undefined;
     const cfg=(store.promotionSettings.offers||[]).find(o=>o.type===type);
     if(!cfg||!cfg.enabled){res.status(400).json({error:'এই অফার এখন বন্ধ আছে। / This offer is currently off.'});return}
+    if(!u&&cfg.guestEnabled===false){res.status(400).json({error:'এই অফারটি লগইন করা কাস্টমারের জন্য। / This offer needs an account.'});return}
     const totalClaims=(store.promotionClaims||[]).filter(c=>c.offerType===type&&c.status!=='rejected').length;
     if(cfg.cap>0&&totalClaims>=cfg.cap){res.status(400).json({error:'এই অফারের সীমা শেষ হয়ে গেছে। / Offer limit reached.'});return}
-    if((store.promotionClaims||[]).some(c=>c.userId===u.id&&c.offerType===type&&(c.milestone||0)===(milestone||0)&&c.status!=='rejected')){res.status(409).json({error:'এই পুরস্কার আগেই নেওয়া হয়েছে। / Already claimed.'});return}
-    const pr=offerProgress(u); let eligible=false; let need='';
-    if(type==='invite_milestones'){const m=milestone||cfg.threshold; eligible=pr.referrals>=m; need=`${m} জন বন্ধু যোগ দিলে পাবেন (এখন ${pr.referrals} জন)।`}
-    else if(type==='pick_gifts'){eligible=pr.energy>=cfg.threshold; need=`${cfg.threshold} পাওয়ার লাগবে (এখন ${pr.energy})। বন্ধু invite ও ডেলিভারি হওয়া অর্ডারে পাওয়ার বাড়বে।`}
-    else {eligible=pr.spend>=cfg.threshold; need=`ডেলিভারি/পেমেন্ট নিশ্চিত অর্ডারে মোট ${cfg.threshold}৳ লাগবে (এখন ${pr.spend}৳)। আর ${Math.max(0,cfg.threshold-pr.spend)}৳ হলেই পাবেন।`}
+    const since=(cfg.periodDays&&cfg.periodDays>0)?Date.now()-cfg.periodDays*86400000:0;
+    const mine=(store.promotionClaims||[]).filter(c=>c.offerType===type&&(c.milestone||0)===(milestone||0)&&c.status!=='rejected'&&new Date(c.createdAt).getTime()>=since&&((u&&c.userId===u.id)||(id.deviceHash&&c.deviceHash===id.deviceHash)||(id.fingerprintHash&&c.fingerprintHash===id.fingerprintHash&&c.ipHash===id.ipHash)));
+    if(mine.length>=(cfg.perDeviceLimit||1)){res.status(409).json({error:'এই ফোন থেকে এই অফার আগেই নেওয়া হয়েছে। এক ফোনে একবারই পাওয়া যাবে। / Already claimed on this phone.'});return}
+    const pr=u?offerProgress(u):guestProgress(phone); let eligible=false; let need='';
+    if(!u&&cfg.guestFreeClaim) eligible=true;
+    else if(type==='invite_milestones'){const m=milestone||cfg.threshold; eligible=pr.referrals>=m; need=`${m} জন বন্ধু যোগ দিলে পাবেন (এখন ${pr.referrals} জন)।`}
+    else if(type==='pick_gifts'){eligible=pr.energy>=cfg.threshold; need=`${cfg.threshold} পাওয়ার লাগবে (এখন ${pr.energy})। ডেলিভারি হওয়া অর্ডারে পাওয়ার বাড়বে।${!u?' অর্ডারের মোবাইল নম্বর দিলে আপনার কেনাকাটা গোনা হবে।':''}`}
+    else {eligible=pr.spend>=cfg.threshold; need=`ডেলিভারি/পেমেন্ট নিশ্চিত অর্ডারে মোট ${cfg.threshold}৳ লাগবে (এখন ${pr.spend}৳)। আর ${Math.max(0,cfg.threshold-pr.spend)}৳ হলেই পাবেন।${!u?' অর্ডারের মোবাইল নম্বর দিলে আপনার কেনাকাটা গোনা হবে, লগইন লাগবে না।':''}`}
     if(!eligible){res.status(400).json({error:need,progress:pr});return}
-    let amount=cfg.rewardAmount; if(type==='spin'){const prizes=(cfg.prizes&&cfg.prizes.length?cfg.prizes:[20,50,100]); amount=prizes[crypto.randomInt(0,prizes.length)];}
-    const picks=((store.giftPicks||{})[u.id]||[]).slice(0,6);
+    let amount=cfg.rewardAmount;
+    if(type==='spin'){const prizes=(cfg.prizes&&cfg.prizes.length?cfg.prizes:[20,50,100]);const weights=prizes.map((_,i)=>Math.max(0,Number((cfg.prizeWeights||[])[i])||0));const totalW=weights.reduce((a,b)=>a+b,0);if(totalW>0){let r=crypto.randomInt(0,totalW);amount=prizes[prizes.length-1];for(let i=0;i<prizes.length;i++){if(r<weights[i]){amount=prizes[i];break}r-=weights[i]}}else amount=prizes[crypto.randomInt(0,prizes.length)];}
+    const pickKey=u?u.id:'guest:'+id.identityKey;
+    const picks=((store.giftPicks||{})[pickKey]||[]).slice(0,6);
     const gifts=giftProducts().filter(g=>picks.includes(g.id));
     if((type==='buy_free'||type==='pick_gifts')){
       if(!gifts.length){res.status(400).json({error:'আগে ফ্রি পণ্যের তালিকা থেকে পণ্য বেছে নিন। এডমিন ফ্রি পণ্য যোগ করলে এখানে দেখা যাবে।'});return}
@@ -3154,27 +3174,35 @@ async function startServer() {
       if(cfg.rewardValue>0&&value>cfg.rewardValue){res.status(400).json({error:`বেছে নেওয়া ফ্রি পণ্যের দাম ${value}৳, এই অফারে সর্বোচ্চ ${cfg.rewardValue}৳ পর্যন্ত নেওয়া যাবে।`});return}
       if(gifts.some(g=>typeof g.stockLeft==='number'&&g.stockLeft<=0)){res.status(409).json({error:'বেছে নেওয়া একটি পণ্যের স্টক শেষ। অন্য পণ্য বেছে নিন।'});return}
     }
-    const claim:PromotionClaim={id:`PRM-${Date.now().toString().slice(-6)}${crypto.randomInt(10,99)}`,userId:u.id,userName:u.name,offerType:type,milestone,status:(type==='buy_free'||type==='pick_gifts')?'pending':'approved',rewardAmount:amount||undefined,giftProductIds:(type==='buy_free'||type==='pick_gifts')?gifts.map(g=>g.id):undefined,giftTitles:(type==='buy_free'||type==='pick_gifts')?gifts.map(g=>g.title):undefined,createdAt:new Date().toISOString()};
-    if(amount>0){const pc=issueCoupon(u,amount,cfg.minOrder,cfg.expiryDays,`offer_${type}`,'REF-'); claim.couponCode=pc.code;}
+    const ownerId=u?u.id:'guest:'+id.identityKey;
+    const claim:PromotionClaim={id:`PRM-${Date.now().toString().slice(-6)}${crypto.randomInt(10,99)}`,userId:ownerId,userName:u?u.name:(phone?`Guest ${phone}`:'Guest'),offerType:type,milestone,status:(type==='buy_free'||type==='pick_gifts')?'pending':'approved',rewardAmount:amount||undefined,giftProductIds:(type==='buy_free'||type==='pick_gifts')?gifts.map(g=>g.id):undefined,giftTitles:(type==='buy_free'||type==='pick_gifts')?gifts.map(g=>g.title):undefined,createdAt:new Date().toISOString(),guest:!u,deviceHash:id.deviceHash||undefined,ipHash:id.ipHash,fingerprintHash:id.fingerprintHash||undefined,phone:phone||undefined,ip:id.ip,ipChain:id.ipChain,ipFlags:[...id.ipFlags,...(((store.promotionClaims||[]).filter(c=>c.ipHash===id.ipHash&&c.deviceHash&&id.deviceHash&&c.deviceHash!==id.deviceHash).length>=3)?['many_devices_same_ip']:[]),...(((store.promotionClaims||[]).filter(c=>c.fingerprintHash&&c.fingerprintHash===id.fingerprintHash&&c.ipHash!==id.ipHash).length>=2)?['same_device_many_ips']:[])]};
+    if(amount>0){const pc=issueCoupon({id:ownerId},amount,cfg.minOrder,cfg.expiryDays,`offer_${type}`,'REF-',id); claim.couponCode=pc.code;}
     store.promotionClaims=[claim,...(store.promotionClaims||[])];
-    notifyUser(u.id,'promotions','অফারের পুরস্কার 🎉','Offer reward 🎉',claim.couponCode?`আপনার কুপন: ${claim.couponCode} (${amount}৳ ছাড়)।`:`আপনার ফ্রি পণ্যের আবেদন ${claim.id} এডমিনের অনুমোদনের অপেক্ষায়।`,claim.couponCode?`Your coupon: ${claim.couponCode}`:`Gift claim ${claim.id} is awaiting admin approval.`,claim.id);
-    const admin=store.users.find(x=>isAdminUser(x)); if(claim.status==='pending')notifyUser(admin?.id,'promotions','ফ্রি পণ্যের আবেদন 🎁','Free gift claim',`${u.name} · ${claim.id} · ${(claim.giftTitles||[]).join(', ')}`,`${u.name} · ${claim.id}`,claim.id);
-    audit('promotion_claim',`user:${u.identifier}`,`অফার ${type} দাবি ${claim.id} ${claim.couponCode||''} ${(claim.giftTitles||[]).join(',')}`);
-    saveStore(store); res.status(201).json({ok:true,claim,progress:pr});
+    if(u)notifyUser(u.id,'promotions','অফারের পুরস্কার 🎉','Offer reward 🎉',claim.couponCode?`আপনার কুপন: ${claim.couponCode} (${amount}৳ ছাড়)।`:`আপনার ফ্রি পণ্যের আবেদন ${claim.id} এডমিনের অনুমোদনের অপেক্ষায়।`,claim.couponCode?`Your coupon: ${claim.couponCode}`:`Gift claim ${claim.id} is awaiting admin approval.`,claim.id);
+    const admin=store.users.find(x=>isAdminUser(x)); if(claim.status==='pending')notifyUser(admin?.id,'promotions','ফ্রি পণ্যের আবেদন 🎁','Free gift claim',`${claim.userName} · ${claim.id} · ${(claim.giftTitles||[]).join(', ')}`,`${claim.userName} · ${claim.id}`,claim.id);
+    audit('promotion_claim',u?`user:${u.identifier}`:'guest-device',`অফার ${type} দাবি ${claim.id} ${claim.couponCode||''} device:${(id.deviceHash||id.fingerprintHash).slice(0,8)} ip:${id.ipHash.slice(0,8)}`);
+    saveStore(store); res.status(201).json({ok:true,claim:{...claim,deviceHash:undefined,ipHash:undefined,fingerprintHash:undefined,ip:undefined,ipChain:undefined,ipFlags:undefined},progress:pr});
   });
-  app.get('/api/admin/promotions',(req:Request,res:Response)=>{if(!requireAdmin(req,res))return;res.json({ok:true,settings:store.promotionSettings,claims:(store.promotionClaims||[]).slice(0,500),tickets:(store.supportTickets||[]).slice(0,500),giftProducts:giftProducts()})});
+  app.get('/api/admin/promotions',(req:Request,res:Response)=>{if(!requireAdmin(req,res))return;const claims=(store.promotionClaims||[]).slice(0,500);res.json({ok:true,settings:store.promotionSettings,claims,tickets:(store.supportTickets||[]).slice(0,500),giftProducts:giftProducts(),stats:{totalClaims:claims.length,guestClaims:claims.filter(c=>c.guest).length,couponsGiven:claims.filter(c=>c.couponCode).length,pending:claims.filter(c=>c.status==='pending').length,blockedDevices:(store.promotionSettings.blockedDevices||[]).length}})});
   app.put('/api/admin/promotions/settings',(req:Request,res:Response)=>{
     if(!requireAdmin(req,res))return; const incoming=Array.isArray((req.body||{}).offers)?req.body.offers:[];
     const d=defaultPromotionSettings();
-    store.promotionSettings={updatedAt:new Date().toISOString(),offers:d.offers.map(base=>{const x=incoming.find((o:any)=>o.type===base.type)||{};return{...base,enabled:x.enabled!==false,threshold:Math.round(cleanNum(x.threshold,0,1000000))||base.threshold,rewardAmount:Math.round(cleanNum(x.rewardAmount,0,100000)),rewardValue:Math.round(cleanNum(x.rewardValue,0,1000000)),minOrder:Math.round(cleanNum(x.minOrder,0,1000000)),expiryDays:Math.round(cleanNum(x.expiryDays,1,365))||30,cap:Math.round(cleanNum(x.cap,0,100000)),prizes:Array.isArray(x.prizes)?x.prizes.map((n:any)=>Math.round(cleanNum(n,0,100000))).filter((n:number)=>n>0).slice(0,12):base.prizes}})};
+    store.promotionSettings={updatedAt:new Date().toISOString(),blockedDevices:Array.isArray((req.body||{}).blockedDevices)?req.body.blockedDevices.map((x:any)=>cleanStr(x,64)).filter(Boolean).slice(0,1000):(store.promotionSettings.blockedDevices||[]),offers:d.offers.map(base=>{const x=incoming.find((o:any)=>o.type===base.type)||{};return{...base,enabled:x.enabled!==false,guestEnabled:x.guestEnabled!==false,guestFreeClaim:Boolean(x.guestFreeClaim),perDeviceLimit:Math.max(1,Math.round(cleanNum(x.perDeviceLimit,1,100))||1),periodDays:Math.round(cleanNum(x.periodDays,0,3650)),threshold:Math.round(cleanNum(x.threshold,0,1000000))||base.threshold,rewardAmount:Math.round(cleanNum(x.rewardAmount,0,100000)),rewardValue:Math.round(cleanNum(x.rewardValue,0,1000000)),minOrder:Math.round(cleanNum(x.minOrder,0,1000000)),expiryDays:Math.round(cleanNum(x.expiryDays,1,365))||30,cap:Math.round(cleanNum(x.cap,0,100000)),energyPerReferral:Math.round(cleanNum(x.energyPerReferral,0,1000)),spendPerEnergy:Math.max(1,Math.round(cleanNum(x.spendPerEnergy,1,100000))||10),tokenDivisor:Math.max(1,Math.round(cleanNum(x.tokenDivisor,1,1000))||10),prizes:Array.isArray(x.prizes)?x.prizes.map((n:any)=>Math.round(cleanNum(n,0,100000))).filter((n:number)=>n>0).slice(0,12):base.prizes,prizeWeights:Array.isArray(x.prizeWeights)?x.prizeWeights.map((n:any)=>Math.round(cleanNum(n,0,100000))).slice(0,12):base.prizeWeights}})};
     audit('promotion_settings','admin','অফার সেটিংস বদলানো হয়েছে'); saveStore(store); res.json({ok:true,settings:store.promotionSettings});
+  });
+  app.post('/api/admin/promotions/block-device',(req:Request,res:Response)=>{
+    if(!requireAdmin(req,res))return; const hash=cleanStr((req.body||{}).hash,64); if(!hash){res.status(400).json({error:'hash required'});return}
+    const list=new Set(store.promotionSettings.blockedDevices||[]); const block=(req.body||{}).blocked!==false;
+    if(block)list.add(hash);else list.delete(hash);
+    store.promotionSettings.blockedDevices=[...list]; audit('promotion_block_device','admin',`Device ${hash.slice(0,8)} ${block?'বন্ধ':'চালু'} করা হয়েছে`); saveStore(store); res.json({ok:true,blockedDevices:store.promotionSettings.blockedDevices});
   });
   app.patch('/api/admin/promotions/claims/:id',(req:Request,res:Response)=>{
     if(!requireAdmin(req,res))return; const c=(store.promotionClaims||[]).find(x=>x.id===req.params.id); if(!c){res.status(404).json({error:'Claim not found'});return}
-    const st=cleanStr((req.body||{}).status,30); if(!['pending','approved','rejected','fulfilled'].includes(st)){res.status(400).json({error:'ভুল স্ট্যাটাস'});return}
-    if((st==='approved'||st==='fulfilled')&&c.status==='pending'){for(const id of c.giftProductIds||[]){const prod=store.products.find(p=>p.id===id); if(prod&&typeof prod.stockLeft==='number'){if(prod.stockLeft<=0){res.status(409).json({error:`${prod.title} স্টক শেষ`});return} prod.stockLeft-=1;}}}
+    const st=cleanStr((req.body||{}).status,30); if(!['pending','approved','rejected','fulfilled','disabled','enabled'].includes(st)){res.status(400).json({error:'ভুল স্ট্যাটাস'});return}
+    if(st==='disabled'||st==='enabled'){c.disabled=st==='disabled'; const pc=(store.personalCoupons||[]).find(x=>x.code===c.couponCode); if(pc)pc.voided=c.disabled; audit('promotion_claim_disable','admin',`অফার দাবি ${c.id}: ${st}`); saveStore(store); res.json({ok:true,claim:c}); return}
+    if((st==='approved'||st==='fulfilled')&&c.status==='pending'){for(const gid of c.giftProductIds||[]){const prod=store.products.find(p=>p.id===gid); if(prod&&typeof prod.stockLeft==='number'){if(prod.stockLeft<=0){res.status(409).json({error:`${prod.title} স্টক শেষ`});return} prod.stockLeft-=1;}}}
     c.status=st as PromotionClaim['status']; c.decidedAt=new Date().toISOString(); c.note=cleanStr((req.body||{}).note,500)||c.note;
-    notifyUser(c.userId,'promotions','অফারের অবস্থা বদলেছে','Offer update',`আপনার আবেদন ${c.id}: ${st==='approved'?'অনুমোদন হয়েছে ✅ পরের অর্ডারের সাথে ফ্রি পণ্য পাঠানো হবে।':st==='fulfilled'?'ফ্রি পণ্য পাঠানো হয়েছে 🎁':st==='rejected'?'দুঃখিত, আবেদনটি অনুমোদন হয়নি।':'অপেক্ষমাণ'}`,`Claim ${c.id}: ${st}`,c.id);
+    if(!c.guest)notifyUser(c.userId,'promotions','অফারের অবস্থা বদলেছে','Offer update',`আপনার আবেদন ${c.id}: ${st==='approved'?'অনুমোদন হয়েছে ✅ পরের অর্ডারের সাথে ফ্রি পণ্য পাঠানো হবে।':st==='fulfilled'?'ফ্রি পণ্য পাঠানো হয়েছে 🎁':st==='rejected'?'দুঃখিত, আবেদনটি অনুমোদন হয়নি।':'অপেক্ষমাণ'}`,`Claim ${c.id}: ${st}`,c.id);
     audit('promotion_claim_decision','admin',`অফার দাবি ${c.id}: ${st}`); saveStore(store); broadcastSSE('products:updated',store.products); res.json({ok:true,claim:c});
   });
   app.post('/api/support/tickets',(req:Request,res:Response)=>{
