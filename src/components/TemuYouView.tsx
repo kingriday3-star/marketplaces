@@ -26,6 +26,7 @@ import { SupportedLanguage, LANGUAGES, t, resolveBaseLang, getSavedLanguage, sav
 import { toBengaliNumber } from '../utils/bengali';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { BrandLockup } from './BrandLockup';
+import { AiAssistantAvatar } from './AiAssistantAvatar';
 import { LanguagePickerButton } from './LanguageSelectorModal';
 
 interface TemuYouViewProps {
@@ -291,7 +292,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
               title="হেল্পলাইন / Support"
               aria-label="হেল্পলাইন / Support"
             >
-              <Headphones className="w-7 h-7 stroke-[2.2]" />
+              <AiAssistantAvatar className="w-9 h-9" />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
             </button>
             <button

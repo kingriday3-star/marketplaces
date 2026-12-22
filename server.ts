@@ -96,7 +96,7 @@ function defaultSupportConfig(): SupportAgentConfig {
     greetingEn:
       'Hello! I am the Market places assistant. Ask me about products, prices, delivery, orders or refunds.',
     customInstructions:
-      'You are the customer support assistant for Market places online shop. Be polite, concise and honest; never invent offers, numbers or guarantees. Delivery usually 2-5 working days nationwide; delivery charge shown at checkout, free on orders of 1500 BDT or more. Cash on Delivery available. Refund: customer applies with order number and the problem; if approved, refund is product price minus 30% (70% back) to wallet. bKash/Nagad only to numbers shown at checkout; never ask for PIN/OTP. Coupons WELCOME10, MEGA100, FREESHIP apply per their rules. Always respond in the exact language the customer writes in.',
+      'You are the customer support assistant for Market places online shop. Be polite, concise and honest; never invent offers, numbers or guarantees. Delivery nationwide in Bangladesh in 2-5 working days: inside Dhaka 60 BDT, Gazipur/Narayanganj 100 BDT, other districts 120 BDT; free on orders of 1500 BDT or more; charge shown at checkout. Reply fully in the language of the customer, naturally and professionally, without mixing languages (brand names bKash/Nagad/Cash on Delivery excepted). Cash on Delivery available. Refund: customer applies with order number and the problem; if approved, refund is product price minus 30% (70% back) to wallet. bKash/Nagad only to numbers shown at checkout; never ask for PIN/OTP. Coupons WELCOME10, MEGA100, FREESHIP apply per their rules. Always respond in the exact language the customer writes in.',
     supportPhone: '',
     supportWhatsapp: '',
     bkashNumber: '',
@@ -3217,13 +3217,18 @@ async function startServer() {
       };
       const pl = PL[replyLang] || ['Price', 'Quality', "What's included", 'Benefits'];
       lines.push(`💰 ${pl[0]}: ${taka(prod.price)}${prod.originalPrice && prod.originalPrice > prod.price ? ` (${taka(prod.originalPrice)})` : ''}`);
-      if (prod.quality) lines.push(`⭐ ${pl[1]}: ${prod.quality}`);
-      if (prod.whatsIncluded) lines.push(`📦 ${pl[2]}: ${prod.whatsIncluded}`);
-      if (prod.benefits) lines.push(`✅ ${pl[3]}: ${prod.benefits}`);
+      const q = replyLang === 'bn' ? prod.quality : (prod.qualityEn || prod.quality);
+      const wi = replyLang === 'bn' ? prod.whatsIncluded : (prod.whatsIncludedEn || prod.whatsIncluded);
+      const bf = replyLang === 'bn' ? prod.benefits : (prod.benefitsEn || prod.benefits);
+      if (q) lines.push(`⭐ ${pl[1]}: ${q}`);
+      if (wi) lines.push(`📦 ${pl[2]}: ${wi}`);
+      if (bf) lines.push(`✅ ${pl[3]}: ${bf}`);
       lines.push(replyLang === 'bn' ? (prod.stockStatus === 'in_stock' ? '📦 স্টকে আছে' : prod.stockStatus === 'limited' ? `📦 স্টক সীমিত${prod.stockLeft ? `: ${prod.stockLeft}টি বাকি` : ''}` : '📦 প্রি-অর্ডার') : (prod.stockStatus === 'in_stock' ? '📦 In stock' : prod.stockStatus === 'limited' ? `📦 Limited stock${prod.stockLeft ? `: ${prod.stockLeft} left` : ''}` : '📦 Pre-order'));
-      if (!prod.quality && !prod.whatsIncluded && !prod.benefits) {
-        if (prod.description) lines.push(prod.description);
-        if (prod.features?.length) lines.push(prod.features.map((f) => `• ${f}`).join('\n'));
+      if (!q && !wi && !bf) {
+        const desc = replyLang === 'bn' ? prod.description : (prod.descriptionEn || prod.description);
+        const feats = replyLang === 'bn' ? prod.features : (prod.featuresEn?.length ? prod.featuresEn : prod.features);
+        if (desc) lines.push(desc);
+        if (feats?.length) lines.push(feats.map((f) => `• ${f}`).join('\n'));
       }
       lines.push(
         replyLang === 'bn' ? 'ক্যাশ অন ডেলিভারি, বিকাশ ও নগদে অর্ডার করা যাবে। অর্ডার করতে পণ্যটিতে চাপ দিয়ে "অর্ডার করুন" বেছে নিন।'
@@ -3270,7 +3275,7 @@ async function startServer() {
         const items = (o.items && o.items.length ? o.items.map((it) => `${it.productTitle} ×${it.quantity}`).join(', ') : `${o.productTitle} ×${o.quantity}`);
         const date = o.createdAt ? new Date(o.createdAt).toLocaleDateString(replyLang === 'bn' ? 'bn-BD' : 'en-GB', { timeZone: 'Asia/Dhaka' }) : '';
         return replyLang === 'bn'
-          ? `📦 অর্ডার #${o.id}\n• পণ্য: ${items}\n• অবস্থা: ${statusLabel(o.status)}\n• মোট: ${taka(o.totalAmount)} (ডেলিভারি চার্জ ${taka(o.deliveryCharge)})\n• পেমেন্ট: ${o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : o.paymentMethod}${o.paymentTrxId ? ` · TrxID: ${o.paymentTrxId}` : ''}\n• তারিখ: ${date} · জেলা: ${o.district}`
+          ? `📦 অর্ডার #${o.id}\n• পণ্য: ${items}\n• অবস্থা: ${statusLabel(o.status)}\n• মোট: ${taka(o.totalAmount)} (ডেলিভারি চার্জ ${taka(o.deliveryCharge)})\n• পেমেন্ট: ${o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : o.paymentMethod === 'bkash' ? 'বিকাশ' : o.paymentMethod === 'nagad' ? 'নগদ' : o.paymentMethod}${o.paymentTrxId ? ` · লেনদেন নম্বর: ${o.paymentTrxId}` : ''}\n• তারিখ: ${date} · জেলা: ${o.district}`
           : `📦 Order #${o.id}\n• Items: ${items}\n• Status: ${statusLabel(o.status)}\n• Total: ${taka(o.totalAmount)} (delivery ${taka(o.deliveryCharge)})\n• Payment: ${o.paymentMethod === 'cod' ? 'Cash on Delivery' : o.paymentMethod}${o.paymentTrxId ? ` · TrxID: ${o.paymentTrxId}` : ''}\n• Date: ${date} · District: ${o.district}`;
       };
       // Specific order number lookup
@@ -3288,7 +3293,7 @@ async function startServer() {
       // History / my orders
       if (has('আমার অর্ডার','my order','history','হিস্ট্রি','হিস্টোরি','আগের অর্ডার','সব অর্ডার','order list','অর্ডার দেখ','অর্ডারগুলো')) {
         if (!myOrders.length) return replyLang === 'bn'
-          ? '📦 আপনার অ্যাকাউন্টে এখনো কোনো অর্ডার নেই। পণ্য বেছে অর্ডার করলে এখানে history দেখতে পাবেন।'
+          ? '📦 আপনার অ্যাকাউন্টে এখনো কোনো অর্ডার নেই। পণ্য বেছে অর্ডার করলে আপনার অর্ডারের তথ্য এখানে দেখতে পাবেন।'
           : '📦 You have no orders in your account yet. After you order, your history will show here.';
         const list = myOrders.slice(0, 5).map((o) => `• #${o.id} — ${o.productTitle} — ${statusLabel(o.status)} — ${taka(o.totalAmount)}`).join('\n');
         return replyLang === 'bn'
@@ -3299,9 +3304,9 @@ async function startServer() {
       if (has('রেফারেল','referral','invite','ইনভাইট','বন্ধুকে','বন্ধু invite','refer')) {
         const rs = store.referralSettings;
         const myCode = ensureReferralCode(chatUser);
-        if (!rs.enabled) return replyLang === 'bn' ? 'রেফারেল অফার এখন বন্ধ আছে। চালু হলে প্রোফাইলে "বন্ধু invite" থেকে নিজের কোড ও লিংক পাবেন।' : 'The referral offer is currently off. When it is on, your code and link will be in Profile → Invite friends.';
+        if (!rs.enabled) return replyLang === 'bn' ? 'বন্ধু আমন্ত্রণের অফার এখন বন্ধ আছে। চালু হলে প্রোফাইলের "বন্ধু আমন্ত্রণ" অংশ থেকে নিজের কোড ও লিংক পাবেন।' : 'The referral offer is currently off. When it is on, your code and link will be in Profile → Invite friends.';
         return replyLang === 'bn'
-          ? `🎁 বন্ধু invite (রেফারেল):\n• আপনার কোড: ${myCode} — প্রোফাইল → "বন্ধু invite" থেকে লিংক share করুন।\n• নতুন বন্ধু আপনার লিংক/কোড দিয়ে signup করলে দুজনেই ${rs.rewardAmount}৳ ছাড়ের কুপন পাবেন (কমপক্ষে ${rs.minOrder}৳ অর্ডারে, মেয়াদ ${rs.expiryDays} দিন, একবার ব্যবহার)।\n• আগে থেকে অ্যাকাউন্ট থাকলে বন্ধু "বন্ধু invite" পেজে আপনার কোড বসিয়ে একবার যোগ দিতে পারবে।\n• নিজের কোড নিজে চলবে না, একই বন্ধুর জন্য একবারই পুরস্কার। ফ্রি gift নয়, শুধু কুপন।\n• পুরস্কারের খবর Messages → Promotions ও Credit balance-এ আসবে।`
+          ? `🎁 বন্ধু আমন্ত্রণ:\n• আপনার কোড: ${myCode} — প্রোফাইল → "বন্ধু আমন্ত্রণ" থেকে লিংকটি বন্ধুকে পাঠান।\n• নতুন বন্ধু আপনার লিংক বা কোড দিয়ে সাইন আপ করলে দুজনেই ${rs.rewardAmount}৳ ছাড়ের কুপন পাবেন (কমপক্ষে ${rs.minOrder}৳ অর্ডারে, মেয়াদ ${rs.expiryDays} দিন, একবার ব্যবহার করা যাবে)।\n• আগে থেকে অ্যাকাউন্ট থাকলে বন্ধু "বন্ধু আমন্ত্রণ" পেজে আপনার কোড বসিয়ে একবার যোগ দিতে পারবেন।\n• নিজের কোড নিজে ব্যবহার করা যাবে না, একই বন্ধুর জন্য একবারই পুরস্কার পাওয়া যাবে। এটি ফ্রি উপহার নয়, শুধু ছাড়ের কুপন।\n• পুরস্কারের খবর বার্তা অংশে জানিয়ে দেওয়া হবে।`
           : `🎁 Invite friends (referral):\n• Your code: ${myCode} — share your link from Profile → Invite friends.\n• When a new friend signs up with your link/code, you both get a ${rs.rewardAmount}৳ off coupon (min ${rs.minOrder}৳ order, valid ${rs.expiryDays} days, one-time use).\n• Existing users can enter your code once on the Invite friends page.\n• Your own code will not work for yourself; one reward per friend. Coupons only, no free gifts.\n• Reward notices appear in Messages → Promotions and Credit balance.`;
       }
       // Coupons
@@ -3313,8 +3318,28 @@ async function startServer() {
       // Account / settings help
       if (has('পাসওয়ার্ড','password','সেটিং','settings','ভাষা বদল','language change','প্রোফাইল','profile','অ্যাকাউন্ট','account','লগইন','login','সাইন আপ','sign up')) {
         return replyLang === 'bn'
-          ? '⚙️ সাহায্য:\n• ভাষা: প্রোফাইলে ভাষার বাটনে চাপ দিলে ১০৯টা ভাষা পাবেন, পছন্দেরটা বেছে নিন।\n• পাসওয়ার্ড/নিরাপত্তা: প্রোফাইল → সেটিংস (গিয়ার) → Account security।\n• ঠিকানা/অর্ডার: প্রোফাইলে Addresses ও My Orders।\nকোনটা করতে চান লিখুন, ধাপে ধাপে বলছি।'
+          ? '⚙️ সাহায্য:\n• ভাষা: প্রোফাইলে ভাষার বাটনে চাপ দিলে ১০৯টি ভাষা পাবেন, পছন্দেরটি বেছে নিন।\n• পাসওয়ার্ড ও নিরাপত্তা: প্রোফাইল → সেটিংস → অ্যাকাউন্ট নিরাপত্তা।\n• ঠিকানা ও অর্ডার: প্রোফাইলের ঠিকানা ও আমার অর্ডার অংশে পাবেন।\nকোনটি করতে চান লিখুন, ধাপে ধাপে বলে দিচ্ছি।'
           : '⚙️ Help:\n• Language: tap the language button in Profile — 109 languages to choose from.\n• Password/security: Profile → Settings (gear) → Account security.\n• Addresses/orders: Addresses and My Orders in Profile.\nTell me which one and I will guide you step by step.';
+      }
+      // Cash on Delivery (before delivery, so 'Cash on Delivery' is not
+      // mistaken for a delivery-time question; mixed questions understood)
+      if (has('ক্যাশ অন','cash on','cod','হাতে পেয়ে','পরে টাকা','টাকা কখন','আগে টাকা','pay after','payment after','টাকা দিবো না','টাকা দেবো না')) {
+        if (loc && replyLang !== 'bn' && replyLang !== 'en') return loc.cod;
+        return replyLang === 'bn'
+          ? '✅ হ্যাঁ, ক্যাশ অন ডেলিভারি আছে। আগে টাকা দিতে হবে না — পণ্য হাতে পেয়ে দেখে তারপর টাকা দিলেই হবে।'
+          : replyLang === 'bn-latn'
+          ? '✅ Ha, Cash on Delivery ache. Age taka dite hobe na — product hate peye dekhe tarpor taka dilei hobe.'
+          : '✅ Yes, Cash on Delivery is available. You do not pay in advance — pay only after receiving and checking your parcel.';
+      }
+      // Delivery area / time / charge (understands mixed questions like
+      // 'ঢাকার বাহিরে দেওয়া will go')
+      if (has('ডেলিভারি','delivery','ঢাকার বাহির','ঢাকার বাইরে','ঢাকার ভিতর','ঢাকার ভেতর','সারাদেশ','সারা দেশ','সারা বাংলাদেশ','জেলায়','এলাকায়','বাহিরে দেও','বাইরে দেও','কতদিন','কত দিন','পৌঁছ','ডেলিভারি চার্জ','delivery charge','outside dhaka','inside dhaka','nationwide','kotodine','dhakar baire','dhakar vitore','kobe asbe','kobe pabo')) {
+        if (loc && replyLang !== 'bn' && replyLang !== 'en') return loc.delivery;
+        return replyLang === 'bn'
+          ? '🚚 হ্যাঁ, সারা বাংলাদেশে ডেলিভারি দেওয়া হয়। সাধারণত ২–৫ কর্মদিবস লাগে।\n• ঢাকার ভিতরে ডেলিভারি চার্জ ৬০৳\n• গাজীপুর ও নারায়ণগঞ্জে ১০০৳\n• অন্য সব জেলায় ১২০৳\n১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি সম্পূর্ণ ফ্রি। অর্ডারের সময় আপনার এলাকা অনুযায়ী চার্জটি দেখানো হবে।'
+          : replyLang === 'bn-latn'
+          ? '🚚 Ha, saradesh e delivery deya hoy. Sadharonoto 2-5 kormodibos lage.\n• Dhakar vitore delivery charge 60 taka\n• Gazipur o Narayanganj e 100 taka\n• Onno sob jelay 120 taka\n1500 taka ba tar beshi ordere delivery sompurno free. Order er somoy apnar elaka onujayi charge ta dekhano hobe.'
+          : '🚚 Yes, we deliver all over Bangladesh, usually within 2–5 working days.\n• Inside Dhaka: 60৳\n• Gazipur and Narayanganj: 100৳\n• All other districts: 120৳\nDelivery is free on orders of 1500৳ or more. The charge for your area is shown when you order.';
       }
       if (loc) {
         if (has('রিফান্ড','refund','ফেরত','return','রিটার্ন','استرداد','إرجاع','रिफंड','रिटर्न','رقم واپسی','واپسی','reembolso','remboursement','rückerstattung','возврат','退款','返金','환불')) return loc.refund;
@@ -3340,14 +3365,14 @@ async function startServer() {
       // COD
       if (has('ক্যাশ অন','cash on','cod','হাতে পেয়ে','পরে টাকা')) {
         return isBn
-          ? '✅ হ্যাঁ, ক্যাশ অন ডেলিভারি আছে। পণ্য হাতে পেয়ে দেখে তারপর টাকা দিলেই হবে।'
+          ? '✅ হ্যাঁ, ক্যাশ অন ডেলিভারি আছে। আগে টাকা দিতে হবে না — পণ্য হাতে পেয়ে দেখে তারপর টাকা দিলেই হবে।'
           : '✅ Yes, Cash on Delivery is available. Pay after receiving and checking your parcel.';
       }
       // Delivery
       if (has('ডেলিভারি','delivery','কতদিন','কত দিন','পৌঁছ')) {
         return isBn
-          ? '🚚 ডেলিভারি: সারাদেশে সাধারণত ২–৫ কর্মদিবস। ডেলিভারি চার্জ এলাকা অনুযায়ী অর্ডারের সময় দেখানো হয়, ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি।'
-          : '🚚 Delivery: nationwide 2–5 working days. Delivery charge is shown at checkout; free on orders of 1500৳ or more.';
+          ? '🚚 হ্যাঁ, সারা বাংলাদেশে ডেলিভারি দেওয়া হয়। সাধারণত ২–৫ কর্মদিবস লাগে। ঢাকার ভিতরে ৬০৳, গাজীপুর ও নারায়ণগঞ্জে ১০০৳, অন্য জেলায় ১২০৳। ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি।'
+          : '🚚 Yes, we deliver all over Bangladesh within 2–5 working days. Inside Dhaka 60৳, Gazipur/Narayanganj 100৳, other districts 120৳; free on orders of 1500৳ or more.';
       }
       // Payment bKash/Nagad
       if (has('বিকাশ','নগদ','bkash','nagad','পেমেন্ট','payment','টাকা পাঠা','send money')) {
@@ -3374,9 +3399,9 @@ async function startServer() {
           : `👛 Your wallet credit balance is ${taka(bal)}. Enable credit at checkout to deduct it from your total.`;
       }
       // Greeting
-      if (has('হ্যালো','hello','hi','আসসালামু','সালাম')) {
+      if (has('হ্যালো','আসসালামু','সালাম') || /\b(hello|hi|hey|assalamu alaikum)\b/.test(msg)) {
         return isBn
-          ? 'আসসালামু আলাইকুম! 👋 Market places-এ স্বাগতম। কোন পণ্য খুঁজছেন, নাকি ডেলিভারি/পেমেন্ট/রিফান্ড নিয়ে জানতে চান? লিখুন, আমি সাহায্য করছি।'
+          ? 'আসসালামু আলাইকুম! 👋 Market places-এ স্বাগতম। কোন পণ্য খুঁজছেন? নাকি ডেলিভারি, পেমেন্ট বা রিফান্ড সম্পর্কে জানতে চান? লিখুন, আমি সাহায্য করছি।'
           : 'Hello! 👋 Welcome to Market places. Tell me which product you are looking for, or ask about delivery, payment or refunds.';
       }
       // Product search / details
@@ -3399,14 +3424,22 @@ async function startServer() {
       if (!['bn', 'en'].includes(replyLang)) {
         return honestFallback(replyLang, cfg);
       }
+      const contactLine = cfg.supportPhone || cfg.supportWhatsapp
+        ? (isBn ? `\nসরাসরি কথা বলতে হেল্পলাইন: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.supportWhatsapp || '-'}` : `\nFor a human, helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.supportWhatsapp || '-'}`)
+        : '';
       return isBn
-        ? `দুঃখিত, এটা আমি জানি না / পারবো না। 🙏 অনুমান করে ভুল বলবো না।\nআপনি পণ্যের নাম লিখে দাম ও বিস্তারিত জানতে পারেন, অথবা ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট ও রিফান্ড নিয়ে জিজ্ঞেস করতে পারেন।\nসরাসরি কথা বলতে হেল্পলাইন: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
-        : `Sorry, I don't know that / I can't answer that. 🙏 I won't guess.\nYou can ask for a product by name, or about delivery, Cash on Delivery, bKash/Nagad payment and refunds.\nFor a human, helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
+        ? `দুঃখিত, এই বিষয়ে আমার কাছে সঠিক তথ্য নেই। 🙏 অনুমান করে ভুল তথ্য দিতে চাই না।\nআপনি পণ্যের নাম লিখে দাম ও বিস্তারিত জানতে পারেন। অথবা ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট ও রিফান্ড সম্পর্কে জিজ্ঞেস করতে পারেন।${contactLine}`
+        : `Sorry, I don't have accurate information about that. 🙏 I don't want to guess and mislead you.\nYou can ask for a product by name, or about delivery, Cash on Delivery, bKash/Nagad payment and refunds.${contactLine}`;
     };
 
+    const cleanReply = (text: string): string => text
+      .split('\n')
+      .filter((line) => !/(হেল্পলাইন|helpline|whatsapp)/i.test(line) || /\d{5,}/.test(line))
+      .join('\n')
+      .trim();
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-      res.json({ ok: true, reply: ruleReply(), agentName: cfg.agentName });
+      res.json({ ok: true, reply: cleanReply(ruleReply()), agentName: cfg.agentName });
       return;
     }
 
@@ -3442,14 +3475,14 @@ async function startServer() {
       const systemInstruction = `You are "${cfg.agentName}", the professional Bengali-first sales and support assistant for the "Market places" online shop in Bangladesh. You are an AI assistant, not a human.
 Store Owner Instructions: ${cfg.customInstructions}
 Helpline Phone: ${cfg.supportPhone} | WhatsApp: ${cfg.supportWhatsapp} | Shop bKash: ${cfg.bkashNumber || ''} | Shop Nagad: ${cfg.nagadNumber || ''}
-Reply ONLY in ${langName} — the language the customer just wrote in — polite and professional, concise, with short bullet points when listing steps.
+Reply ONLY in ${langName} — the language the customer just wrote in — fully and naturally, like a professional customer-service person. Never mix languages or insert random words from another language (only brand names bKash, Nagad, Cash on Delivery and product names may stay as they are). If the customer mixes languages, still reply in one clean language: Bengali script means pure Bengali, English means pure English, Roman Bengali means Roman Bengali. Be polite, concise, with short bullet points when listing steps.
 Shop facts you must use exactly:
 - Cash on Delivery is available; pay after receiving the parcel.
 - bKash and Nagad are accepted; at checkout the customer sees exactly which number to send how much to (payment goes to the product owner's own bKash/Nagad, any admin percentage is shown separately), then enters sender number and TrxID.
-- Delivery: nationwide 2-5 working days; free delivery on orders of 1500 BDT or more.
+- Delivery: all over Bangladesh in 2-5 working days. Inside Dhaka 60 BDT, Gazipur/Narayanganj 100 BDT, all other districts 120 BDT; free delivery on orders of 1500 BDT or more; the charge is shown at checkout.
 - Refund policy: customer must give the order number and describe the problem. Refund amount is the product price minus 30% (customer receives 70%; e.g. 1000 BDT product -> 700 BDT refund). Admin approves, then it is credited to the wallet balance.
 - When asked about a product, answer with its price, quality (মান), what is included (কি কি আছে) and benefits (সুবিধা) from the catalog below.
-- Never invent prices, stock, order IDs or promises. If you do not know or cannot do something, say plainly in the customer's language that you don't know / can't (e.g. Bengali: এটা আমি জানি না / পারবো না), never guess, and offer the helpline/WhatsApp.
+- Never invent prices, stock, order IDs or promises. If you do not know or cannot do something, say naturally in the customer's language that you don't have accurate information about that and don't want to guess (e.g. Bengali: দুঃখিত, এই বিষয়ে আমার কাছে সঠিক তথ্য নেই। অনুমান করে ভুল তথ্য দিতে চাই না।), and offer the helpline/WhatsApp only if a number is given above.
 Customer Name: ${customerContext?.name || 'Valued Customer'}
 Customer Wallet Credit Balance: ${customerContext?.creditBalance ?? 0} BDT
 Customer Recent Orders:
@@ -3473,12 +3506,12 @@ ${catalogDigest}`;
       const replyText = (response.text ?? '').trim();
       res.json({
         ok: true,
-        reply: replyText || ruleReply(),
+        reply: cleanReply(replyText || ruleReply()),
         agentName: cfg.agentName
       });
     } catch (err: unknown) {
       console.error('Gemini Support AI error, using built-in replies:', err instanceof Error ? err.message : err);
-      res.json({ ok: true, reply: ruleReply(), agentName: cfg.agentName });
+      res.json({ ok: true, reply: cleanReply(ruleReply()), agentName: cfg.agentName });
     }
   });
 

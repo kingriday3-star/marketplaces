@@ -3,8 +3,6 @@ import {
   X,
   ArrowLeft,
   Send,
-  Headphones,
-  Bot,
   Settings,
   ShieldCheck,
   Phone,
@@ -14,7 +12,6 @@ import {
   Package,
   AlertCircle,
   CheckCircle2,
-  Sparkles,
   Globe,
   Search,
   Tag,
@@ -32,6 +29,7 @@ import {
 import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT, getLocalizedStoredProductTitle } from '../utils/i18n';
 import { sendSupportAiMessage, updateSupportConfig } from '../utils/realtimeClient';
 import { BrandLockup } from './BrandLockup';
+import { AiAssistantAvatar } from './AiAssistantAvatar';
 import { useSubLayerBack } from '../utils/useBackNavigation';
 
 interface SupportCenterModalProps {
@@ -334,9 +332,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
             >
               <ArrowLeft className="w-4 h-4 stroke-[2.5]" />
             </button>
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#fb7701] to-amber-500 flex items-center justify-center shadow-md shrink-0">
-              <Bot className="w-5 h-5 text-white" />
-            </div>
+            <AiAssistantAvatar className="w-11 h-11 shrink-0 drop-shadow-md" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="text-sm sm:text-base font-black flex flex-wrap items-baseline gap-x-1.5 leading-tight">
@@ -747,11 +743,10 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                   className={`flex items-end gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   {msg.role === 'assistant' && (
-                    <div className="w-7 h-7 rounded-full bg-[#fb7701] text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <Sparkles className="w-3.5 h-3.5" />
-                    </div>
+                    <AiAssistantAvatar className="w-8 h-8 shrink-0" />
                   )}
                   <div
+                    data-no-translate
                     className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap shadow-xs ${
                       msg.role === 'user'
                         ? 'bg-[#fb7701] text-white rounded-br-sm font-medium'
@@ -765,9 +760,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
 
               {sending && (
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-[#fb7701] text-white flex items-center justify-center shrink-0">
-                    <Headphones className="w-3.5 h-3.5 animate-pulse" />
-                  </div>
+                  <AiAssistantAvatar className="w-8 h-8 shrink-0 animate-pulse" />
                   <div className="px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-500">
                     {S.typing}
                   </div>
@@ -803,6 +796,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                 <button
                   key={idx}
                   type="button"
+                  data-no-translate
                   onClick={() => void handleSend(promptText)}
                   disabled={sending}
                   className="px-3.5 py-2 rounded-full bg-orange-50 dark:bg-slate-800 hover:bg-orange-100 dark:hover:bg-slate-700 border border-orange-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap cursor-pointer transition-colors"
