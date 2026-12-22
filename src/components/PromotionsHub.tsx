@@ -16,7 +16,7 @@ const META: Record<string,{icon:string;bn:string;en:string;descBn:string;descEn:
 };
 
 export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferral?:()=>void;onRequireLogin?:()=>void}> = ({isBn,currentUser,onOpenReferral,onRequireLogin})=>{
-  const [data,setData]=useState<any>(()=>{try{const c=sessionStorage.getItem('mp_offers_cache');return c?JSON.parse(c):null}catch{return null}}); const [msg,setMsg]=useState(''); const [showRules,setShowRules]=useState(true); const [spinDeg,setSpinDeg]=useState(0); const [busy,setBusy]=useState(''); const [phone,setPhone]=useState(()=>{try{return localStorage.getItem('mp_offer_phone')||''}catch{return ''}});
+  const [data,setData]=useState<any>(()=>{try{const c=sessionStorage.getItem('mp_offers_cache');return c?JSON.parse(c):null}catch{return null}}); const [msg,setMsg]=useState(''); const [showRules,setShowRules]=useState(true); const [spinDeg,setSpinDeg]=useState(0); const [spinOpen,setSpinOpen]=useState(false); const [spinning,setSpinning]=useState(false); const [spinResult,setSpinResult]=useState<any>(null); const [busy,setBusy]=useState(''); const [phone,setPhone]=useState(()=>{try{return localStorage.getItem('mp_offer_phone')||''}catch{return ''}});
   const load=()=>{ const req=currentUser?referralFetch('/api/promotions/me'):referralFetch('/api/promotions/guest-state',{method:'POST',body:JSON.stringify({...getDeviceIdentity(),phone})}); req.then(r=>{if(r.ok){setData(r);try{sessionStorage.setItem('mp_offers_cache',JSON.stringify({settings:r.settings,referralSettings:r.referralSettings,giftProducts:r.giftProducts,progress:r.progress,claims:r.claims,giftPicks:r.giftPicks,referralCode:r.referralCode}))}catch{}}}).catch(()=>{}); };
   useEffect(load,[currentUser?.id]);
   if(!data) return <div className="rounded-2xl bg-white dark:bg-slate-900 border p-4 text-sm">{isBn?'অফার লোড হচ্ছে…':'Loading offers…'}</div>;
@@ -26,14 +26,26 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
   const guest=!currentUser; const link=data.referralCode?`${window.location.origin}/?ref=${data.referralCode}`:'';
   const copy=(t:string)=>{navigator.clipboard?.writeText(t).catch(()=>{});setMsg(isBn?'✓ কপি হয়েছে':'✓ Copied');};
   const claim=async(type:string)=>{
-    if(type==='spin') setSpinDeg(d=>d+720+Math.floor(Math.random()*360));
     const cfg=offers.find((o:any)=>o.type===type); const pp=cfg?progressOf(cfg):null;
     if(cfg&&pp&&pp.cur<pp.target&&!(guest&&cfg.guestFreeClaim)){setMsg(isBn?`আর ${pp.target-pp.cur}${type==='invite_milestones'?' জন বন্ধু':type==='pick_gifts'?' পাওয়ার':'৳ কেনাকাটা'} হলেই এই পুরস্কার পাবেন। কোনো তাড়া নেই।`:`${pp.target-pp.cur} more to go for this reward. No rush.`); return;}
     setBusy(type);
     const r=await referralFetch('/api/promotions/claim',{method:'POST',body:JSON.stringify({offerType:type,phone,...getDeviceIdentity()})}).catch(()=>null);
     setBusy('');
     setMsg(r?.ok?(r.claim?.couponCode?(isBn?`🎉 কুপন পেয়েছেন: ${r.claim.couponCode}`:`🎉 Coupon: ${r.claim.couponCode}`):(isBn?'🎁 আবেদন পাঠানো হয়েছে, এডমিন অনুমোদন করলেই জানাবো।':'🎁 Claim sent for admin approval.')):(r?.error||(isBn?'এখনো হয়নি, আর একটু হলেই পাবেন।':'Not yet — almost there.')));
-    load();
+    load(); return r;
+  };
+  const spinCfg=offers.find((o:any)=>o.type==='spin'); const spinPrizes:number[]=(spinCfg?.prizes&&spinCfg.prizes.length?spinCfg.prizes:[20,50,50,100]);
+  const doSpin=async()=>{
+    if(spinning||busy==='spin') return;
+    setSpinning(true); setSpinResult(null);
+    const r=await claim('spin');
+    if(!r?.ok){ setSpinning(false); return; }
+    const amount=r.claim?.rewardAmount;
+    let idx=spinPrizes.indexOf(amount); if(idx<0) idx=0;
+    const seg=360/spinPrizes.length;
+    const target=360*6 + (360-(idx*seg+seg/2));
+    setSpinDeg(d=>{ const base=Math.ceil(d/360)*360; return base+target; });
+    setTimeout(()=>{ setSpinning(false); setSpinResult(r.claim); },4200);
   };
   const togglePick=async(id:string)=>{
     const cur:string[]=data.giftPicks||[]; const next=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id].slice(0,6);
@@ -91,7 +103,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
               {o.rewardAmount||o.type==='spin'?` · ${isBn?`কুপন চলবে ${o.minOrder||500}৳+ অর্ডারে, মেয়াদ ${o.expiryDays||30} দিন`:`Coupon on ${o.minOrder||500}৳+ orders, valid ${o.expiryDays||30} days`}`:''}
               {' · '}{isBn?'এক ফোনে একবারই নেওয়া যাবে, লগইন লাগবে না':'Once per phone, no login needed'}
             </div>
-            <button disabled={isClaimed||busy===o.type} onClick={()=>claim(o.type)} className={`w-full py-2.5 rounded-full text-sm font-black cursor-pointer ${isClaimed?'bg-slate-200 text-slate-500':done?'bg-[#fb7701] text-white':'bg-orange-50 text-orange-700 border border-orange-200'}`}>
+            <button disabled={isClaimed||busy===o.type} onClick={()=>o.type==='spin'?setSpinOpen(true):claim(o.type)} className={`w-full py-2.5 rounded-full text-sm font-black cursor-pointer ${isClaimed?'bg-slate-200 text-slate-500':done?'bg-[#fb7701] text-white':'bg-orange-50 text-orange-700 border border-orange-200'}`}>
               {isClaimed?(isBn?'✓ নেওয়া হয়েছে':'✓ Claimed'):o.type==='spin'?(isBn?'🎡 স্পিন করুন':'🎡 Spin now'):done?(isBn?'🎁 পুরস্কার নিন':'🎁 Claim reward'):(isBn?'কত বাকি দেখুন':'See what is left')}
             </button>
           </div>
@@ -110,5 +122,23 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
         {(data.claims||[]).map((c:any)=><p key={c.id}>• {c.id} · {c.offerType} · {c.status}{c.couponCode?` · ${c.couponCode}`:''}{(c.giftTitles||[]).length?` · ${c.giftTitles.join(', ')}`:''}</p>)}
       </div>}
     </div>
+    {spinOpen&&<div className="fixed inset-0 z-[120] bg-black/70 flex items-center justify-center p-4" onClick={()=>{if(!spinning)setSpinOpen(false)}}>
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 w-full max-w-sm text-center shadow-2xl" onClick={e=>e.stopPropagation()}>
+        <div className="font-black text-lg">🎡 {isBn?'স্পিন করে কুপন জিতুন':'Spin & win a coupon'}</div>
+        <div className="text-xs text-slate-500 mt-1">{isBn?'লগইন ছাড়াই নেওয়া যাবে, এক ফোনে একবার':'No login needed, once per phone'}</div>
+        <div className="relative w-64 h-64 mx-auto my-4">
+          <div className="absolute left-1/2 -translate-x-1/2 -top-1 z-10 text-2xl">▼</div>
+          <div className="w-64 h-64 rounded-full border-8 border-amber-400 shadow-xl relative overflow-hidden" style={{transform:`rotate(${spinDeg}deg)`,transition:spinning?'transform 4.2s cubic-bezier(.12,.8,.08,1)':'none',background:`conic-gradient(${spinPrizes.map((_,i)=>`${['#fbbf24','#fff7ed','#fb7185','#a78bfa','#34d399','#60a5fa'][i%6]} ${i*360/spinPrizes.length}deg ${(i+1)*360/spinPrizes.length}deg`).join(',')})`}}>
+            {spinPrizes.map((amt,i)=>{const a=(i+0.5)*360/spinPrizes.length;return <div key={i} className="absolute left-1/2 top-1/2 font-black text-sm text-slate-800" style={{transform:`translate(-50%,-50%) rotate(${a}deg) translateY(-88px) rotate(${-a}deg)`}}>{amt}৳</div>})}
+          </div>
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-[#fb7701] text-white flex items-center justify-center font-black shadow-lg border-4 border-white">{spinning?'…':'GO'}</div>
+        </div>
+        {spinResult?<div className="space-y-2"><div className="font-black text-emerald-600">🎉 {isBn?`আপনি ${spinResult.rewardAmount}৳ কুপন জিতেছেন!`:`You won a ${spinResult.rewardAmount}৳ coupon!`}</div>
+          <button onClick={()=>copy(spinResult.couponCode)} className="w-full py-3 rounded-full bg-emerald-50 border-2 border-dashed border-emerald-400 font-black cursor-pointer">{spinResult.couponCode} · {isBn?'কপি করুন':'Copy'}</button>
+          <button onClick={()=>setSpinOpen(false)} className="w-full py-2.5 rounded-full bg-[#fb7701] text-white font-black cursor-pointer">{isBn?'ঠিক আছে':'Done'}</button></div>
+        :<div className="flex gap-2"><button disabled={spinning} onClick={doSpin} className="flex-1 py-3 rounded-full bg-[#fb7701] text-white font-black cursor-pointer disabled:opacity-60">{spinning?(isBn?'ঘুরছে…':'Spinning…'):(isBn?'🎡 স্পিন করুন':'🎡 Spin now')}</button>
+          <button disabled={spinning} onClick={()=>setSpinOpen(false)} className="px-5 py-3 rounded-full bg-slate-100 font-black cursor-pointer disabled:opacity-60">{isBn?'পরে':'Later'}</button></div>}
+      </div>
+    </div>}
   </div>;
 };
