@@ -25,7 +25,9 @@ import {
   Order,
   SupportAgentConfig,
   SupportChatMessage,
-  User
+  User,
+  Product,
+  RefundClaim
 } from '../types';
 import { SupportedLanguage, LANGUAGES, formatMoney, resolveBaseLang, t, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT, getLocalizedStoredProductTitle } from '../utils/i18n';
 import { sendSupportAiMessage, updateSupportConfig } from '../utils/realtimeClient';
@@ -38,11 +40,13 @@ interface SupportCenterModalProps {
   currentUser: User | null;
   isAdmin: boolean;
   orders: Order[];
+  products?: Product[];
+  refundClaims?: RefundClaim[];
   walletBalance: number;
   supportConfig: SupportAgentConfig;
   onConfigUpdated?: (cfg: SupportAgentConfig) => void;
   onOpenOrders?: () => void;
-  onOpenRefundCenter?: () => void;
+  onOpenRefundCenter?: (orderId?: string) => void;
   onOpenDeliveryGuarantee?: () => void;
   onOpenWallet?: () => void;
   onOpenLogin?: () => void;
@@ -57,6 +61,8 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   currentUser,
   isAdmin,
   orders,
+  products = [],
+  refundClaims = [],
   walletBalance,
   supportConfig,
   onConfigUpdated,
@@ -70,6 +76,7 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
   language = 'en'
 }) => {
   // Support opens in English the first time; the chosen language is remembered.
+  const [refundDetailId, setRefundDetailId] = useState<string | null>(null);
   const [supportLang, setSupportLang] = useState<string>(() => {
     try { return getSavedLanguage(); } catch { return 'en'; }
   });
@@ -185,16 +192,20 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
 
   if (!isOpen) return null;
 
+  const phoneTail = (v?: string) => (v || '').replace(/\D/g, '').slice(-10);
+  const claimFor = (o: Order) => refundClaims.find((c) => c.orderId === o.id);
   const myOrders = orders
     .filter((o) => {
       if (!currentUser) return false;
-      return (
-        o.customerId === currentUser.id ||
-        o.customerPhone === currentUser.identifier ||
-        o.customerName === currentUser.name
-      );
+      if (isAdmin || currentUser.role === 'admin') return true;
+      if (currentUser.role === 'agent') return o.sellerId === currentUser.id || (o.items || []).some((i) => i.sellerId === currentUser.id);
+      return o.customerId === currentUser.id || (!!phoneTail(currentUser.identifier) && phoneTail(o.customerPhone) === phoneTail(currentUser.identifier));
     })
-    .slice(0, 5);
+    .sort((a, b) => {
+      const rank = (o: Order) => claimFor(o) || o.status === 'cancelled' ? 1 : o.status === 'delivered' ? 0 : 2;
+      return rank(a) - rank(b) || String(b.createdAt).localeCompare(String(a.createdAt));
+    })
+    .slice(0, 12);
 
   const handleSend = async (customText?: string) => {
     const query = (customText ?? inputText).trim();
@@ -686,31 +697,44 @@ export const SupportCenterModal: React.FC<SupportCenterModalProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-2.5">
-                        {myOrders.map((o) => (
-                          <div key={o.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        {myOrders.map((o, idx) => { const claim = claimFor(o); const section = claim || o.status === 'cancelled' ? 'refunded' : o.status === 'delivered' ? 'delivered' : 'other'; const prev = idx > 0 ? (claimFor(myOrders[idx - 1]) || myOrders[idx - 1].status === 'cancelled' ? 'refunded' : myOrders[idx - 1].status === 'delivered' ? 'delivered' : 'other') : ''; const prod = products.find((p) => p.id === o.productId || p.title === o.productTitle || p.titleEn === o.productTitle); return (
+                          <React.Fragment key={o.id}>
+                          {section !== prev && <p className="text-[12px] font-black pt-1">{section === 'delivered' ? (isBn ? '✓ ডেলিভার্ড' : '✓ Delivered') : section === 'refunded' ? (isBn ? '↩ রিফান্ডেড / রিটার্ন' : '↩ Refunded / Returns') : (isBn ? 'চলমান অর্ডার' : 'Ongoing orders')}</p>}
+                          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
                             <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800">
                               <span className={`px-2.5 py-1 rounded-md text-[11px] font-black text-white ${o.status === 'delivered' ? 'bg-[#0a8a3c]' : o.status === 'cancelled' ? 'bg-slate-500' : 'bg-[#fb7701]'}`}>
-                                {o.status === 'delivered' ? '✓ ' : ''}{statusLabel(o.status)}
+                                {claim ? (claim.status === 'approved' || claim.status === 'resolved' ? (isBn ? '↩ রিফান্ড হয়েছে' : '↩ Refunded') : claim.status === 'rejected' ? (isBn ? 'রিফান্ড বাতিল' : 'Refund rejected') : (isBn ? 'রিফান্ড অপেক্ষমাণ' : 'Refund pending')) : <>{o.status === 'delivered' ? '✓ ' : ''}{statusLabel(o.status)}</>}
                               </span>
                               <span className="ms-auto text-[11px] font-bold text-slate-500 truncate">
-                                {(o.items?.length || 1)} {S.items}: {formatMoney(o.totalAmount, supportLang)} · {new Date(o.createdAt).toLocaleDateString()}
+                                {(o.items?.reduce((n, i) => n + (i.quantity || 1), 0) || o.quantity || 1)} {S.items} · {isBn ? 'মোট' : 'Total'} {formatMoney(o.totalAmount, supportLang)}{claim ? ` · ${isBn ? 'রিফান্ড' : 'Refund'} ${formatMoney(claim.refundAmount || claim.requestedAmount, supportLang)}` : ''} · {new Date(o.createdAt).toLocaleDateString()}
                               </span>
                             </div>
                             <div className="p-3 flex items-center gap-3">
-                              <div className="w-11 h-11 rounded-xl bg-orange-50 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                                <Package className="w-5 h-5 text-[#fb7701]" />
+                              <div className="w-12 h-12 rounded-xl bg-orange-50 dark:bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                                {prod?.image ? <img src={prod.image} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : <Package className="w-5 h-5 text-[#fb7701]" />}
                               </div>
                               <div className="flex-1 min-w-0">
                                 <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{getLocalizedStoredProductTitle(o.productId, o.productTitle, supportLang as any)}</p>
                                 <p className="text-[11px] text-slate-500">#{o.id}</p>
                               </div>
                               <button type="button" onClick={() => void handleSend(`Order #${o.id} (${getLocalizedStoredProductTitle(o.productId, o.productTitle, supportLang as any)}) — I need help with this order.`)} className="px-3 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{S.helpOrder}</button>
-                              {onOpenRefundCenter && o.status !== 'cancelled' && (
-                                <button type="button" onClick={() => { onClose(); onOpenRefundCenter(); }} className="px-3 py-2 rounded-full bg-orange-50 text-[#fb7701] text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{S.refund}</button>
+                              {claim || o.status === 'cancelled' ? (
+                                <button type="button" onClick={() => setRefundDetailId(refundDetailId === o.id ? null : o.id)} className="px-3 py-2 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{isBn ? 'রিফান্ড বিবরণ' : 'Refund details'}</button>
+                              ) : onOpenRefundCenter && (
+                                <button type="button" onClick={() => { onClose(); onOpenRefundCenter(o.id); }} className="px-3 py-2 rounded-full bg-orange-50 text-[#fb7701] text-[11px] font-black cursor-pointer shrink-0 active:scale-95">{isBn ? 'রিটার্ন/রিফান্ড' : 'Return/Refund'}</button>
                               )}
                             </div>
+                            {refundDetailId === o.id && (
+                              <div className="px-3 pb-3 text-[11px] space-y-1 bg-emerald-50 dark:bg-emerald-950/30">
+                                {claim ? <>
+                                  <p className="font-black">{isBn ? 'রিফান্ড বিবরণ' : 'Refund details'} · {claim.status}</p>
+                                  <p>{isBn ? 'দাম' : 'Price'} {formatMoney(claim.productPrice || o.productPrice || o.totalAmount, supportLang)} · {isBn ? '৩০% বাদ' : '30% deducted'} −{formatMoney(claim.deductionAmount || 0, supportLang)} · <b>{isBn ? 'রিফান্ড' : 'Refund'} {formatMoney(claim.refundAmount || claim.requestedAmount, supportLang)}</b></p>
+                                  <p className="text-slate-500">{claim.description}</p>
+                                </> : <p>{isBn ? 'এই অর্ডারে রিফান্ড আবেদন নেই। সমস্যা থাকলে Return/Refund চাপুন — অনুমোদনে দামের ৭০% ফেরত।' : 'No refund claim yet. Approved refund = 70% of price.'}</p>}
+                              </div>
+                            )}
                           </div>
-                        ))}
+                          </React.Fragment>); })}
                       </div>
                     )}
                   </div>

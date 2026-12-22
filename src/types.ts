@@ -225,6 +225,9 @@ export interface User {
   phone?: string;
   totpEnabled?: boolean;
   personalisedRecommendations?: boolean;
+  referralCode?: string;
+  referredByUserId?: string;
+  referralDisabled?: boolean;
   notes?: string;
   createdAt: string;
 }

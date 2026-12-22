@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Order, User, Product } from '../types';
+import { Order, User, Product, RefundClaim } from '../types';
 import {
   ArrowLeft,
   Search,
@@ -33,6 +33,8 @@ interface CustomerOrdersModalProps {
   myOrderIds?: string[];
   isAdmin?: boolean;
   onReorderProduct?: (productTitle: string) => void;
+  refundClaims?: RefundClaim[];
+  onOpenRefundCenter?: (orderId?: string) => void;
   onCancelOrder?: (orderId: string, reason?: string) => Promise<{ ok: boolean; error?: string }>;
   language?: SupportedLanguage;
 }
@@ -52,12 +54,15 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   isAdmin = false,
   onReorderProduct,
   onCancelOrder,
+  refundClaims = [],
+  onOpenRefundCenter,
   language = 'en'
 }) => {
   const [activeTab, setActiveTab] = useState<OrderTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<Order | null>(null);
   const [showRefundModal, setShowRefundModal] = useState<boolean>(false);
+  const [refundDetailOrder, setRefundDetailOrder] = useState<Order | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
@@ -67,6 +72,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
   // Phone back closes tracking/refund sheet first, not all of orders.
   useSubLayerBack(isOpen && !!selectedTrackingOrder, () => setSelectedTrackingOrder(null));
   useSubLayerBack(isOpen && showRefundModal, () => setShowRefundModal(false));
+  useSubLayerBack(isOpen && !!refundDetailOrder, () => setRefundDetailOrder(null));
 
   if (!isOpen) return null;
 
@@ -103,7 +109,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
     if (activeTab === 'processing' && ord.status !== 'pending') return false;
     if (activeTab === 'shipped' && ord.status !== 'confirmed') return false;
     if (activeTab === 'delivered' && ord.status !== 'delivered') return false;
-    if (activeTab === 'returns' && ord.status !== 'cancelled') return false;
+    if (activeTab === 'returns' && ord.status !== 'cancelled' && !refundClaims.some((c) => c.orderId === ord.id)) return false;
 
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
@@ -211,7 +217,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
             { id: 'processing' as OrderTab, bn: 'প্রসেসিং', ar: 'قيد المعالجة', en: 'Processing' },
             { id: 'shipped' as OrderTab, bn: 'শিপড', ar: 'تم الشحن', en: 'Shipped' },
             { id: 'delivered' as OrderTab, bn: 'ডেলিভার্ড', ar: 'تم التوصيل', en: 'Delivered' },
-            { id: 'returns' as OrderTab, bn: 'রিটার্ন/বাতিল', ar: 'المرتجعات', en: 'Returns' }
+            { id: 'returns' as OrderTab, bn: 'রিফান্ডেড/রিটার্ন', ar: 'المستردة/المرتجعات', en: 'Refunded/Returns' }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -315,6 +321,7 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
               month: 'short',
               year: 'numeric'
             });
+            const claim = refundClaims.find((c) => c.orderId === ord.id);
             const matchedProduct = findMatchedProduct(ord);
             const displayProductTitle = matchedProduct
               ? getProductTitle(matchedProduct, language)
@@ -330,7 +337,13 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                 {/* Status Header */}
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-2.5">
                   <span className="text-xs sm:text-sm font-black text-slate-950 dark:text-white">
-                    {isDelivered
+                    {claim
+                      ? claim.status === 'approved' || claim.status === 'resolved'
+                        ? isBn ? `রিফান্ড হয়েছে • ${formatMoney(claim.refundAmount || claim.requestedAmount, language)}` : `Refunded • ${formatMoney(claim.refundAmount || claim.requestedAmount, language)}`
+                        : claim.status === 'rejected'
+                        ? isBn ? 'রিফান্ড আবেদন বাতিল হয়েছে' : 'Refund request rejected'
+                        : isBn ? 'রিফান্ড আবেদন অপেক্ষমাণ' : 'Refund requested • Pending'
+                      : isDelivered
                       ? isBn
                         ? `${formattedDate}-এ ডেলিভার্ড`
                         : isAr
@@ -495,6 +508,14 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                   </div>
                 )}
 
+                {claim && (
+                  <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 text-xs space-y-1">
+                    <p className="font-black text-emerald-800 dark:text-emerald-300">{isBn ? 'রিফান্ড বিবরণ' : 'Refund details'} · #{claim.orderId}</p>
+                    <p>{isBn ? 'পণ্যের দাম' : 'Product price'}: {formatMoney(claim.productPrice || ord.productPrice || ord.totalAmount, language)} · {isBn ? '৩০% বাদ' : '30% deducted'}: −{formatMoney(claim.deductionAmount || Math.round((claim.productPrice || ord.productPrice || 0) * 0.3), language)}</p>
+                    <p className="font-black">{isBn ? 'আপনি পাবেন/পেয়েছেন' : 'You receive'}: {formatMoney(claim.refundAmount || claim.requestedAmount, language)} · {claim.status}</p>
+                    <p className="text-slate-500">{new Date(claim.decidedAt || claim.createdAt).toLocaleDateString(dateLocale)}</p>
+                  </div>
+                )}
                 {/* Canceled Refund Detail */}
                 {isCanceled && (
                   <div className="bg-[#fffbf6] dark:bg-amber-950/20 border border-orange-200/80 dark:border-amber-900/40 rounded-xl p-3 space-y-2 text-xs">
@@ -550,10 +571,10 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
                   </button>
 
                   <button
-                    onClick={() => setShowRefundModal(true)}
+                    onClick={() => claim || isCanceled ? setRefundDetailOrder(ord) : onOpenRefundCenter ? onOpenRefundCenter(ord.id) : setShowRefundModal(true)}
                     className="px-3.5 py-1.5 text-xs font-bold rounded-full border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   >
-                    {isCanceled
+                    {claim || isCanceled
                       ? isBn
                         ? 'রিফান্ড বিবরণ'
                         : isAr
@@ -687,6 +708,22 @@ export const CustomerOrdersModal: React.FC<CustomerOrdersModalProps> = ({
         </div>
       )}
 
+      {refundDetailOrder && (() => { const c = refundClaims.find((x) => x.orderId === refundDetailOrder.id); const price = c?.productPrice || refundDetailOrder.productPrice || refundDetailOrder.totalAmount; const ded = c?.deductionAmount ?? Math.round(price * 0.3); const amt = c?.refundAmount ?? c?.requestedAmount ?? price - ded; return (
+        <div className="mp-modal-root fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[90dvh] overflow-y-auto">
+            <div className="flex justify-between items-center"><h3 className="font-black">{isBn ? 'রিফান্ড বিবরণ' : 'Refund details'}</h3><button onClick={() => setRefundDetailOrder(null)} className="p-2 cursor-pointer"><X className="w-5 h-5" /></button></div>
+            <p className="text-xs text-slate-500">#{refundDetailOrder.id} · {refundDetailOrder.productTitle}</p>
+            <div className="text-sm space-y-2 bg-slate-50 dark:bg-slate-800 rounded-2xl p-4">
+              <p className="flex justify-between"><span>{isBn ? 'পণ্যের দাম' : 'Product price'}</span><b>{formatMoney(price, language)}</b></p>
+              <p className="flex justify-between"><span>{isBn ? '৩০% বাদ' : '30% deducted'}</span><b>−{formatMoney(ded, language)}</b></p>
+              <p className="flex justify-between text-emerald-700 dark:text-emerald-300"><span>{isBn ? 'রিফান্ড পরিমাণ (৭০%)' : 'Refund amount (70%)'}</span><b>{formatMoney(amt, language)}</b></p>
+              <p className="flex justify-between"><span>{isBn ? 'অবস্থা' : 'Status'}</span><b>{c ? c.status : refundDetailOrder.status}</b></p>
+              {c && <p className="text-xs text-slate-500">{c.description}{c.adminNote ? ` · ${c.adminNote}` : ''}</p>}
+              {!c && <p className="text-xs">{isBn ? 'এই অর্ডারে এখনো রিফান্ড আবেদন নেই। সমস্যা থাকলে Return/Refund থেকে আবেদন করুন।' : 'No refund claim yet for this order.'}</p>}
+            </div>
+            {!c && onOpenRefundCenter && <button onClick={() => onOpenRefundCenter(refundDetailOrder.id)} className="w-full py-3 bg-[#fb7701] text-white font-black rounded-full cursor-pointer">{isBn ? 'রিটার্ন/রিফান্ড আবেদন' : 'Return/Refund'}</button>}
+          </div>
+        </div>); })()}
       {/* Refund Details Modal */}
       {showRefundModal && (
         <div className="mp-modal-root fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">

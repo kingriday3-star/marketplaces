@@ -45,6 +45,7 @@ interface TemuYouViewProps {
   onOpenDownload?: () => void;
   onOpenWallet?: () => void;
   onOpenSupportCenter?: () => void;
+  onOpenReferral?: () => void;
   onClaimFreeGift?: () => Promise<boolean>;
   walletBalance?: number;
   freeGiftClaimed?: boolean;
@@ -73,6 +74,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
   onOpenDownload,
   onOpenWallet,
   onOpenSupportCenter,
+  onOpenReferral,
   onClaimFreeGift,
   walletBalance = 0,
   freeGiftClaimed = false,
@@ -161,6 +163,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       { icon: ClipboardList, label: G.orders, action: onOpenLogin },
       { icon: MessageSquare, label: G.messages, action: onOpenLogin },
       { icon: Ticket, label: G.coupons, action: onOpenLogin },
+      { icon: Users, label: bn ? 'বন্ধু invite করুন' : 'Invite friends', action: onOpenLogin },
       { icon: Wallet, label: G.credit, action: onOpenLogin }
     ];
     const icons = [
@@ -437,6 +440,18 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
         <button
           type="button"
+          onClick={() => (onOpenReferral ? onOpenReferral() : onOpenMessages?.())}
+          className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <Users className="w-5 h-5 text-[#fb7701] stroke-[2.2]" />
+            <span className="text-sm font-extrabold">{baseLang === 'bn' ? 'বন্ধু invite করুন 🎁' : 'Invite friends 🎁'}</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenOrders}
           className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
@@ -667,7 +682,8 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
                 ? 'পরবর্তী যেকোনো পণ্য অর্ডারে আপনার স্পেশাল ফ্রি গিফট যুক্ত হয়ে যাবে।'
                 : 'Your free bonus gift will be automatically included with your next order!'}
             </p>
-            <button
+
+<button
               type="button"
               onClick={() => setShowGiftAlert(false)}
               className="w-full py-2.5 bg-[#fb7701] text-white font-bold text-xs rounded-xl shadow cursor-pointer"

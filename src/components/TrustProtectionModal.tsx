@@ -23,6 +23,7 @@ export type TrustProtectionTab = 'privacy' | 'refund' | 'delivery';
 interface TrustProtectionModalProps {
   isOpen: boolean;
   initialTab?: TrustProtectionTab;
+  initialOrderId?: string;
   onClose: () => void;
   currentUser: User | null;
   walletKey: string;
@@ -39,6 +40,7 @@ const PRIVACY_PREF_KEY = 'marketplaces_privacy_prefs_v1';
 export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
   isOpen,
   initialTab = 'privacy',
+  initialOrderId,
   onClose,
   currentUser,
   walletKey,
@@ -71,7 +73,8 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
 
   useEffect(() => {
     setActiveTab(initialTab);
-  }, [initialTab, isOpen]);
+    if (isOpen && initialOrderId) setOrderId(initialOrderId);
+  }, [initialTab, isOpen, initialOrderId]);
 
   useEffect(() => {
     if (currentUser?.type === 'phone' && !customerPhone) {
@@ -97,15 +100,12 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
   const isBn = baseLang === 'bn';
   const isAr = baseLang === 'ar';
 
+  const phoneTail = (v?: string) => (v || '').replace(/\D/g, '').slice(-10);
   const myOrders = orders.filter((o) => {
-    if (currentUser) {
-      return (
-        o.customerId === currentUser.id ||
-        o.customerPhone === currentUser.identifier ||
-        o.customerName === currentUser.name
-      );
-    }
-    return true;
+    if (!currentUser) return false;
+    if (currentUser.role === 'admin') return true;
+    if (currentUser.role === 'agent') return o.sellerId === currentUser.id || (o.items || []).some((i) => i.sellerId === currentUser.id);
+    return o.customerId === currentUser.id || (phoneTail(currentUser.identifier) && phoneTail(o.customerPhone) === phoneTail(currentUser.identifier));
   }).slice(0, 6);
 
   const myRefunds = refundClaims.filter(

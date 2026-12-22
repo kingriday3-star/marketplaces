@@ -46,6 +46,8 @@ import { TrustProtectionModal, TrustProtectionTab } from './components/TrustProt
 import { SupportCenterModal } from './components/SupportCenterModal';
 import { HelpArticlesModal } from './components/HelpArticlesModal';
 import { SafetyCenterModal } from './components/SafetyCenterModal';
+import { ReferralModal } from './components/ReferralModal';
+import { captureRefFromUrl } from './utils/referral';
 import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/auth';
 import { getCartItemKey } from './utils/checkout';
 import { parseDeepLinkFromLocation } from './utils/storeUrl';
@@ -404,6 +406,8 @@ export default function App() {
   const [isSupportCenterOpen, setIsSupportCenterOpen] = useState(false);
   const [isHelpArticlesOpen, setIsHelpArticlesOpen] = useState(false);
   const [isSafetyCenterOpen, setIsSafetyCenterOpen] = useState(false);
+  const [isReferralOpen, setIsReferralOpen] = useState(false);
+  useEffect(() => { captureRefFromUrl(); }, []);
   const [settingsInitialSubModal, setSettingsInitialSubModal] = useState<string | null>(null);
 
   const isAnyModalOpen =
@@ -428,6 +432,7 @@ export default function App() {
     trustModalState.isOpen ||
     isSupportCenterOpen ||
     isSafetyCenterOpen ||
+    isReferralOpen ||
     isHelpArticlesOpen;
 
   // Dispatcher to close a modal by key (called on popstate / back button)
@@ -499,6 +504,9 @@ export default function App() {
       case 'safety_center':
         setIsSafetyCenterOpen(false);
         break;
+      case 'referral_modal':
+        setIsReferralOpen(false);
+        break;
       case 'nav_tab':
         setActiveNavTab('home');
         break;
@@ -541,6 +549,7 @@ export default function App() {
     setTrustModalState((prev) => ({ ...prev, isOpen: false }));
     setIsSupportCenterOpen(false);
     setIsSafetyCenterOpen(false);
+    setIsReferralOpen(false);
     setIsHelpArticlesOpen(false);
     setAuthModalConfig((prev) => ({ ...prev, isOpen: false }));
     setProductModalState({ isOpen: false, product: null });
@@ -590,6 +599,7 @@ export default function App() {
       case 'support_center': setIsSupportCenterOpen(true); break;
       case 'help_articles': setIsHelpArticlesOpen(true); break;
       case 'safety_center': setIsSafetyCenterOpen(true); break;
+      case 'referral_modal': setIsReferralOpen(true); break;
     }
   }, [closeAllOverlays]);
 
@@ -633,6 +643,8 @@ export default function App() {
     popModal('messages_modal');
   };
 
+  const [refundOrderId, setRefundOrderId] = useState<string | undefined>(undefined);
+  const openRefundCenter = (orderId?: string) => { setRefundOrderId(orderId); openTrustTab('refund'); };
   const openTrustTab = (tab: TrustProtectionTab) => {
     closeAllOverlays();
     setTrustModalState({ isOpen: true, tab });
@@ -667,6 +679,14 @@ export default function App() {
   };
   const closeSafetyCenter = () => {
     popModal('safety_center');
+  };
+  const openReferral = () => {
+    closeAllOverlays();
+    setIsReferralOpen(true);
+    pushModal('referral_modal');
+  };
+  const closeReferral = () => {
+    popModal('referral_modal');
   };
   const openAccountSecurity = () => {
     closeAllOverlays();
@@ -1946,6 +1966,7 @@ export default function App() {
         onOpenDownload={openDownloadModal}
         onOpenWallet={() => openMessages('wallet')}
         onOpenSupportCenter={openSupportCenter}
+        onOpenReferral={openReferral}
         walletBalance={wallet?.balance || 0}
         wishlistCount={wishlistIds.length}
         wishlistIds={wishlistIds}
@@ -2207,6 +2228,8 @@ export default function App() {
             handleAddToCart(match);
           }
         }}
+        refundClaims={refundClaims}
+        onOpenRefundCenter={openRefundCenter}
         onCancelOrder={handleCustomerCancelOrder}
         language={language}
       />
@@ -2227,6 +2250,16 @@ export default function App() {
         onOpenOrders={openCustomerOrders}
         onOpenSupportCenter={openSupportCenter}
         onOpenTrustTab={openTrustTab}
+        onOpenReferral={openReferral}
+        currentUser={currentUser}
+        language={language}
+      />
+
+      <ReferralModal
+        isOpen={isReferralOpen}
+        onClose={closeReferral}
+        currentUser={currentUser}
+        onOpenLogin={() => { closeReferral(); openAuth('register', 'gmail'); }}
         language={language}
       />
 
@@ -2263,6 +2296,7 @@ export default function App() {
       <TrustProtectionModal
         isOpen={trustModalState.isOpen}
         initialTab={trustModalState.tab}
+        initialOrderId={refundOrderId}
         onClose={closeTrustTab}
         currentUser={currentUser}
         walletKey={walletKey}
@@ -2285,11 +2319,13 @@ export default function App() {
         currentUser={currentUser}
         isAdmin={isAdmin}
         orders={orders}
+        products={products}
+        refundClaims={refundClaims}
         walletBalance={wallet?.balance || 0}
         supportConfig={supportConfig}
         onConfigUpdated={(cfg) => setSupportConfig(cfg)}
         onOpenOrders={openCustomerOrders}
-        onOpenRefundCenter={() => openTrustTab('refund')}
+        onOpenRefundCenter={openRefundCenter}
         onOpenDeliveryGuarantee={() => openTrustTab('delivery')}
         onOpenWallet={() => openMessages('wallet')}
         onOpenLogin={() => { setPendingSupportAfterAuth(true); closeSupportCenter(); openAuth('login', 'gmail'); }}

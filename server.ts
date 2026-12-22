@@ -42,7 +42,17 @@ interface StoredUser extends User {
   totpEnabled?: boolean;
   recoveryCodeHashes?: string[];
   personalisedRecommendations?: boolean;
+  referralCode?: string;
+  referredByUserId?: string;
+  referralJoinedAt?: string;
+  referralDisabled?: boolean;
 }
+
+interface ReferralSettings { enabled: boolean; rewardAmount: number; minOrder: number; expiryDays: number; updatedAt: string }
+interface ReferralRecord { id: string; inviterUserId: string; inviterName: string; inviteeUserId: string; inviteeName: string; source: 'signup' | 'existing'; rewardAmount: number; createdAt: string }
+interface PersonalCoupon { id: string; code: string; userId: string; amount: number; minOrder: number; source: string; createdAt: string; expiresAt: string; usedAt?: string; usedOrderId?: string }
+interface UserNotification { id: string; userId: string; category: 'promotions' | 'orders' | 'credit'; titleBn: string; titleEn: string; bodyBn: string; bodyEn: string; refId?: string; createdAt: string; readAt?: string }
+function defaultReferralSettings(): ReferralSettings { return { enabled: true, rewardAmount: 50, minOrder: 500, expiryDays: 30, updatedAt: new Date().toISOString() }; }
 
 interface OtpRecord {
   target: string; // normalized email or phone
@@ -71,6 +81,10 @@ interface StoreState {
   privacyRequests: Array<{ id: string; type: string; details: string; userId: string; customerName: string; createdAt: string }>;
   loginActivity: Array<{ id: string; userId: string; identifier: string; success: boolean; device: string; createdAt: string }>;
   articleFeedback: Record<string, { yes: number; no: number }>;
+  referralSettings: ReferralSettings;
+  referrals: ReferralRecord[];
+  personalCoupons: PersonalCoupon[];
+  userNotifications: UserNotification[];
 }
 
 function defaultSupportConfig(): SupportAgentConfig {
@@ -399,8 +413,9 @@ function walletAccessOk(req: Request, walletKey: string): boolean {
 function computeServerOrderPricing(
   subtotal: number,
   district: string,
-  couponCode?: string
-): { deliveryCharge: number; couponDiscount: number; normalizedCoupon?: string } {
+  couponCode?: string,
+  couponUser?: StoredUser | null
+): { deliveryCharge: number; couponDiscount: number; normalizedCoupon?: string; personalCouponId?: string; personalCouponError?: string } {
   const cleanSubtotal = Math.max(0, Math.round(Number(subtotal || 0)));
   const cleanDistrict = (district || '').trim();
   const baseFee = cleanDistrict.includes('ঢাকার ভিতরে')
@@ -424,11 +439,22 @@ function computeServerOrderPricing(
     freeShipByCoupon = true;
     normalizedCoupon = code;
   }
+  let personalCouponId: string | undefined;
+  let personalCouponError: string | undefined;
+  if (code.startsWith('REF-')) {
+    const pc = (store.personalCoupons || []).find((c) => c.code === code);
+    if (!couponUser) personalCouponError = 'এই কুপন ব্যবহার করতে আগে লগইন করুন। / Please log in to use this coupon.';
+    else if (!pc || pc.userId !== couponUser.id) personalCouponError = 'এই কুপনটি আপনার অ্যাকাউন্টের নয় বা সঠিক নয়। / This coupon is not valid for your account.';
+    else if (pc.usedAt) personalCouponError = 'এই কুপনটি আগেই ব্যবহার করা হয়েছে। / This coupon was already used.';
+    else if (new Date(pc.expiresAt).getTime() < Date.now()) personalCouponError = 'এই কুপনের মেয়াদ শেষ হয়ে গেছে। / This coupon has expired.';
+    else if (cleanSubtotal < pc.minOrder) personalCouponError = `এই কুপনের জন্য কমপক্ষে ${pc.minOrder}৳ অর্ডার লাগবে। / Minimum ${pc.minOrder}৳ order needed for this coupon.`;
+    else { couponDiscount = Math.min(pc.amount, cleanSubtotal); normalizedCoupon = code; personalCouponId = pc.id; }
+  }
 
   const deliveryCharge =
     cleanSubtotal <= 0 || cleanSubtotal >= 1500 || freeShipByCoupon ? 0 : baseFee;
 
-  return { deliveryCharge, couponDiscount, normalizedCoupon };
+  return { deliveryCharge, couponDiscount, normalizedCoupon, personalCouponId, personalCouponError };
 }
 
 function maskTarget(raw: string, type: 'email' | 'phone'): string {
@@ -481,7 +507,11 @@ function defaultStore(): StoreState {
     safetyReports: [],
     privacyRequests: [],
     loginActivity: [],
-    articleFeedback: {}
+    articleFeedback: {},
+    referralSettings: defaultReferralSettings(),
+    referrals: [],
+    personalCoupons: [],
+    userNotifications: []
   };
 }
 
@@ -538,7 +568,11 @@ function loadStore(): StoreState {
         safetyReports: Array.isArray((parsed as any).safetyReports) ? (parsed as any).safetyReports.slice(0, 1000) : [],
         privacyRequests: Array.isArray((parsed as any).privacyRequests) ? (parsed as any).privacyRequests.slice(0, 1000) : [],
         loginActivity: Array.isArray((parsed as any).loginActivity) ? (parsed as any).loginActivity.slice(0, 5000) : [],
-        articleFeedback: (parsed as any).articleFeedback && typeof (parsed as any).articleFeedback === 'object' ? (parsed as any).articleFeedback : {}
+        articleFeedback: (parsed as any).articleFeedback && typeof (parsed as any).articleFeedback === 'object' ? (parsed as any).articleFeedback : {},
+        referralSettings: { ...defaultReferralSettings(), ...(((parsed as any).referralSettings && typeof (parsed as any).referralSettings === 'object') ? (parsed as any).referralSettings : {}) },
+        referrals: Array.isArray((parsed as any).referrals) ? (parsed as any).referrals.slice(0, 10000) : [],
+        personalCoupons: Array.isArray((parsed as any).personalCoupons) ? (parsed as any).personalCoupons.slice(0, 20000) : [],
+        userNotifications: Array.isArray((parsed as any).userNotifications) ? (parsed as any).userNotifications.slice(0, 20000) : []
       };
     }
   } catch (err) {
@@ -561,6 +595,61 @@ function saveStore(state: StoreState) {
 }
 
 let store: StoreState = loadStore();
+
+// --- Referral / personal coupons / Messages notifications ---
+function notifyUser(userId: string | undefined, category: UserNotification['category'], titleBn: string, titleEn: string, bodyBn: string, bodyEn: string, refId?: string) {
+  if (!userId) return;
+  store.userNotifications = [{ id: `NTF-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`, userId, category, titleBn, titleEn, bodyBn, bodyEn, refId, createdAt: new Date().toISOString() }, ...(store.userNotifications || [])].slice(0, 20000);
+}
+function ensureReferralCode(u: StoredUser): string {
+  if (u.referralCode) return u.referralCode;
+  let code = '';
+  do { code = `MP${crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 6)}`; }
+  while (store.users.some((x) => x.referralCode === code));
+  u.referralCode = code;
+  return code;
+}
+function issuePersonalCoupon(u: StoredUser, source: string): PersonalCoupon {
+  const st = store.referralSettings;
+  let code = '';
+  do { code = `REF-${crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 8)}`; }
+  while ((store.personalCoupons || []).some((c) => c.code === code));
+  const pc: PersonalCoupon = { id: `PC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`, code, userId: u.id, amount: st.rewardAmount, minOrder: st.minOrder, source, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + st.expiryDays * 86400000).toISOString() };
+  store.personalCoupons = [pc, ...(store.personalCoupons || [])];
+  notifyUser(u.id, 'credit', 'কুপন ক্রেডিট পেয়েছেন', 'Coupon credit received',
+    `আপনি ${pc.amount}৳ ছাড়ের কুপন পেয়েছেন: ${pc.code} (কমপক্ষে ${pc.minOrder}৳ অর্ডারে, মেয়াদ ${st.expiryDays} দিন)। চেকআউটে কোডটি বসান।`,
+    `You received a ${pc.amount}৳ off coupon: ${pc.code} (min ${pc.minOrder}৳ order, valid ${st.expiryDays} days). Enter it at checkout.`, pc.code);
+  return pc;
+}
+function applyReferral(inviter: StoredUser, invitee: StoredUser, source: 'signup' | 'existing'): { ok: boolean; error?: string; inviterCoupon?: PersonalCoupon; inviteeCoupon?: PersonalCoupon } {
+  const st = store.referralSettings;
+  if (!st.enabled) return { ok: false, error: 'Referral offer is currently off. / রেফারেল অফার এখন বন্ধ আছে।' };
+  if (inviter.id === invitee.id) return { ok: false, error: 'নিজের কোড নিজে ব্যবহার করা যাবে না। / You cannot use your own code.' };
+  if (inviter.referralDisabled || invitee.referralDisabled) return { ok: false, error: 'এই অ্যাকাউন্টে রেফারেল বন্ধ করা আছে। / Referral is disabled for this account.' };
+  if (invitee.referredByUserId) return { ok: false, error: 'আপনি আগেই রেফারেল অফারে যোগ দিয়েছেন। একবারই যোগ দেওয়া যায়। / You already joined the referral offer once.' };
+  if ((store.referrals || []).some((r) => r.inviterUserId === inviter.id && r.inviteeUserId === invitee.id)) return { ok: false, error: 'এই জুটির জন্য আগেই পুরস্কার দেওয়া হয়েছে। / Reward already given for this pair.' };
+  if (inviter.identifier.trim().toLowerCase() === invitee.identifier.trim().toLowerCase()) return { ok: false, error: 'একই অ্যাকাউন্টে রেফারেল চলবে না। / Same account cannot refer itself.' };
+  invitee.referredByUserId = inviter.id;
+  invitee.referralJoinedAt = new Date().toISOString();
+  ensureReferralCode(inviter); ensureReferralCode(invitee);
+  const rec: ReferralRecord = { id: `REFREC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`, inviterUserId: inviter.id, inviterName: inviter.name, inviteeUserId: invitee.id, inviteeName: invitee.name, source, rewardAmount: st.rewardAmount, createdAt: new Date().toISOString() };
+  store.referrals = [rec, ...(store.referrals || [])];
+  const inviterCoupon = issuePersonalCoupon(inviter, 'referral_inviter');
+  const inviteeCoupon = issuePersonalCoupon(invitee, 'referral_invitee');
+  notifyUser(inviter.id, 'promotions', 'বন্ধু যোগ দিয়েছে 🎉', 'Your friend joined 🎉',
+    `${invitee.name} আপনার invite দিয়ে যোগ দিয়েছে। আপনি ${st.rewardAmount}৳ ছাড়ের কুপন পেয়েছেন: ${inviterCoupon.code}`,
+    `${invitee.name} joined with your invite. You got a ${st.rewardAmount}৳ off coupon: ${inviterCoupon.code}`, rec.id);
+  notifyUser(invitee.id, 'promotions', 'রেফারেল অফারে স্বাগতম 🎉', 'Welcome to the referral offer 🎉',
+    `আপনি ${inviter.name}-এর invite দিয়ে যোগ দিয়েছেন। আপনার কুপন: ${inviteeCoupon.code} (${st.rewardAmount}৳ ছাড়)`,
+    `You joined with ${inviter.name}'s invite. Your coupon: ${inviteeCoupon.code} (${st.rewardAmount}৳ off)`, rec.id);
+  audit('referral_joined', `user:${invitee.identifier}`, `রেফারেল: ${inviter.name} → ${invitee.name} (${source}), দুজনেই ${st.rewardAmount}৳ কুপন`);
+  return { ok: true, inviterCoupon, inviteeCoupon };
+}
+function restorePersonalCouponForOrder(order: Order) {
+  if (!order.couponCode || !order.couponCode.startsWith('REF-')) return;
+  const pc = (store.personalCoupons || []).find((c) => c.code === order.couponCode && c.usedOrderId === order.id);
+  if (pc) { pc.usedAt = undefined; pc.usedOrderId = undefined; }
+}
 
 function audit(type: string, actor: string, summary: string, orderId?: string, customerPhone?: string) {
   store.auditLog = [
@@ -1295,7 +1384,9 @@ async function startServer() {
     }
 
     const subtotal = Math.max(0, Math.round(authoritativeSubtotal));
-    const pricing = computeServerOrderPricing(subtotal, incoming.district, incoming.couponCode);
+    const orderSessionUser = sessionDbUser(req);
+    const pricing = computeServerOrderPricing(subtotal, incoming.district, incoming.couponCode, orderSessionUser);
+    if (pricing.personalCouponError) { res.status(400).json({ error: pricing.personalCouponError }); return; }
     const serverDelivery = pricing.deliveryCharge;
     const serverDiscount = pricing.couponDiscount;
     const rawTotalBeforeCredit = Math.max(0, subtotal - serverDiscount + serverDelivery);
@@ -1434,8 +1525,18 @@ async function startServer() {
         }
       }
 
+      if (pricing.personalCouponId) {
+        const pc = (store.personalCoupons || []).find((c) => c.id === pricing.personalCouponId);
+        if (pc && !pc.usedAt) { pc.usedAt = new Date().toISOString(); pc.usedOrderId = order.id; }
+      }
       const stockChanged = adjustStockForOrder(order, 'decrement');
       store.orders = [order, ...store.orders];
+      notifyUser(order.customerId, 'orders', 'অর্ডার পেয়েছি 📦', 'Order received 📦',
+        `আপনার অর্ডার #${order.id} পেয়েছি। মোট ${order.totalAmount}৳, পেমেন্ট: ${order.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : order.paymentMethod}। অবস্থা বদলালে এখানে জানাবো।`,
+        `We received your order #${order.id}. Total ${order.totalAmount}৳, payment: ${order.paymentMethod === 'cod' ? 'Cash on Delivery' : order.paymentMethod}. Updates will appear here.`, order.id);
+      if (order.creditUsed && order.creditUsed > 0) notifyUser(order.customerId, 'credit', 'ক্রেডিট ব্যবহার হয়েছে', 'Credit applied',
+        `অর্ডার #${order.id}-এ ${order.creditUsed}৳ ক্রেডিট ব্যবহার হয়েছে।`,
+        `${order.creditUsed}৳ credit was applied to order #${order.id}.`, order.id);
       audit('order_placed', sessionUser ? `${sessionUser.role}:${sessionUser.identifier}` : `customer:${order.customerPhone}`,
         `অর্ডার ${order.id} — ${order.productTitle} — মোট ${order.totalAmount}৳ — ${order.paymentMethod}`, order.id, order.customerPhone);
       saveStore(store);
@@ -1489,6 +1590,10 @@ async function startServer() {
     };
 
     store.orders = store.orders.map((o) => (o.id === id ? cancelledOrder : o));
+    restorePersonalCouponForOrder(cancelledOrder);
+    notifyUser(cancelledOrder.customerId, 'orders', 'অর্ডার বাতিল হয়েছে', 'Order cancelled',
+      `আপনার অর্ডার #${id} বাতিল হয়েছে।${cancelledOrder.couponCode?.startsWith('REF-') ? ' আপনার রেফারেল কুপনটি আবার ব্যবহার করা যাবে।' : ''}`,
+      `Your order #${id} was cancelled.${cancelledOrder.couponCode?.startsWith('REF-') ? ' Your referral coupon can be used again.' : ''}`, id);
     const stockRestored = adjustStockForOrder(cancelledOrder, 'restore');
     audit('order_cancelled', isAdminSession ? 'admin' : `customer:${target.customerPhone}`,
       `অর্ডার ${id} বাতিল — ${cancelledOrder.cancelReason || ''}`, id, target.customerPhone);
@@ -1564,6 +1669,14 @@ async function startServer() {
       stockChanged = adjustStockForOrder(nextRef, 'decrement');
     }
 
+    if (prevRef.status !== nextRef.status) {
+      if (nextRef.status === 'cancelled') restorePersonalCouponForOrder(nextRef);
+      const stBn = ({ pending: 'অপেক্ষমাণ', confirmed: 'নিশ্চিত হয়েছে', delivered: 'ডেলিভারি হয়ে গেছে', cancelled: 'বাতিল হয়েছে' } as Record<string,string>)[nextRef.status] || nextRef.status;
+      const stEn = ({ pending: 'Pending', confirmed: 'Confirmed', delivered: 'Delivered', cancelled: 'Cancelled' } as Record<string,string>)[nextRef.status] || nextRef.status;
+      notifyUser(nextRef.customerId, 'orders', `অর্ডার আপডেট: ${stBn}`, `Order update: ${stEn}`,
+        `আপনার অর্ডার #${nextRef.id} এখন: ${stBn}। মোট ${nextRef.totalAmount}৳।`,
+        `Your order #${nextRef.id} is now: ${stEn}. Total ${nextRef.totalAmount}৳.`, nextRef.id);
+    }
     audit('order_status', isAdminSession ? 'admin' : `agent:${getSessionUser(req)?.identifier || ''}`,
       `অর্ডার ${id}: ${prevRef.status} → ${nextRef.status}`, id, nextRef.customerPhone);
     saveStore(store);
@@ -2126,12 +2239,13 @@ async function startServer() {
   });
 
   app.post('/api/auth/register', (req: Request, res: Response) => {
-    const { name, identifier, password, channel, verificationToken } = req.body as {
+    const { name, identifier, password, channel, verificationToken, referralCode } = req.body as {
       name?: string;
       identifier?: string;
       password?: string;
       channel?: 'gmail' | 'phone';
       verificationToken?: string;
+      referralCode?: string;
     };
 
     if (!name || !name.trim() || !identifier || !password || password.length < 8) {
@@ -2174,13 +2288,20 @@ async function startServer() {
       passwordHash: hashPassword(password.trim())
     };
 
+    ensureReferralCode(newUser);
     store.users.push(newUser);
+    let referralResult: ReturnType<typeof applyReferral> | undefined;
+    const refCode = cleanStr(referralCode, 30).toUpperCase();
+    if (refCode) {
+      const inviter = store.users.find((u) => (u.referralCode || '').toUpperCase() === refCode);
+      referralResult = inviter ? applyReferral(inviter, newUser, 'signup') : { ok: false, error: 'রেফারেল কোডটি সঠিক নয়। / Referral code not found.' };
+    }
     saveStore(store);
     otpRecords.delete(key);
 
     const token = signAuthToken(newUser);
     setSessionCookie(req, res, token, newUser.role);
-    res.status(201).json({ ok: true, user: toPublicUser(newUser), token });
+    res.status(201).json({ ok: true, user: toPublicUser(newUser), token, referral: referralResult ? { ok: referralResult.ok, error: referralResult.error, coupon: referralResult.inviteeCoupon?.code } : undefined });
   });
 
   app.get('/api/auth/admin-status', (_req: Request, res: Response) => {
@@ -2635,7 +2756,10 @@ async function startServer() {
       createdAt: new Date().toISOString()
     });
     wallet.updatedAt = new Date().toISOString();
-
+    const walletUser = store.users.find((u) => u.identifier.trim().toLowerCase() === normalizeWalletKey(walletKey));
+    if (walletUser) notifyUser(walletUser.id, 'credit', numericAmount >= 0 ? 'ক্রেডিট যোগ হয়েছে' : 'ক্রেডিট কাটা হয়েছে', numericAmount >= 0 ? 'Credit added' : 'Credit deducted',
+      `আপনার ক্রেডিট ব্যালেন্সে ${Math.abs(numericAmount)}৳ ${numericAmount >= 0 ? 'যোগ' : 'কাটা'} হয়েছে। এখন ব্যালেন্স ${wallet.balance}৳।`,
+      `${Math.abs(numericAmount)}৳ was ${numericAmount >= 0 ? 'added to' : 'deducted from'} your credit balance. Balance now ${wallet.balance}৳.`);
     saveStore(store);
     broadcastSSE('wallet:updated', wallet);
     res.json({ ok: true, wallet });
@@ -2761,6 +2885,10 @@ async function startServer() {
         createdAt: new Date().toISOString()
       });
       wallet.updatedAt = new Date().toISOString();
+      const refundUser = store.users.find((u) => u.identifier.trim().toLowerCase() === normalizeWalletKey(claimRef.walletKey)) || store.users.find((u) => normalizePhone(u.identifier) === normalizePhone(claimRef.customerPhone || ''));
+      if (refundUser) notifyUser(refundUser.id, 'credit', 'রিফান্ড ক্রেডিট পেয়েছেন', 'Refund credit received',
+        `অর্ডার #${claimRef.orderId}-এর রিফান্ড ${creditNow}৳ আপনার ক্রেডিট ব্যালেন্সে যোগ হয়েছে।`,
+        `Refund of ${creditNow}৳ for order #${claimRef.orderId} was added to your credit balance.`, claimRef.orderId);
       broadcastSSE('wallet:updated', wallet);
     }
 
@@ -2856,6 +2984,88 @@ async function startServer() {
   });
 
   // --- SUPPORT CENTER AI AGENT API (Server-side @google/genai) ---
+
+  // --- REFERRAL / INVITE + MESSAGES NOTIFICATIONS ---
+  app.get('/api/notifications/me', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'login_required' }); return; }
+    const list = (store.userNotifications || []).filter((n) => n.userId === u.id).slice(0, 200);
+    res.json({ ok: true, notifications: list, unread: list.filter((n) => !n.readAt).length });
+  });
+  app.post('/api/notifications/read', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'login_required' }); return; }
+    const now = new Date().toISOString();
+    (store.userNotifications || []).forEach((n) => { if (n.userId === u.id && !n.readAt) n.readAt = now; });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+  app.get('/api/referral/me', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'login_required' }); return; }
+    const code = ensureReferralCode(u);
+    saveStore(store);
+    const invited = (store.referrals || []).filter((r) => r.inviterUserId === u.id);
+    const myCoupons = (store.personalCoupons || []).filter((c) => c.userId === u.id);
+    res.json({ ok: true, code, settings: store.referralSettings, invitedCount: invited.length,
+      rewardsEarned: myCoupons.filter((c) => c.source.startsWith('referral')).reduce((s2, c) => s2 + c.amount, 0),
+      joined: Boolean(u.referredByUserId), referralDisabled: Boolean(u.referralDisabled),
+      history: (store.referrals || []).filter((r) => r.inviterUserId === u.id || r.inviteeUserId === u.id).slice(0, 100),
+      coupons: myCoupons.slice(0, 100),
+      notifications: (store.userNotifications || []).filter((n) => n.userId === u.id).slice(0, 100) });
+  });
+  app.post('/api/referral/apply', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    if (!u) { res.status(401).json({ error: 'login_required' }); return; }
+    if (rateLimited(`referral:${u.id}:${clientIp(req)}`, 10, 60 * 60_000)) { tooMany(res); return; }
+    const code = cleanStr((req.body || {}).code, 30).toUpperCase();
+    if (!code) { res.status(400).json({ error: 'রেফারেল কোড লিখুন। / Enter a referral code.' }); return; }
+    const inviter = store.users.find((x) => (x.referralCode || '').toUpperCase() === code);
+    if (!inviter) { res.status(404).json({ error: 'রেফারেল কোডটি সঠিক নয়। / Referral code not found.' }); return; }
+    const result = applyReferral(inviter, u, 'existing');
+    if (!result.ok) { res.status(400).json({ error: result.error }); return; }
+    saveStore(store);
+    res.json({ ok: true, coupon: result.inviteeCoupon });
+  });
+  app.post('/api/referral/coupon/validate', (req: Request, res: Response) => {
+    const u = sessionDbUser(req);
+    const code = cleanStr((req.body || {}).code, 40).toUpperCase();
+    const subtotal = Math.max(0, Math.round(Number((req.body || {}).subtotal) || 0));
+    const pricing = computeServerOrderPricing(subtotal, cleanStr((req.body || {}).district, 100), code, u);
+    if (pricing.personalCouponError) { res.json({ ok: false, valid: false, error: pricing.personalCouponError }); return; }
+    res.json({ ok: true, valid: Boolean(pricing.personalCouponId), discount: pricing.couponDiscount, code: pricing.normalizedCoupon });
+  });
+  app.get('/api/admin/referral', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const coupons = store.personalCoupons || [];
+    res.json({ ok: true, settings: store.referralSettings, referrals: (store.referrals || []).slice(0, 500),
+      stats: { totalReferrals: (store.referrals || []).length, couponsGiven: coupons.length, couponsUsed: coupons.filter((c) => c.usedAt).length,
+        totalDiscountGiven: coupons.reduce((s2, c) => s2 + c.amount, 0), totalDiscountUsed: coupons.filter((c) => c.usedAt).reduce((s2, c) => s2 + c.amount, 0) },
+      users: store.users.filter((u) => u.role !== 'admin').map((u) => ({ id: u.id, name: u.name, identifier: u.identifier, referralCode: u.referralCode, referralDisabled: Boolean(u.referralDisabled),
+        invited: (store.referrals || []).filter((r) => r.inviterUserId === u.id).length })).slice(0, 500) });
+  });
+  app.put('/api/admin/referral/settings', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const b = req.body || {};
+    store.referralSettings = { enabled: b.enabled !== false,
+      rewardAmount: Math.round(cleanNum(b.rewardAmount, 0, 10000)) || 50,
+      minOrder: Math.round(cleanNum(b.minOrder, 0, 100000)),
+      expiryDays: Math.round(cleanNum(b.expiryDays, 1, 365)) || 30,
+      updatedAt: new Date().toISOString() };
+    audit('referral_settings', 'admin', `রেফারেল সেটিংস: ${store.referralSettings.enabled ? 'চালু' : 'বন্ধ'}, পুরস্কার ${store.referralSettings.rewardAmount}৳, কমপক্ষে ${store.referralSettings.minOrder}৳, মেয়াদ ${store.referralSettings.expiryDays} দিন`);
+    saveStore(store);
+    res.json({ ok: true, settings: store.referralSettings });
+  });
+  app.post('/api/admin/referral/users/:id/disable', (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+    const target = store.users.find((u) => u.id === req.params.id);
+    if (!target) { res.status(404).json({ error: 'User not found' }); return; }
+    target.referralDisabled = Boolean((req.body || {}).disabled);
+    audit('referral_disable', 'admin', `রেফারেল ${target.referralDisabled ? 'বন্ধ' : 'চালু'}: ${target.name} (${target.identifier})`);
+    saveStore(store);
+    res.json({ ok: true, userId: target.id, referralDisabled: target.referralDisabled });
+  });
+
   app.get('/api/support/config', (_req: Request, res: Response) => {
     res.json({ ok: true, supportConfig: store.supportConfig });
   });
@@ -3084,6 +3294,15 @@ async function startServer() {
         return replyLang === 'bn'
           ? `📦 আপনার সাম্প্রতিক অর্ডার (${myOrders.length}টি):\n${list}\nকোনো অর্ডারের বিস্তারিত জানতে অর্ডার নম্বর লিখুন।`
           : `📦 Your recent orders (${myOrders.length}):\n${list}\nWrite an order number for full details.`;
+      }
+      // Referral / invite
+      if (has('রেফারেল','referral','invite','ইনভাইট','বন্ধুকে','বন্ধু invite','refer')) {
+        const rs = store.referralSettings;
+        const myCode = ensureReferralCode(chatUser);
+        if (!rs.enabled) return replyLang === 'bn' ? 'রেফারেল অফার এখন বন্ধ আছে। চালু হলে প্রোফাইলে "বন্ধু invite" থেকে নিজের কোড ও লিংক পাবেন।' : 'The referral offer is currently off. When it is on, your code and link will be in Profile → Invite friends.';
+        return replyLang === 'bn'
+          ? `🎁 বন্ধু invite (রেফারেল):\n• আপনার কোড: ${myCode} — প্রোফাইল → "বন্ধু invite" থেকে লিংক share করুন।\n• নতুন বন্ধু আপনার লিংক/কোড দিয়ে signup করলে দুজনেই ${rs.rewardAmount}৳ ছাড়ের কুপন পাবেন (কমপক্ষে ${rs.minOrder}৳ অর্ডারে, মেয়াদ ${rs.expiryDays} দিন, একবার ব্যবহার)।\n• আগে থেকে অ্যাকাউন্ট থাকলে বন্ধু "বন্ধু invite" পেজে আপনার কোড বসিয়ে একবার যোগ দিতে পারবে।\n• নিজের কোড নিজে চলবে না, একই বন্ধুর জন্য একবারই পুরস্কার। ফ্রি gift নয়, শুধু কুপন।\n• পুরস্কারের খবর Messages → Promotions ও Credit balance-এ আসবে।`
+          : `🎁 Invite friends (referral):\n• Your code: ${myCode} — share your link from Profile → Invite friends.\n• When a new friend signs up with your link/code, you both get a ${rs.rewardAmount}৳ off coupon (min ${rs.minOrder}৳ order, valid ${rs.expiryDays} days, one-time use).\n• Existing users can enter your code once on the Invite friends page.\n• Your own code will not work for yourself; one reward per friend. Coupons only, no free gifts.\n• Reward notices appear in Messages → Promotions and Credit balance.`;
       }
       // Coupons
       if (has('কুপন','coupon','promo','প্রোমো')) {

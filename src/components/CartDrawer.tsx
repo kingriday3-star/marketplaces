@@ -19,6 +19,7 @@ import {
   isValidBangladeshPhone,
   normalizeBangladeshPhone
 } from '../utils/checkout';
+import { referralFetch } from '../utils/referral';
 import {
   X,
   ArrowLeft,
@@ -101,6 +102,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [couponError, setCouponError] = useState('');
+  const [personalCoupon, setPersonalCoupon] = useState<{ code: string; discount: number } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -137,7 +139,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     (sum, item) => sum + item.product.price * item.quantity,
     0
   );
-  const couponCheck = appliedCoupon ? evaluateCoupon(appliedCoupon, subtotal) : null;
+  const couponCheck = appliedCoupon
+    ? (personalCoupon && personalCoupon.code === appliedCoupon
+        ? { valid: true, code: appliedCoupon, discount: Math.min(personalCoupon.discount, subtotal), freeShipping: false, messageBn: `${appliedCoupon} প্রয়োগ হয়েছে`, messageEn: `${appliedCoupon} applied` }
+        : evaluateCoupon(appliedCoupon, subtotal))
+    : null;
   const couponDiscount = couponCheck && couponCheck.valid ? couponCheck.discount : 0;
   const deliveryCharge = subtotal > 0 ? calculateDeliveryCharge(selectedDistrict, subtotal, appliedCoupon) : 0;
   const rawTotal = subtotal > 0 ? Math.max(0, subtotal - couponDiscount + deliveryCharge) : 0;
@@ -155,13 +161,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     setTimeout(() => setCopiedPayNum(false), 1800);
   };
 
-  const handleApplyCoupon = (rawCode?: string) => {
+  const handleApplyCoupon = async (rawCode?: string) => {
     setCouponError('');
     const target = (rawCode !== undefined ? rawCode : couponInput).trim().toUpperCase();
     if (!target) {
       setAppliedCoupon('');
+      setPersonalCoupon(null);
       return;
     }
+    if (target.startsWith('REF-')) {
+      const r = await referralFetch('/api/referral/coupon/validate', { method: 'POST', body: JSON.stringify({ code: target, subtotal, district: selectedDistrict }) });
+      if (!r.valid) { setCouponError(r.error || (isBn ? 'কুপনটি চলবে না' : 'Coupon not valid')); return; }
+      setPersonalCoupon({ code: target, discount: Number(r.discount) || 0 });
+      setCouponInput(target);
+      setAppliedCoupon(target);
+      return;
+    }
+    setPersonalCoupon(null);
     const res = evaluateCoupon(target, subtotal);
     if (!res.valid) {
       setCouponError(isBn ? res.messageBn : res.messageEn);

@@ -23,6 +23,7 @@ export type ModalKey =
   | 'support_center'
   | 'help_articles'
   | 'safety_center'
+  | 'referral_modal'
   | 'nav_tab';
 
 export type NavTabKey = 'home' | 'categories' | 'you' | 'cart';

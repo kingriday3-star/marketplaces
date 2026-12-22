@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Product, WalletAccount } from '../types';
+import { Product, User, WalletAccount } from '../types';
+import { referralFetch, UserNotification } from '../utils/referral';
 import {
   ArrowLeft,
   MessageSquare,
@@ -26,7 +27,7 @@ import { ProductGridCard } from './ProductGridCard';
 import { claimPromoCredit } from '../utils/realtimeClient';
 import { PUBLIC_COUPONS } from '../utils/checkout';
 
-export type MessagesSubSection = 'inbox' | 'promotions' | 'wallet';
+export type MessagesSubSection = 'inbox' | 'promotions' | 'orders' | 'wallet';
 
 interface TemuMessagesModalProps {
   isOpen: boolean;
@@ -43,6 +44,8 @@ interface TemuMessagesModalProps {
   onOpenOrders?: () => void;
   onOpenSupportCenter?: () => void;
   onOpenTrustTab?: (tab: 'privacy' | 'refund' | 'delivery') => void;
+  onOpenReferral?: () => void;
+  currentUser?: User | null;
   language?: SupportedLanguage;
 }
 
@@ -61,6 +64,8 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   onOpenOrders,
   onOpenSupportCenter,
   onOpenTrustTab,
+  onOpenReferral,
+  currentUser,
   language = 'en'
 }) => {
   const [section, setSection] = useState<MessagesSubSection>(initialSection);
@@ -70,6 +75,30 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [claimingPromoId, setClaimingPromoId] = useState<string | null>(null);
   const [copiedCoupon, setCopiedCoupon] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  useEffect(() => {
+    if (!isOpen || !currentUser) { setNotifications([]); return; }
+    referralFetch('/api/notifications/me').then((r) => { if (r.ok) setNotifications(r.notifications || []); }).catch(() => {});
+  }, [isOpen, currentUser?.id]);
+  const notifBy = (cat: UserNotification['category']) => notifications.filter((n) => n.category === cat);
+  const latestNotif = (cat: UserNotification['category']) => notifBy(cat)[0];
+  const renderNotifs = (cat: UserNotification['category']) => {
+    const list = notifBy(cat);
+    if (!list.length) return null;
+    return (
+      <div className="space-y-2">
+        {list.slice(0, 20).map((n) => (
+          <div key={n.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-black">{isBn ? n.titleBn : n.titleEn}</div>
+              <div className="text-[10px] text-slate-400 shrink-0">{new Date(n.createdAt).toLocaleString(isBn ? 'bn-BD' : 'en-GB')}</div>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">{isBn ? n.bodyBn : n.bodyEn}</p>
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -157,7 +186,9 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
             </div>
           ) : (
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              {section === 'promotions'
+              {section === 'orders'
+                ? isBn ? 'অর্ডার ও শিপিং' : 'Orders & Shipping'
+                : section === 'promotions'
                 ? isBn
                   ? 'প্রমোশন ও ডিসকাউন্ট পণ্য'
                   : isAr
@@ -184,15 +215,16 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
           ) : (
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                referralFetch('/api/notifications/read', { method: 'POST', body: '{}' }).then(() => setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt || new Date().toISOString() })))).catch(() => {});
                 showToast(
                   isBn
                     ? 'সকল মেসেজ পঠিত হিসেবে চিহ্নিত করা হয়েছে।'
                     : isAr
                     ? 'تم تحديد جميع الإشعارات كمقروءة.'
                     : 'All notifications marked as read.'
-                )
-              }
+                );
+              }}
               className="min-w-[44px] min-h-[44px] -mr-1 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full flex items-center justify-center transition-colors cursor-pointer"
               title="Mark all read"
             >
@@ -262,7 +294,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
-                      {isBn ? 'কুপন: WELCOME10 • MEGA100 • FREESHIP' : 'Coupons: WELCOME10 • MEGA100 • FREESHIP'}</div>
+                      {latestNotif('promotions') ? (isBn ? latestNotif('promotions')!.titleBn : latestNotif('promotions')!.titleEn) : (isBn ? 'কুপন: WELCOME10 • MEGA100 • FREESHIP' : 'Coupons: WELCOME10 • MEGA100 • FREESHIP')}</div>
                   </div>
                 </div>
 
@@ -278,9 +310,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
 
               {/* Orders & Shipping Item */}
               <div
-                onClick={() => {
-                  if (onOpenOrders) onOpenOrders();
-                }}
+                onClick={() => setSection('orders')}
                 className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -292,11 +322,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                       {isBn ? 'অর্ডার ও শিপিং আপডেট' : isAr ? 'الطلبات والشحن' : 'Orders & Shipping'}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
-                      {isBn
-                        ? 'আপনার অর্ডার লাইভ ট্র্যাক করুন'
-                        : isAr
-                        ? 'تتبع شحناتك مباشرة'
-                        : 'Tap to track your live order shipments'}
+                      {latestNotif('orders') ? (isBn ? latestNotif('orders')!.titleBn : latestNotif('orders')!.titleEn) : (isBn ? 'আপনার অর্ডার লাইভ ট্র্যাক করুন' : 'Tap to track your live order shipments')}
                     </div>
                   </div>
                 </div>
@@ -323,11 +349,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
-                      {isBn
-                        ? 'সুরক্ষিত ওয়ালেট, রিফান্ড ও ডিসকাউন্ট ক্রেডিট'
-                        : isAr
-                        ? 'حماية الاسترداد والمحفظة'
-                        : 'Wallet & refund balance'}
+                      {latestNotif('credit') ? (isBn ? latestNotif('credit')!.titleBn : latestNotif('credit')!.titleEn) : (isBn ? 'সুরক্ষিত ওয়ালেট, রিফান্ড ও ডিসকাউন্ট ক্রেডিট' : 'Wallet & refund balance')}
                     </div>
                   </div>
                 </div>
@@ -436,6 +458,11 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
         {/* SUB-SECTION 1: PROMOTIONS PRODUCTS & BONUS SHOWCASE */}
         {section === 'promotions' && (
           <div className="p-3 sm:p-4 space-y-4">
+            {renderNotifs('promotions')}
+            <button type="button" onClick={() => onOpenReferral?.()} className="w-full text-left rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 shadow-md cursor-pointer">
+              <div className="font-black text-sm sm:text-base">🎁 {isBn ? 'বন্ধু invite করুন, দুজনেই কুপন পান' : 'Invite friends, both get a coupon'}</div>
+              <div className="text-xs text-emerald-50 mt-1">{isBn ? 'নিজের কোড ও লিংক share করুন। পুরস্কারের খবর এখানেই আসবে।' : 'Share your code and link. Reward notices appear here.'}</div>
+            </button>
             <div className="p-4 rounded-2xl bg-gradient-to-r from-[#fb7701] to-[#ff5000] text-white shadow-lg space-y-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
@@ -503,9 +530,24 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
           </div>
         )}
 
-        {/* SUB-SECTION 2: TEMU-STYLE CREDIT BALANCE & WALLET (Screenshot 4) */}
+        {section === 'orders' && (
+          <div className="p-3 sm:p-4 space-y-3">
+            {notifBy('orders').length === 0 && (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-5 text-center text-xs text-slate-500">
+                {isBn ? 'এখনো অর্ডারের কোনো খবর নেই। অর্ডার করলে অবস্থার খবর এখানে আসবে।' : 'No order updates yet. Order status updates will appear here.'}
+              </div>
+            )}
+            {renderNotifs('orders')}
+            <button type="button" onClick={() => onOpenOrders?.()} className="w-full py-3 rounded-full bg-[#fb7701] text-white text-sm font-black cursor-pointer">
+              {isBn ? 'আমার অর্ডার দেখুন / ট্র্যাক করুন' : 'View / track my orders'}
+            </button>
+          </div>
+        )}
+
+        {/* SUB-SECTION 2: CREDIT BALANCE & WALLET */}
         {section === 'wallet' && (
           <div className="bg-white dark:bg-slate-900 min-h-full">
+            {notifBy('credit').length > 0 && <div className="p-3 sm:p-4 pb-0">{renderNotifs('credit')}</div>}
             {showWalletInfo && (
               <div className="mx-4 mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 {isBn
