@@ -1118,53 +1118,141 @@ const escHtml = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&
 function seoProducts() {
   return (store.products || []).filter((pr: any) => pr && pr.id && pr.approvalStatus !== 'pending' && pr.approvalStatus !== 'rejected');
 }
+const DELIVERY_TEXT = 'সারা বাংলাদেশে ২–৫ কর্মদিবসে ডেলিভারি। ডেলিভারি চার্জ: ঢাকার ভিতরে ৳৬০, গাজীপুর/নারায়ণগঞ্জ ৳১০০, অন্য জেলা ৳১২০। ৳১,৫০০+ অর্ডারে ডেলিভারি ফ্রি।';
+const REFUND_TEXT = 'পণ্যে সমস্যা হলে অর্ডার নম্বর ও সমস্যা জানিয়ে রিফান্ডের আবেদন করুন। অনুমোদিত রিফান্ড পণ্যের দামের ৭০% (৩০% কম)।';
+function seoCategories(): string[] {
+  return [...new Set(seoProducts().map((pr: any) => String(pr.category || '')).filter(Boolean))];
+}
 function productJsonLd(pr: any) {
   return {
     '@context': 'https://schema.org', '@type': 'Product',
-    name: pr.titleEn || pr.title, description: pr.descriptionEn || pr.description || '',
+    name: pr.titleEn || pr.title, alternateName: pr.title || undefined,
+    description: pr.descriptionEn || pr.description || '',
     image: pr.image ? [pr.image] : undefined, category: pr.category || undefined,
+    sku: String(pr.id),
     url: `${SITE_URL}/p/${encodeURIComponent(pr.id)}`,
     offers: { '@type': 'Offer', url: `${SITE_URL}/p/${encodeURIComponent(pr.id)}`, priceCurrency: 'BDT', price: Number(pr.price) || 0,
-      availability: pr.stockStatus === 'out_of_stock' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock' }
+      itemCondition: 'https://schema.org/NewCondition',
+      availability: pr.stockStatus === 'out_of_stock' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+      shippingDetails: { '@type': 'OfferShippingDetails',
+        shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'BD' },
+        deliveryTime: { '@type': 'ShippingDeliveryTime',
+          transitTime: { '@type': 'QuantitativeValue', minValue: 2, maxValue: 5, unitCode: 'DAY' } } } }
   };
 }
-function itemListJsonLd() {
-  const items = seoProducts().slice(0, 50).map((pr: any, i: number) => ({ '@type': 'ListItem', position: i + 1, item: productJsonLd(pr) }));
+function faqJsonLd() {
+  const qa: Array<[string, string]> = [
+    ['ডেলিভারি পেতে কত দিন লাগবে?', DELIVERY_TEXT],
+    ['পেমেন্ট কিভাবে করবো?', 'ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে দেখে তারপর টাকা দিন। বিকাশ/নগদেও পেমেন্ট করা যায়।'],
+    ['রিফান্ড কিভাবে পাবো?', REFUND_TEXT],
+    ['কোন কোন এলাকায় ডেলিভারি হয়?', 'বাংলাদেশের সব ৬৪ জেলায় হোম ডেলিভারি হয়।']
+  ];
+  return { '@context': 'https://schema.org', '@type': 'FAQPage',
+    mainEntity: qa.map(([q, a]) => ({ '@type': 'Question', name: q,
+      acceptedAnswer: { '@type': 'Answer', text: a } })) };
+}
+function breadcrumbJsonLd(items: Array<[string, string]>) {
+  return { '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url })) };
+}
+function itemListJsonLd(list?: any[]) {
+  const items = (list || seoProducts()).slice(0, 50).map((pr: any, i: number) => ({ '@type': 'ListItem', position: i + 1, item: productJsonLd(pr) }));
   return { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Market places — অনলাইন দোকান বাংলাদেশ', itemListElement: items };
 }
 const BOT_RE = /(googlebot|bingbot|duckduckbot|yandex|baiduspider|facebookexternalhit|twitterbot|whatsapp|telegrambot|linkedinbot|slackbot|discordbot)/i;
-function seoSnapshotHtml(productId?: string) {
-  const prods = seoProducts();
-  const one = productId ? prods.find((pr: any) => pr.id === productId) : undefined;
-  const list = (one ? [one] : prods).map((pr: any) =>
-    `<article><h2><a href="/p/${encodeURIComponent(pr.id)}">${escHtml(pr.title)}</a></h2>` +
-    (pr.image ? `<img src="${escHtml(pr.image)}" alt="${escHtml(pr.title)}" loading="lazy" />` : '') +
-    `<p>${escHtml(pr.description || '')}</p><p>দাম: ৳${escHtml(pr.price)} · ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট</p></article>`).join('\n');
-  return `<main><h1>Market places — অনলাইন দোকান বাংলাদেশ</h1><p>ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্টে সারা দেশে হোম ডেলিভারি। Online shop in Bangladesh with cash on delivery.</p>${list}</main>`;
+function seoPage(reqPath: string) {
+  const clean = reqPath.replace(/\/+$/, '') || '/';
+  const pm = clean.match(/^\/p\/([^/]+)$/);
+  const cm = clean.match(/^\/c\/([^/]+)$/);
+  const product = pm ? seoProducts().find((x: any) => x.id === decodeURIComponent(pm[1])) : undefined;
+  const category = cm ? seoCategories().find((c) => c === decodeURIComponent(cm[1])) : undefined;
+  if (pm && !product) return { kind: 'missing' as const };
+  if (cm && !category) return { kind: 'missing' as const };
+  if (product) return { kind: 'product' as const, product };
+  if (category) return { kind: 'category' as const, category };
+  if (clean === '/offers') return { kind: 'offers' as const };
+  if (clean === '/privacy-policy') return { kind: 'privacy' as const };
+  if (clean === '/terms') return { kind: 'terms' as const };
+  if (clean === '/') return { kind: 'home' as const };
+  if (['/cart', '/orders', '/install'].includes(clean)) return { kind: 'app' as const };
+  return { kind: 'missing' as const };
 }
-function injectSeo(html: string, reqPath: string, isBot: boolean) {
-  const m = reqPath.match(/^\/p\/([^/]+)/);
-  const productId = m ? decodeURIComponent(m[1]) : undefined;
-  const pr: any = productId ? seoProducts().find((x: any) => x.id === productId) : undefined;
-  let out = html;
-  const ld = pr ? productJsonLd(pr) : itemListJsonLd();
-  out = out.replace('</head>', `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script></head>`);
-  if (pr) {
-    const title = `${pr.title} — ৳${pr.price} | Market places`;
-    const desc = String(pr.description || pr.descriptionEn || '').slice(0, 155);
-    const url = `${SITE_URL}/p/${encodeURIComponent(pr.id)}`;
-    out = out.replace(/<title>[^<]*<\/title>/, `<title>${escHtml(title)}</title>`)
-      .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${escHtml(desc)}" />`)
-      .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${url}" />`)
-      .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${escHtml(title)}" />`)
-      .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${escHtml(desc)}" />`)
-      .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${url}" />`)
-      .replace(/<meta property="og:type"[^>]*>/, '<meta property="og:type" content="product" />');
-    if (pr.image) out = out.replace(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${escHtml(pr.image)}" />`);
+function seoSnapshotHtml(reqPath: string) {
+  const page = seoPage(reqPath);
+  const prods = page.kind === 'product' ? [page.product]
+    : page.kind === 'category' ? seoProducts().filter((pr: any) => pr.category === page.category)
+    : seoProducts();
+  const heading = page.kind === 'product' ? page.product.title
+    : page.kind === 'category' ? `${page.category} — Market places`
+    : page.kind === 'offers' ? 'অফার ও কুপন — Market places'
+    : 'Market places — অনলাইন দোকান বাংলাদেশ';
+  const nav = `<nav><a href="/">হোম</a> · <a href="/offers">অফার ও কুপন</a> · ` +
+    seoCategories().map((c) => `<a href="/c/${encodeURIComponent(c)}">${escHtml(c)}</a>`).join(' · ') +
+    ` · <a href="/privacy-policy">গোপনীয়তা নীতি</a> · <a href="/terms">শর্তাবলী</a></nav>`;
+  const list = prods.map((pr: any) =>
+    `<article><h2><a href="/p/${encodeURIComponent(pr.id)}">${escHtml(pr.title)}</a></h2>` +
+    (pr.image ? `<img src="${escHtml(pr.image)}" alt="${escHtml(pr.title)} — Market places" loading="lazy" />` : '') +
+    `<p>${escHtml(pr.description || '')}</p><p>দাম: ৳${escHtml(pr.price)}` +
+    (Number(pr.oldPrice) > Number(pr.price) ? ` (আগের দাম ৳${escHtml(pr.oldPrice)})` : '') +
+    ` · ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট</p></article>`).join('\n');
+  const offers = page.kind === 'offers'
+    ? `<section><h2>কুপন</h2><ul><li>WELCOME10 — ১০% ছাড়, সর্বোচ্চ ৳৩০০</li><li>MEGA100 — ৳১,০০০+ অর্ডারে ৳১০০ ছাড়</li><li>FREESHIP — ডেলিভারি চার্জ ফ্রি</li></ul><p>এক অর্ডারে একটি কুপন ব্যবহার করা যাবে।</p></section>` : '';
+  return `<main>${nav}<h1>${escHtml(heading)}</h1>` +
+    `<p>ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্টে সারা দেশে হোম ডেলিভারি। Online shop in Bangladesh with cash on delivery.</p>` +
+    `${offers}${list}<section><h2>ডেলিভারি ও রিফান্ড</h2><p>${DELIVERY_TEXT}</p><p>${REFUND_TEXT}</p></section></main>`;
+}
+function injectSeo(html: string, reqPath: string, isBot: boolean): { html: string; status: number } {
+  const page = seoPage(reqPath);
+  const clean = reqPath.replace(/\/+$/, '') || '/';
+  const url = `${SITE_URL}${clean === '/' ? '/' : clean.split('/').map(encodeURIComponent).join('/')}`;
+  let title = 'Market places | Online Shop Bangladesh — Cash on Delivery, bKash Payment';
+  let desc = 'Market places — বাংলাদেশের অনলাইন দোকান। ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট, সারা দেশে হোম ডেলিভারি।';
+  const lds: any[] = [];
+  if (page.kind === 'product') {
+    const pr = page.product;
+    title = `${pr.title} — ৳${pr.price} | Market places`;
+    desc = String(pr.description || pr.descriptionEn || desc).slice(0, 155);
+    lds.push(productJsonLd(pr), breadcrumbJsonLd([['Market places', `${SITE_URL}/`],
+      ...(pr.category ? [[String(pr.category), `${SITE_URL}/c/${encodeURIComponent(pr.category)}`] as [string, string]] : []),
+      [String(pr.title), url]]));
+  } else if (page.kind === 'category') {
+    title = `${page.category} কিনুন অনলাইনে — ক্যাশ অন ডেলিভারি | Market places`;
+    desc = `${page.category} — Market places অনলাইন দোকানে ক্যাশ অন ডেলিভারিতে সারা বাংলাদেশে হোম ডেলিভারি।`;
+    lds.push(itemListJsonLd(seoProducts().filter((pr: any) => pr.category === page.category)),
+      breadcrumbJsonLd([['Market places', `${SITE_URL}/`], [page.category, url]]));
+  } else if (page.kind === 'offers') {
+    title = 'অফার ও কুপন — Market places | Online Shop Bangladesh';
+    desc = 'Market places অফার: WELCOME10 ১০% ছাড়, MEGA100 ৳১,০০০+ অর্ডারে ৳১০০ ছাড়, FREESHIP ডেলিভারি ফ্রি।';
+    lds.push(breadcrumbJsonLd([['Market places', `${SITE_URL}/`], ['অফার ও কুপন', url]]), faqJsonLd());
+  } else if (page.kind === 'privacy' || page.kind === 'terms') {
+    title = page.kind === 'privacy' ? 'গোপনীয়তা নীতি — Market places' : 'শর্তাবলী — Market places';
+    desc = page.kind === 'privacy' ? 'Market places গোপনীয়তা নীতি।' : `Market places শর্তাবলী। ${REFUND_TEXT}`;
+  } else {
+    lds.push(itemListJsonLd(), faqJsonLd(),
+      { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Market places', url: `${SITE_URL}/`, inLanguage: ['bn', 'en'] });
   }
-  if (isBot) out = out.replace('<div id="root"></div>', `<div id="root">${seoSnapshotHtml(productId)}</div>`);
-  else out = out.replace('<div id="root"></div>', `<div id="root"></div><noscript>${seoSnapshotHtml(productId)}</noscript>`);
-  return out;
+  let out = html
+    .replace(/<title>[^<]*<\/title>/, `<title>${escHtml(title)}</title>`)
+    .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${escHtml(desc)}" />`)
+    .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${url}" />`)
+    .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${escHtml(title)}" />`)
+    .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${escHtml(desc)}" />`)
+    .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${url}" />`)
+    .replace(/<meta name="twitter:title"[^>]*>/, `<meta name="twitter:title" content="${escHtml(title)}" />`)
+    .replace(/<meta name="twitter:description"[^>]*>/, `<meta name="twitter:description" content="${escHtml(desc)}" />`);
+  if (page.kind === 'product') {
+    out = out.replace(/<meta property="og:type"[^>]*>/, '<meta property="og:type" content="product" />');
+    if (page.product.image) out = out.replace(/<meta property="og:image"[^>]*>/,
+      `<meta property="og:image" content="${escHtml(page.product.image)}" /><meta property="og:image:alt" content="${escHtml(page.product.title)}" />`);
+  }
+  if (page.kind === 'app' || page.kind === 'missing') {
+    out = out.replace(/<meta name="robots"[^>]*>/, '<meta name="robots" content="noindex, follow" />');
+  }
+  out = out.replace('</head>', lds.map((ld) =>
+    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`).join('') + '</head>');
+  if (isBot) out = out.replace('<div id="root"></div>', `<div id="root">${seoSnapshotHtml(reqPath)}</div>`);
+  else out = out.replace('<div id="root"></div>', `<div id="root"></div><noscript>${seoSnapshotHtml(reqPath)}</noscript>`);
+  return { html: out, status: page.kind === 'missing' ? 404 : 200 };
 }
 
 async function startServer() {
@@ -1231,11 +1319,13 @@ async function startServer() {
   // SEO endpoints (dynamic sitemap from real approved products)
   app.get('/robots.txt', (_req: Request, res: Response) => {
     res.type('text/plain').setHeader('Cache-Control', 'public, max-age=86400');
-    res.send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+    res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /cart\nDisallow: /orders\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
   });
   app.get('/sitemap.xml', (_req: Request, res: Response) => {
     const urls = [
       { loc: `${SITE_URL}/`, freq: 'daily', pri: '1.0' },
+      { loc: `${SITE_URL}/offers`, freq: 'daily', pri: '0.9' },
+      ...seoCategories().map((c) => ({ loc: `${SITE_URL}/c/${encodeURIComponent(c)}`, freq: 'weekly', pri: '0.7' })),
       ...seoProducts().map((pr: any) => ({ loc: `${SITE_URL}/p/${encodeURIComponent(pr.id)}`, freq: 'weekly', pri: '0.8' })),
       { loc: `${SITE_URL}/privacy-policy`, freq: 'monthly', pri: '0.3' },
       { loc: `${SITE_URL}/terms`, freq: 'monthly', pri: '0.3' }
@@ -3969,7 +4059,7 @@ export class ErrorOverlay {}
         if (!indexCache) indexCache = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
         const isBot = BOT_RE.test(String(req.headers['user-agent'] || ''));
         res.setHeader('Cache-Control', 'no-cache');
-        res.type('html').send(injectSeo(indexCache, req.path, isBot));
+        const seo = injectSeo(indexCache, req.path, isBot); res.status(seo.status).type('html').send(seo.html);
       } catch {
         res.sendFile(path.join(distDir, 'index.html'));
       }
