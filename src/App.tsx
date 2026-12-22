@@ -47,7 +47,7 @@ import { SupportCenterModal } from './components/SupportCenterModal';
 import { HelpArticlesModal } from './components/HelpArticlesModal';
 import { SafetyCenterModal } from './components/SafetyCenterModal';
 import { ReferralModal } from './components/ReferralModal';
-import { captureRefFromUrl } from './utils/referral';
+import { captureRefFromUrl, referralFetch } from './utils/referral';
 import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/auth';
 import { getCartItemKey } from './utils/checkout';
 import { parseDeepLinkFromLocation, productPath, categoryPath, OFFERS_PATH } from './utils/storeUrl';
@@ -986,6 +986,15 @@ export default function App() {
   const [currentUser, setCurrentUserSession] = useState<User | null>(() => getCurrentUser());
   const isAdmin = currentUser ? isAuthorizedAdminEmail(currentUser.identifier) : false;
   const walletKey = useMemo(() => getWalletKey(currentUser), [currentUser]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  useEffect(() => {
+    if (!currentUser) { setUnreadCount(0); return; }
+    let alive = true;
+    const load = () => referralFetch('/api/notifications/me').then((r) => { if (alive && r.ok) setUnreadCount(Number(r.unread) || 0); }).catch(() => {});
+    load();
+    const iv = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(iv); };
+  }, [currentUser?.id, isMessagesOpen]);
 
   // Login/signup finished from the AI login prompt: reopen the AI screen.
   useEffect(() => {
@@ -2127,6 +2136,7 @@ export default function App() {
     currentUser={currentUser}
     orderCount={orders.length}
     cartCount={cartItems.reduce((sum, item) => sum + item.quantity, 0)}
+    unreadCount={unreadCount}
     language={language}
     activeTab={activeNavTab}
     onTabChange={goToTab}

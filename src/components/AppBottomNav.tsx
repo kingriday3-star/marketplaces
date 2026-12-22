@@ -8,6 +8,7 @@ interface AppBottomNavProps {
   currentUser: User | null;
   orderCount: number;
   cartCount?: number;
+  unreadCount?: number;
   activeTab: 'home' | 'categories' | 'you' | 'cart';
   onTabChange: (tab: 'home' | 'categories' | 'you' | 'cart') => void;
   inDeviceFrame?: boolean;
@@ -16,6 +17,7 @@ interface AppBottomNavProps {
 
 export const AppBottomNav: React.FC<AppBottomNavProps> = ({
   cartCount = 0,
+  unreadCount = 0,
   activeTab,
   onTabChange,
   inDeviceFrame = false,
@@ -118,6 +120,11 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
                   : 'text-slate-800 dark:text-slate-200 stroke-[2.2]'
               }`}
             />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-2 bg-red-600 text-white text-[9px] font-black min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center shadow-xs">
+                {toBengaliNumber(unreadCount, language)}
+              </span>
+            )}
           </div>
           <span
             className={`text-[11px] mt-0.5 font-bold ${
@@ -150,9 +157,6 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
                 {toBengaliNumber(cartCount, language)}
               </span>
             )}
-            <span className="absolute -top-3.5 -right-6 bg-emerald-600 text-white text-[8px] font-black px-1 py-0.2 rounded-full whitespace-nowrap shadow-xs scale-90">
-              {t('freeShipping', language)}
-            </span>
           </div>
           <span
             className={`text-[11px] mt-0.5 font-bold ${

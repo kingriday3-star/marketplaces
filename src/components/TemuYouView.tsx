@@ -19,7 +19,9 @@ import {
   Check,
   ShieldCheck,
   Download,
-  Smartphone
+  Smartphone,
+  Gamepad2,
+  Gift
 } from 'lucide-react';
 import { ProductGridCard } from './ProductGridCard';
 import { SupportedLanguage, LANGUAGES, t, resolveBaseLang, getSavedLanguage, saveLanguage, LANGUAGE_CHANGE_EVENT } from '../utils/i18n';
@@ -28,6 +30,8 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { BrandLockup } from './BrandLockup';
 import { AiAssistantAvatar } from './AiAssistantAvatar';
 import { LanguagePickerButton } from './LanguageSelectorModal';
+import { referralFetch } from '../utils/referral';
+import { PUBLIC_COUPONS } from '../utils/checkout';
 
 interface TemuYouViewProps {
   currentUser: User | null;
@@ -94,6 +98,18 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
   const [showGiftAlert, setShowGiftAlert] = useState(false);
   const [claimingGift, setClaimingGift] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [personalCouponCount, setPersonalCouponCount] = useState(0);
+  const [followingStore, setFollowingStore] = useState<boolean>(() => { try { return localStorage.getItem('mp_following_store') === '1'; } catch { return false; } });
+  useEffect(() => {
+    if (!currentUser) { setUnreadCount(0); setPersonalCouponCount(0); return; }
+    let alive = true;
+    referralFetch('/api/notifications/me').then((r) => { if (alive && r.ok) setUnreadCount(Number(r.unread) || 0); }).catch(() => {});
+    referralFetch('/api/referral/me').then((r) => {
+      if (alive && r.ok) setPersonalCouponCount((r.coupons || []).filter((c: any) => !c.usedAt && !c.voided && new Date(c.expiresAt).getTime() > Date.now()).length);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [currentUser?.id]);
 
   const baseLang = resolveBaseLang(language);
   const activeLangObj = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
@@ -164,18 +180,20 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
     };
     const rows = [
       { icon: ClipboardList, label: G.orders, action: onOpenLogin },
-      { icon: MessageSquare, label: G.messages, action: onOpenLogin },
+      { icon: MessageSquare, label: G.messages, action: () => (onOpenMessages ? onOpenMessages() : onOpenLogin()) },
       { icon: Ticket, label: G.coupons, action: () => onOpenPromotions?.() },
       { icon: Users, label: bn ? 'বন্ধু invite করুন' : 'Invite friends', action: () => onOpenPromotions?.() },
       { icon: Wallet, label: G.credit, action: onOpenLogin }
     ];
     const icons = [
+      { icon: Clock, label: G.history, action: onOpenLogin },
+      { icon: Heart, label: bn ? 'উইশলিস্ট' : 'Wishlist', action: () => (onOpenWishlist ? onOpenWishlist() : onOpenLogin()) },
+      { icon: Gamepad2, label: bn ? 'খেলুন ও আয় করুন' : 'Play & Earn', action: () => onOpenPromotions?.() },
+      { icon: MapPin, label: G.addresses, action: onOpenLogin },
+      { icon: Users, label: G.following, action: onOpenLogin },
       { icon: Settings, label: G.settings, action: onOpenSettings },
       { icon: Headphones, label: G.support, action: () => onOpenSupportCenter?.() },
-      { icon: Star, label: G.reviews, action: onOpenLogin },
-      { icon: Clock, label: G.history, action: onOpenLogin },
-      { icon: MapPin, label: G.addresses, action: onOpenLogin },
-      { icon: Users, label: G.following, action: onOpenLogin }
+      { icon: Star, label: G.reviews, action: onOpenLogin }
     ];
     return (
       <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-24 text-slate-900 dark:text-slate-100">
@@ -198,6 +216,16 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             </div>
           </div>
           <button type="button" onClick={onOpenLogin} className="w-full mt-5 py-3.5 rounded-full bg-[#fb7701] hover:bg-[#e65100] text-white text-base font-black shadow-md cursor-pointer active:scale-[0.98]">{G.signIn}</button>
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
+            <button type="button" onClick={onOpenLogin} className="py-1 cursor-pointer">
+              <div className="text-sm font-black text-[#fb7701]">৳{toBengaliNumber('0.00', language)}</div>
+              <div className="text-[11px] text-slate-500 font-semibold mt-0.5">{G.credit}</div>
+            </button>
+            <button type="button" onClick={() => onOpenPromotions?.()} className="py-1 cursor-pointer">
+              <div className="text-sm font-black">{toBengaliNumber(PUBLIC_COUPONS.length, language)}</div>
+              <div className="text-[11px] text-slate-500 font-semibold mt-0.5">{G.coupons}</div>
+            </button>
+          </div>
         </div>
         <div className="mt-2.5 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
           {rows.map((r) => { const Icon = r.icon; return (
@@ -207,7 +235,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             </button> ); })}
         </div>
         <div className="bg-white dark:bg-slate-900 mt-2.5 py-5 px-2 border-y border-slate-200 dark:border-slate-800">
-          <div className="grid grid-cols-3 gap-y-5 text-center">
+          <div className="grid grid-cols-4 gap-y-5 text-center">
             {icons.map((r) => { const Icon = r.icon; return (
               <button key={r.label} type="button" onClick={r.action} className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95">
                 <Icon className="w-7 h-7 stroke-[2]" />
@@ -359,7 +387,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             className="hover:bg-slate-50 dark:hover:bg-slate-800/60 py-1 rounded-r-xl transition-colors cursor-pointer"
           >
             <div className="text-sm font-black text-slate-900 dark:text-white">
-              {toBengaliNumber(3, language)}
+              {toBengaliNumber(PUBLIC_COUPONS.length + personalCouponCount, language)}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
               {baseLang === 'bn' ? 'কুপন ও অফার' : baseLang === 'ar' ? 'القسائم والعروض' : 'Coupons & offers'}
@@ -437,6 +465,11 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-1.5">
+            {unreadCount > 0 && (
+              <span className="bg-[#fb7701] text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full inline-flex items-center justify-center">
+                {toBengaliNumber(unreadCount, language)}
+              </span>
+            )}
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
         </button>
@@ -523,7 +556,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
       {/* 3. Horizontal Icon Strip */}
       <div className="bg-white dark:bg-slate-900 mt-2.5 py-4 px-2 border-y border-slate-200 dark:border-slate-800">
-        <div className="grid grid-cols-4 text-center">
+        <div className="grid grid-cols-5 text-center">
           <button
             type="button"
             onClick={onOpenOrders}
@@ -558,6 +591,17 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
           <button
             type="button"
+            onClick={() => onOpenPromotions?.()}
+            className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+          >
+            <Gamepad2 className="w-6 h-6 text-[#fb7701] stroke-[2]" />
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              {baseLang === 'bn' ? 'খেলুন ও আয়' : baseLang === 'ar' ? 'العب واربح' : 'Play & Earn'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenSettings}
             className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
           >
@@ -569,16 +613,17 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
           <button
             type="button"
-            onClick={() =>
-              showToast(
-                baseLang === 'bn'
-                  ? 'Market places অফিসিয়াল স্টোর ফলো করা হয়েছে!'
-                  : 'Following Market places Official Store!'
-              )
-            }
+            onClick={() => {
+              const next = !followingStore;
+              setFollowingStore(next);
+              try { localStorage.setItem('mp_following_store', next ? '1' : '0'); } catch { /* ignore */ }
+              showToast(next
+                ? (baseLang === 'bn' ? 'Market places অফিসিয়াল স্টোর ফলো করা হয়েছে!' : 'Following Market places Official Store!')
+                : (baseLang === 'bn' ? 'ফলো বন্ধ করা হয়েছে।' : 'Unfollowed.'));
+            }}
             className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
           >
-            <Users className="w-6 h-6 text-slate-800 dark:text-slate-200 stroke-[2]" />
+            <Users className={`w-6 h-6 stroke-[2] ${followingStore ? 'text-[#fb7701]' : 'text-slate-800 dark:text-slate-200'}`} />
             <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
               {baseLang === 'bn' ? 'ফলোয়িং' : baseLang === 'ar' ? 'المتابعة' : 'Following'}
             </span>

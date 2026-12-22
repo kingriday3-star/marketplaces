@@ -85,6 +85,25 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   }, [isOpen, currentUser?.id]);
   const notifBy = (cat: UserNotification['category']) => notifications.filter((n) => n.category === cat);
   const latestNotif = (cat: UserNotification['category']) => notifBy(cat)[0];
+  const unreadBy = (cat: UserNotification['category']) => notifBy(cat).filter((n) => !n.readAt).length;
+  const fmtWhen = (iso?: string) => {
+    if (!iso) return '';
+    const d = new Date(iso); const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    return sameDay
+      ? d.toLocaleTimeString(isBn ? 'bn-BD' : 'en-US', { hour: 'numeric', minute: '2-digit' })
+      : d.toLocaleDateString(isBn ? 'bn-BD' : 'en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  };
+  const rowMeta = (cat: UserNotification['category']) => (
+    <div className="text-right shrink-0 ml-2">
+      <div className="text-[10px] text-slate-400 font-semibold whitespace-nowrap">{fmtWhen(latestNotif(cat)?.createdAt)}</div>
+      {unreadBy(cat) > 0 && (
+        <span className="inline-flex mt-1 bg-[#fb7701] text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full items-center justify-center shadow-xs">
+          {toBengaliNumber(unreadBy(cat), language)}
+        </span>
+      )}
+    </div>
+  );
   const renderNotifs = (cat: UserNotification['category']) => {
     const list = notifBy(cat);
     if (!list.length) return null;
@@ -292,23 +311,13 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                   <div className="min-w-0">
                     <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                       <span>{isBn ? 'প্রমোশন ও ডিসকাউন্ট' : isAr ? 'العروض والتخفيضات' : 'Promotions'}</span>
-                      <span className="text-[10px] font-bold text-[#fb7701]">
-                        ({toBengaliNumber(promoProducts.length, language)})
-                      </span>
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
                       {latestNotif('promotions') ? (isBn ? latestNotif('promotions')!.titleBn : latestNotif('promotions')!.titleEn) : (isBn ? 'কুপন: WELCOME10 • MEGA100 • FREESHIP' : 'Coupons: WELCOME10 • MEGA100 • FREESHIP')}</div>
                   </div>
                 </div>
 
-                <div className="text-right shrink-0 ml-2">
-                  <div className="text-[10px] text-slate-400 font-semibold">
-                    {toBengaliNumber('9:40', language)} PM
-                  </div>
-                  <span className="inline-block mt-1 bg-[#fb7701] text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
-                    {toBengaliNumber(promoProducts.length, language)}
-                  </span>
-                </div>
+                {rowMeta('promotions')}
               </div>
 
               {/* Orders & Shipping Item */}
@@ -330,9 +339,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                   </div>
                 </div>
 
-                <div className="text-right shrink-0 ml-2">
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
-                </div>
+                {rowMeta('orders')}
               </div>
 
               {/* Credit Balance Item */}
@@ -357,9 +364,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                   </div>
                 </div>
 
-                <div className="text-right shrink-0 ml-2">
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
-                </div>
+                {rowMeta('credit')}
               </div>
             </div>
 
@@ -378,12 +383,22 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                 />
               </button>
               {showPreviousMessages && (
-                <div className="p-3 text-xs text-slate-400">
-                  {isBn
-                    ? 'গত ৩০ দিনের সকল নোটিফিকেশন নিরাপদে সংরক্ষিত রয়েছে।'
-                    : isAr
-                    ? 'جميع التنبيهات لآخر 30 يوماً محفوظة بأمان.'
-                    : 'All past 30 days alerts are archived safely.'}
+                <div className="p-3 text-left space-y-2">
+                  {notifications.length === 0 ? (
+                    <div className="text-xs text-slate-400 text-center">
+                      {currentUser
+                        ? (isBn ? 'এখনো কোনো মেসেজ নেই। অফার, অর্ডার বা ক্রেডিটের খবর এলে এখানে দেখা যাবে।' : 'No messages yet. Offer, order and credit updates will appear here.')
+                        : (isBn ? 'লগইন করলে আপনার অফার, অর্ডার ও ক্রেডিটের মেসেজ এখানে দেখা যাবে। অফার দেখতে লগইন লাগবে না।' : 'Log in to see your offer, order and credit messages here. Viewing offers needs no login.')}
+                    </div>
+                  ) : notifications.slice(0, 20).map((n) => (
+                    <div key={n.id} className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800 rounded-xl px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black truncate">{isBn ? n.titleBn : n.titleEn}</div>
+                        <div className="text-[11px] text-slate-500 truncate">{isBn ? n.bodyBn : n.bodyEn}</div>
+                      </div>
+                      <div className="text-[10px] text-slate-400 shrink-0">{fmtWhen(n.createdAt)}</div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -427,6 +442,23 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
               >
                 {isBn ? 'সাপোর্ট' : isAr ? 'الدعم' : 'Support'}
               </button>
+            </div>
+
+            {/* Free item waiting -> gift game in Promotions (honest: condition + admin approval) */}
+            <div
+              onClick={() => setSection('promotions')}
+              className="p-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-emerald-600 flex items-center justify-center text-white shrink-0 shadow-xs">
+                  <Gift className="w-5 h-5 stroke-[2.3]" />
+                </div>
+                <div>
+                  <div className="text-sm font-black text-slate-900 dark:text-white">{isBn ? 'ফ্রি গিফট অপেক্ষা করছে' : 'Free gift waiting'}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold">{isBn ? '৫টা গিফট বেছে কয়েন জমালেই আবেদন যাবে — লগইন লাগবে না' : 'Pick 5 gifts and collect coins to apply — no login needed'}</div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
             </div>
 
             {/* Recommended Feed underneath */}
