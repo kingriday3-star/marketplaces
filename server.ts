@@ -46,6 +46,7 @@ interface StoredUser extends User {
   referredByUserId?: string;
   referralJoinedAt?: string;
   referralDisabled?: boolean;
+  passwordVersion?: number;
 }
 
 interface ReferralSettings { enabled: boolean; rewardAmount: number; minOrder: number; expiryDays: number; updatedAt: string }
@@ -198,15 +199,17 @@ interface AuthSessionPayload {
   email: string;
   role: 'admin' | 'agent' | 'customer';
   exp: number;
+  pv?: number;
 }
 
-function signAuthToken(user: { id: string; identifier: string; role: 'admin' | 'agent' | 'customer' }): string {
+function signAuthToken(user: { id: string; identifier: string; role: 'admin' | 'agent' | 'customer'; passwordVersion?: number }): string {
   const ttl = user.role === 'customer' ? 7 * 24 * 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
   const payload: AuthSessionPayload = {
     sub: user.id,
     email: user.identifier.trim().toLowerCase(),
     role: user.role,
-    exp: Date.now() + ttl
+    exp: Date.now() + ttl,
+    pv: user.passwordVersion || 0
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
@@ -253,7 +256,8 @@ function requireAdmin(req: Request, res: Response): AuthSessionPayload | null {
   const session = getAuthSession(req);
   const dbUser = session ? store.users.find((u) => u.id === session.sub) : undefined;
   if (!session || session.role !== 'admin' || session.email.toLowerCase() !== ADMIN_EMAIL ||
-      !dbUser || dbUser.role !== 'admin' || dbUser.identifier.toLowerCase() !== ADMIN_EMAIL || dbUser.isDisabled) {
+      !dbUser || dbUser.role !== 'admin' || dbUser.identifier.toLowerCase() !== ADMIN_EMAIL || dbUser.isDisabled ||
+      (session.pv || 0) !== (dbUser.passwordVersion || 0)) {
     res.status(401).json({ error: 'এডমিন সেশন অনুমোদিত নয়। অনুগ্রহ করে এডমিন প্যানেলে পুনরায় লগইন করুন।' });
     return null;
   }
@@ -293,7 +297,9 @@ function sellerPaymentInfos(state: StoreState): SellerPaymentInfo[] {
 function getSessionUser(req: Request): StoredUser | null {
   const session = getAuthSession(req);
   if (!session) return null;
-  return store.users.find((u) => u.id === session.sub) || null;
+  const u = store.users.find((x) => x.id === session.sub);
+  if (!u || (session.pv || 0) !== (u.passwordVersion || 0)) return null;
+  return u;
 }
 
 function isValidBdPhone(phone: string): boolean {
@@ -346,7 +352,7 @@ function sessionDbUser(req: Request): StoredUser | null {
   const session = getAuthSession(req);
   if (!session) return null;
   const u = store.users.find((x) => x.id === session.sub);
-  if (!u || u.isDisabled) return null;
+  if (!u || u.isDisabled || (session.pv || 0) !== (u.passwordVersion || 0)) return null;
   return u;
 }
 function isAdminUser(u: StoredUser | null): boolean {
@@ -801,6 +807,122 @@ function getEmailGatewayStatus(): {
   return { configured: false, provider: 'none' };
 }
 
+type SmsProvider = 'twilio' | 'msg91' | 'bulksmsbd' | 'greenweb' | 'generic' | 'none';
+
+// Last SMS attempt (admin-only diagnostics; never contains secrets/codes/numbers).
+let lastSmsSend: { at: string; provider: SmsProvider; ok: boolean; errorCategory?: string } | null = null;
+
+function smsEnv(name: string): string { return (process.env[name] || '').trim(); }
+
+// SMS is optional and only works when the admin sets a provider's keys in
+// Render Environment. Supported (cheapest first for Bangladesh):
+//  - BulkSMSBD:  SMS_PROVIDER=bulksmsbd + SMS_API_KEY + SMS_SENDER_ID
+//  - Greenweb:   SMS_PROVIDER=greenweb  + SMS_API_KEY (token)
+//  - MSG91:      MSG91_AUTH_KEY + MSG91_TEMPLATE_ID (+ MSG91_SENDER_ID)
+//  - Twilio:     TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_PHONE_NUMBER
+//  - Generic BD gateway: SMS_API_URL (may contain {apiKey} {sender} {to}
+//    {message} {code} placeholders) + SMS_API_KEY + SMS_SENDER_ID
+function getSmsGatewayStatus(): { configured: boolean; provider: SmsProvider } {
+  const wanted = smsEnv('SMS_PROVIDER').toLowerCase();
+  const has = (...names: string[]) => names.every((n) => smsEnv(n));
+  // An explicit SMS_API_URL means the admin chose a generic gateway, so it
+  // wins over key-only presets unless SMS_PROVIDER names one explicitly.
+  const checks: Array<[SmsProvider, boolean]> = [
+    ['generic', has('SMS_API_URL')],
+    ['bulksmsbd', has('SMS_API_KEY', 'SMS_SENDER_ID')],
+    ['greenweb', has('SMS_API_KEY')],
+    ['msg91', has('MSG91_AUTH_KEY', 'MSG91_TEMPLATE_ID')],
+    ['twilio', has('TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN') && Boolean(smsEnv('TWILIO_PHONE_NUMBER') || smsEnv('TWILIO_FROM_NUMBER'))]
+  ];
+  if (wanted) {
+    const hit = checks.find(([p]) => p === wanted);
+    if (hit) return { configured: hit[1], provider: hit[1] ? hit[0] : 'none' };
+  }
+  const hit = checks.find(([, ok]) => ok);
+  return hit ? { configured: true, provider: hit[0] } : { configured: false, provider: 'none' };
+}
+
+function toE164(raw: string): string {
+  let d = raw.replace(/\D/g, '');
+  if (d.startsWith('880') && d.length === 13) return `+${d}`;
+  if (d.startsWith('01') && d.length === 11) return `+88${d}`;
+  return d ? `+${d}` : '';
+}
+
+async function sendSmsOtp(rawPhone: string, code: string, purpose: 'register' | 'reset'): Promise<{ ok: boolean; provider: SmsProvider; errorCategory?: string }> {
+  const { configured, provider } = getSmsGatewayStatus();
+  const record = (ok: boolean, errorCategory?: string) => {
+    lastSmsSend = { at: new Date().toISOString(), provider, ok, ...(errorCategory ? { errorCategory } : {}) };
+    return { ok, provider, ...(errorCategory ? { errorCategory } : {}) };
+  };
+  if (!configured) return record(false, 'not_configured');
+  const local = normalizePhone(rawPhone);
+  const e164 = toE164(rawPhone);
+  const message = purpose === 'reset'
+    ? `Market places password reset code: ${code}. Valid 5 minutes. Never share it.`
+    : `Market places verification code: ${code}. Valid 5 minutes. Never share it.`;
+  try {
+    let res: Awaited<ReturnType<typeof fetch>>;
+    if (provider === 'twilio') {
+      const auth = Buffer.from(`${smsEnv('TWILIO_ACCOUNT_SID')}:${smsEnv('TWILIO_AUTH_TOKEN')}`).toString('base64');
+      res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(smsEnv('TWILIO_ACCOUNT_SID'))}/Messages.json`, {
+        method: 'POST',
+        headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ To: e164, From: smsEnv('TWILIO_PHONE_NUMBER') || smsEnv('TWILIO_FROM_NUMBER'), Body: message }),
+        signal: AbortSignal.timeout(15000)
+      });
+    } else if (provider === 'msg91') {
+      res = await fetch('https://control.msg91.com/api/v5/otp', {
+        method: 'POST',
+        headers: { authkey: smsEnv('MSG91_AUTH_KEY'), 'Content-Type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ template_id: smsEnv('MSG91_TEMPLATE_ID'), mobile: e164.replace('+', ''), otp: code, sender: smsEnv('MSG91_SENDER_ID') || undefined }),
+        signal: AbortSignal.timeout(15000)
+      });
+    } else if (provider === 'bulksmsbd') {
+      const q = new URLSearchParams({ api_key: smsEnv('SMS_API_KEY'), type: 'text', number: local, senderid: smsEnv('SMS_SENDER_ID'), message });
+      res = await fetch(`https://bulksmsbd.net/api/smsapi?${q.toString()}`, { signal: AbortSignal.timeout(15000) });
+    } else if (provider === 'greenweb') {
+      const q = new URLSearchParams({ token: smsEnv('SMS_API_KEY'), to: local, message });
+      res = await fetch(`https://api.greenweb.com.bd/api.php?${q.toString()}`, { signal: AbortSignal.timeout(15000) });
+    } else {
+      // Generic gateway: placeholder URL (GET) or JSON POST.
+      const urlTpl = smsEnv('SMS_API_URL');
+      if (/\{(apiKey|sender|to|message|code)\}/.test(urlTpl)) {
+        const url = urlTpl
+          .replaceAll('{apiKey}', encodeURIComponent(smsEnv('SMS_API_KEY')))
+          .replaceAll('{sender}', encodeURIComponent(smsEnv('SMS_SENDER_ID')))
+          .replaceAll('{to}', encodeURIComponent(local))
+          .replaceAll('{message}', encodeURIComponent(message))
+          .replaceAll('{code}', encodeURIComponent(code));
+        res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      } else {
+        res = await fetch(urlTpl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(smsEnv('SMS_API_KEY') ? { Authorization: `Bearer ${smsEnv('SMS_API_KEY')}` } : {}) },
+          body: JSON.stringify({ api_key: smsEnv('SMS_API_KEY'), apiKey: smsEnv('SMS_API_KEY'), senderid: smsEnv('SMS_SENDER_ID'), sender: smsEnv('SMS_SENDER_ID'), number: local, to: local, mobile: e164, message, code }),
+          signal: AbortSignal.timeout(15000)
+        });
+      }
+    }
+    const bodyText = await res.text().catch(() => '');
+    let gatewayError = '';
+    try {
+      const j = JSON.parse(bodyText) as Record<string, unknown>;
+      const rc = Number(j.response_code ?? j.code ?? j.status_code ?? NaN);
+      if (j.error || j.success === false || (Number.isFinite(rc) && rc >= 400)) gatewayError = String(j.error_message || j.message || j.error || `gateway_${rc}`);
+      if (typeof j.type === 'string' && j.type.toLowerCase() === 'error') gatewayError = String(j.message || 'gateway_error');
+    } catch { /* plain-text gateway reply; HTTP status decides */ }
+    if (!res.ok || gatewayError) {
+      console.error(`SMS OTP delivery rejected (${provider}):`, res.status, gatewayError.slice(0, 160));
+      return record(false, res.status === 401 || res.status === 403 ? 'auth_failed' : 'gateway_rejected');
+    }
+    return record(true);
+  } catch (err) {
+    console.error(`SMS OTP delivery error (${provider}):`, err instanceof Error ? err.message : err);
+    return record(false, categorizeEmailError(err));
+  }
+}
+
 function formatSpacedOtp(code: string): string {
   const clean = code.replace(/\D/g, '').slice(0, 6);
   if (clean.length === 6) {
@@ -819,7 +941,7 @@ function formatOtpTimestamp(): string {
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
-function buildOtpEmailHtml(code: string): string {
+function buildOtpEmailHtml(code: string, purpose: 'register' | 'reset' = 'register'): string {
   const spacedCode = formatSpacedOtp(code);
   return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#0d0e11;padding:28px 16px;color:#ffffff">
     <div style="max-width:440px;margin:0 auto;background:#141519;border-radius:20px;padding:28px 22px;border:1px solid #262830">
@@ -846,12 +968,12 @@ function buildOtpEmailHtml(code: string): string {
           </tr>
         </table>
       </div>
-      <p style="text-align:center;color:#e5e7eb;font-size:16px;line-height:1.5;margin:0 0 8px">If you requested to register a Market places ID, use the code below.</p>
-      <p style="text-align:center;color:#9ca3af;font-size:13px;line-height:1.5;margin:0 0 22px">নতুন Market places একাউন্ট ভেরিফাই করতে নিচের ৬-ডিজিটের কোডটি ব্যবহার করুন।</p>
+      <p style="text-align:center;color:#e5e7eb;font-size:16px;line-height:1.5;margin:0 0 8px">${purpose === 'reset' ? 'You asked to reset your Market places password. Use the code below to set a new password.' : 'If you requested to register a Market places ID, use the code below.'}</p>
+      <p style="text-align:center;color:#9ca3af;font-size:13px;line-height:1.5;margin:0 0 22px">${purpose === 'reset' ? 'পাসওয়ার্ড বদলাতে নিচের ৬-ডিজিটের কোডটি ব্যবহার করুন। কোডটি কাউকে দেবেন না।' : 'নতুন Market places একাউন্ট ভেরিফাই করতে নিচের ৬-ডিজিটের কোডটি ব্যবহার করুন।'}</p>
       <div style="text-align:center;margin:0 0 22px">
         <span style="display:inline-block;background:#2979ff;color:#ffffff;font-size:32px;font-weight:800;letter-spacing:2px;padding:14px 36px;border-radius:14px">${spacedCode}</span>
       </div>
-      <p style="text-align:center;color:#9ca3af;font-size:13px;line-height:1.6;margin:0 0 22px">If you didn't request to create a new Market places ID, you can safely ignore this email. Valid for 5 minutes.</p>
+      <p style="text-align:center;color:#9ca3af;font-size:13px;line-height:1.6;margin:0 0 22px">${purpose === 'reset' ? "If you didn't ask to reset your password, ignore this email — your password stays unchanged. Valid for 5 minutes." : "If you didn't request to create a new Market places ID, you can safely ignore this email. Valid for 5 minutes."}</p>
       <div style="border-top:1px solid #262830;padding-top:14px;font-size:12px;color:#9ca3af;text-align:center">
         Terms of Service &nbsp;·&nbsp; Privacy Policy
       </div>
@@ -863,7 +985,8 @@ async function dispatchExternalOtp(
   channel: 'gmail' | 'phone',
   rawTarget: string,
   code: string,
-  fallbackEmail?: string
+  fallbackEmail?: string,
+  purpose: 'register' | 'reset' = 'register'
 ): Promise<{
   deliveryChannel: 'email_gateway' | 'sms_gateway' | 'not_configured' | 'failed';
   deliveredTo?: string;
@@ -872,15 +995,17 @@ async function dispatchExternalOtp(
   const emailTarget =
     channel === 'gmail'
       ? rawTarget.trim()
-      : fallbackEmail && isEmailAddress(fallbackEmail)
+      : purpose !== 'reset' && fallbackEmail && isEmailAddress(fallbackEmail)
       ? fallbackEmail.trim()
       : '';
 
   if (emailTarget) {
-    const html = buildOtpEmailHtml(code);
+    const html = buildOtpEmailHtml(code, purpose);
     const spaced = formatSpacedOtp(code);
-    const text = `Market places Verification Code: ${spaced}\nThis code expires in 5 minutes. Never share it with anyone.`;
-    const subject = `Market places Verification Code: ${spaced}`;
+    const text = purpose === 'reset'
+      ? `Market places password reset code: ${spaced}\nUse it within 5 minutes to set a new password. Never share it with anyone.`
+      : `Market places Verification Code: ${spaced}\nThis code expires in 5 minutes. Never share it with anyone.`;
+    const subject = purpose === 'reset' ? `Market places password reset code: ${spaced}` : `Market places Verification Code: ${spaced}`;
 
     const friendlyError = 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন';
     const recordSend = (provider: EmailProvider, ok: boolean, errorCategory?: string) => {
@@ -1025,41 +1150,17 @@ async function dispatchExternalOtp(
     }
   }
 
-  // 5. Twilio SMS for mobile phone verification
-  if (
-    channel === 'phone' &&
-    process.env.TWILIO_ACCOUNT_SID &&
-    process.env.TWILIO_AUTH_TOKEN &&
-    process.env.TWILIO_PHONE_NUMBER
-  ) {
-    try {
-      let e164 = rawTarget.replace(/\D/g, '');
-      if (e164.startsWith('01') && e164.length === 11) {
-        e164 = `+88${e164}`;
-      } else if (!e164.startsWith('+')) {
-        e164 = `+${e164}`;
-      }
-      const auth = Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
-      const body = new URLSearchParams({
-        To: e164,
-        From: process.env.TWILIO_PHONE_NUMBER,
-        Body: `OTP: ${code}\nUse this code to register your Market places account.\n${formatOtpTimestamp()}`
-      });
-      const res = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${auth}`,
-            'Content-Type': 'application/x-www-form-urlencoded'
-          },
-          body
-        }
-      );
-      if (res.ok) return { deliveryChannel: 'sms_gateway', deliveredTo: e164 };
-    } catch (err) {
-      console.warn('Twilio SMS OTP delivery failed:', err);
+  // 5. SMS gateway for mobile phone verification / password reset.
+  if (channel === 'phone') {
+    const sms = await sendSmsOtp(rawTarget, code, purpose);
+    if (sms.ok) return { deliveryChannel: 'sms_gateway', deliveredTo: maskTarget(rawTarget, 'phone') };
+    if (sms.errorCategory === 'not_configured') {
+      return {
+        deliveryChannel: 'not_configured',
+        error: 'SMS এখনো সেট করা হয়নি — Gmail দিয়ে code নিন। / SMS is not set up yet — please use Gmail for the code.'
+      };
     }
+    return { deliveryChannel: 'failed', error: 'SMS code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন বা Gmail দিয়ে নিন।' };
   }
 
   console.error('OTP delivery not configured: set BREVO_API_KEY (free HTTPS, works on Render free) or RESEND_API_KEY, or GMAIL_USER + GMAIL_APP_PASSWORD (SMTP, blocked on Render free) in Render Environment.');
@@ -2180,9 +2281,8 @@ async function startServer() {
   // --- OTP & VERIFIED AUTH API ---
   app.get('/api/auth/email-status', async (req: Request, res: Response) => {
     const emailStatus = getEmailGatewayStatus();
-    const smsConfigured = Boolean(
-      process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
-    );
+    const smsStatus = getSmsGatewayStatus();
+    const smsConfigured = smsStatus.configured;
     let smtpVerified: boolean | undefined;
     let verifyError: string | undefined;
     if (req.query.verify === '1' && emailStatus.provider === 'gmail_smtp' && requireAdmin(req, res)) {
@@ -2209,7 +2309,8 @@ async function startServer() {
     const dbUser = session ? store.users.find((u) => u.id === session.sub) : undefined;
     const isAdmin = Boolean(session && session.role === 'admin' &&
       session.email.toLowerCase() === ADMIN_EMAIL && dbUser && dbUser.role === 'admin' &&
-      dbUser.identifier.toLowerCase() === ADMIN_EMAIL && !dbUser.isDisabled);
+      dbUser.identifier.toLowerCase() === ADMIN_EMAIL && !dbUser.isDisabled &&
+      (session.pv || 0) === (dbUser.passwordVersion || 0));
     if (!isAdmin) {
       res.json({ ok: true });
       return;
@@ -2219,6 +2320,8 @@ async function startServer() {
       emailConfigured: emailStatus.configured,
       provider: emailStatus.provider,
       smsConfigured,
+      smsProvider: smsStatus.provider,
+      lastSmsSend,
       ...(typeof smtpVerified === 'boolean' ? { smtpVerified } : {}),
       ...(verifyError ? { verifyError } : {}),
       lastSend: lastOtpEmailSend
@@ -2252,9 +2355,7 @@ async function startServer() {
       return;
     }
 
-    const smsConfigured = Boolean(
-      process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
-    );
+    const smsConfigured = getSmsGatewayStatus().configured;
     if (chosenChannel === 'phone' && !smsConfigured && (!otpEmail || !otpEmail.trim())) {
       res.status(400).json({
         error: 'মোবাইল নম্বর ভেরিফিকেশনের ৬-ডিজিটের কোড পেতে আপনার সচল Gmail এড্রেসটি দিন।'
@@ -2383,6 +2484,128 @@ async function startServer() {
     record.verificationToken = token;
 
     res.json({ ok: true, verificationToken: token });
+  });
+
+
+  // --- FORGOT PASSWORD (Gmail OTP or phone SMS OTP) ---
+  interface ResetRecord { userId: string; channel: 'gmail' | 'phone'; codeHash: string; expiresAt: number; attempts: number; createdAt: number }
+  const resetRecords = new Map<string, ResetRecord>();
+
+  function findUserForReset(identifier: string, channel: 'gmail' | 'phone'): StoredUser | undefined {
+    if (channel === 'gmail') {
+      const email = identifier.trim().toLowerCase();
+      return store.users.find((u) => u.identifier.toLowerCase() === email || (u.email || '').toLowerCase() === email);
+    }
+    const phone = normalizePhone(identifier);
+    return store.users.find((u) => normalizePhone(u.identifier) === phone || (u.phone ? normalizePhone(u.phone) === phone : false));
+  }
+
+  // Public, harmless: tells the UI whether SMS reset is available at all.
+  app.get('/api/auth/reset-options', (_req: Request, res: Response) => {
+    const sms = getSmsGatewayStatus();
+    res.json({ ok: true, emailConfigured: getEmailGatewayStatus().configured, smsConfigured: sms.configured, smsProvider: sms.provider });
+  });
+
+  app.post('/api/auth/forgot-password', async (req: Request, res: Response) => {
+    const { identifier, channel } = (req.body || {}) as { identifier?: string; channel?: 'gmail' | 'phone' };
+    const chosenChannel: 'gmail' | 'phone' = channel === 'phone' ? 'phone' : 'gmail';
+    const rawId = cleanStr(identifier, 200);
+    if (!rawId) { res.status(400).json({ error: 'Gmail বা মোবাইল নম্বর দিন। / Enter your Gmail or mobile number.' }); return; }
+    if (chosenChannel === 'gmail' && !isEmailAddress(rawId)) { res.status(400).json({ error: 'সঠিক Gmail দিন। / Enter a valid Gmail address.' }); return; }
+    if (chosenChannel === 'phone' && normalizePhone(rawId).length < 11) { res.status(400).json({ error: 'সঠিক মোবাইল নম্বর দিন। / Enter a valid mobile number.' }); return; }
+
+    // Honest config state, same answer whether or not the account exists.
+    if (chosenChannel === 'phone' && !getSmsGatewayStatus().configured) {
+      res.status(503).json({ smsNotConfigured: true, error: 'SMS এখনো সেট করা হয়নি — Gmail দিয়ে code নিন। / SMS is not set up yet — please use Gmail for the code.' });
+      return;
+    }
+    if (chosenChannel === 'gmail' && !getEmailGatewayStatus().configured) {
+      res.status(503).json({ error: 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন' });
+      return;
+    }
+
+    const { key } = normalizeIdentifier(rawId, chosenChannel);
+    const recordKey = `${chosenChannel}:${key}`;
+    if (rateLimited(`forgot:${clientIp(req)}`, 10, 60 * 60_000) ||
+        rateLimited(`forgot-target:${recordKey}`, 5, 60 * 60_000)) { tooMany(res); return; }
+    const prev = resetRecords.get(recordKey);
+    if (prev && Date.now() - prev.createdAt < 60_000) {
+      const waitSec = Math.ceil((60_000 - (Date.now() - prev.createdAt)) / 1000);
+      res.status(429).json({ error: `আর ${waitSec} সেকেন্ড পরে আবার code চান। / Please wait ${waitSec}s before requesting a new code.` });
+      return;
+    }
+
+    // Generic reply either way: never reveal whether the account exists.
+    const generic = { ok: true, channel: chosenChannel, maskedTarget: maskTarget(rawId, chosenChannel === 'gmail' ? 'email' : 'phone'), expiresInSeconds: 300 };
+    const user = findUserForReset(rawId, chosenChannel);
+    if (!user || user.isDisabled) { res.json(generic); return; }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    resetRecords.set(recordKey, {
+      userId: user.id,
+      channel: chosenChannel,
+      codeHash: crypto.createHmac('sha256', SESSION_SECRET).update(`reset:${recordKey}:${code}`).digest('hex'),
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      attempts: 0,
+      createdAt: Date.now()
+    });
+    const target = chosenChannel === 'gmail'
+      ? (isEmailAddress(user.identifier) ? user.identifier : (user.email || rawId))
+      : (normalizePhone(user.identifier).length >= 11 && !isEmailAddress(user.identifier) ? user.identifier : (user.phone || rawId));
+    const dispatch = await dispatchExternalOtp(chosenChannel, target, code, undefined, 'reset');
+    if (dispatch.deliveryChannel === 'not_configured' || dispatch.deliveryChannel === 'failed') {
+      resetRecords.delete(recordKey);
+      res.status(dispatch.deliveryChannel === 'not_configured' ? 503 : 502).json({
+        smsNotConfigured: chosenChannel === 'phone' && dispatch.deliveryChannel === 'not_configured',
+        codeDeliveryFailed: true,
+        error: dispatch.error || 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন'
+      });
+      return;
+    }
+    audit('password_reset_requested', `user:${user.identifier}`, `পাসওয়ার্ড reset code পাঠানো হয়েছে (${chosenChannel === 'gmail' ? 'Gmail' : 'SMS'})`);
+    saveStore(store);
+    res.json({ ...generic, deliveryChannel: dispatch.deliveryChannel });
+  });
+
+  app.post('/api/auth/reset-password', (req: Request, res: Response) => {
+    const { identifier, channel, code, newPassword } = (req.body || {}) as { identifier?: string; channel?: 'gmail' | 'phone'; code?: string; newPassword?: string };
+    const chosenChannel: 'gmail' | 'phone' = channel === 'phone' ? 'phone' : 'gmail';
+    const rawId = cleanStr(identifier, 200);
+    const cleanCode = cleanStr(code, 10).replace(/\D/g, '');
+    if (!rawId || cleanCode.length !== 6) { res.status(400).json({ error: '৬-ডিজিটের code দিন। / Enter the 6-digit code.' }); return; }
+    if (!newPassword || newPassword.length < 8 || newPassword.length > 200) {
+      res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে। / New password must be at least 8 characters.' });
+      return;
+    }
+    const { key } = normalizeIdentifier(rawId, chosenChannel);
+    const recordKey = `${chosenChannel}:${key}`;
+    if (rateLimited(`reset:${clientIp(req)}:${recordKey}`, 10, 60 * 60_000)) { tooMany(res); return; }
+    const record = resetRecords.get(recordKey);
+    if (!record) { res.status(404).json({ error: 'code পাওয়া যায়নি। আবার code চান। / No active code. Please request a new code.' }); return; }
+    if (Date.now() > record.expiresAt) {
+      resetRecords.delete(recordKey);
+      res.status(410).json({ error: 'code-এর মেয়াদ শেষ। আবার code চান। / Code expired. Please request a new code.' });
+      return;
+    }
+    record.attempts += 1;
+    if (record.attempts >= 5) {
+      resetRecords.delete(recordKey);
+      res.status(429).json({ error: 'অনেকবার ভুল code দেওয়া হয়েছে। আবার code চান। / Too many wrong codes. Please request a new code.' });
+      return;
+    }
+    const expected = crypto.createHmac('sha256', SESSION_SECRET).update(`reset:${recordKey}:${cleanCode}`).digest('hex');
+    if (!timingSafeStrEqual(expected, record.codeHash)) {
+      res.status(400).json({ error: 'code মেলেনি। আবার দেখে দিন। / Wrong code. Please check and try again.' });
+      return;
+    }
+    const idx = store.users.findIndex((u) => u.id === record.userId);
+    if (idx === -1 || store.users[idx].isDisabled) { resetRecords.delete(recordKey); res.status(404).json({ error: 'একাউন্ট পাওয়া যায়নি। / Account not found.' }); return; }
+    // New password + invalidate every old session (passwordVersion bump).
+    store.users[idx] = { ...store.users[idx], passwordHash: hashPassword(newPassword.trim()), passwordVersion: (store.users[idx].passwordVersion || 0) + 1 };
+    resetRecords.delete(recordKey);
+    audit('password_reset_done', `user:${store.users[idx].identifier}`, `পাসওয়ার্ড reset হয়েছে (${chosenChannel === 'gmail' ? 'Gmail' : 'SMS'} code দিয়ে); পুরনো login বন্ধ`);
+    saveStore(store);
+    res.json({ ok: true });
   });
 
   app.post('/api/auth/register', (req: Request, res: Response) => {
@@ -2712,9 +2935,11 @@ async function startServer() {
     if (cur.identifier.toLowerCase() === ADMIN_EMAIL && ADMIN_PASS_ENV) {
       res.status(409).json({ error: 'এডমিন পাসওয়ার্ড Render-এর ADMIN_DEFAULT_PASS থেকে বদলাতে হবে।' }); return;
     }
-    store.users[idx] = { ...cur, passwordHash: hashPassword(newPassword.trim()) };
+    store.users[idx] = { ...cur, passwordHash: hashPassword(newPassword.trim()), passwordVersion: (cur.passwordVersion || 0) + 1 };
     saveStore(store);
-    res.json({ ok: true });
+    const token = signAuthToken(store.users[idx]);
+    setSessionCookie(req, res, token, store.users[idx].role);
+    res.json({ ok: true, token });
   });
 
 

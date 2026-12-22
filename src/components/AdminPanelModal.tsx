@@ -147,7 +147,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [authError, setAuthError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
-  const [emailOtpStatus, setEmailOtpStatus] = useState<{ emailConfigured: boolean; provider: string; lastSend?: { at: string; provider: string; ok: boolean; errorCategory?: string } | null } | null>(null);
+  const [emailOtpStatus, setEmailOtpStatus] = useState<{ emailConfigured: boolean; provider: string; smsConfigured?: boolean; smsProvider?: string; lastSmsSend?: { at: string; provider: string; ok: boolean; errorCategory?: string } | null; lastSend?: { at: string; provider: string; ok: boolean; errorCategory?: string } | null } | null>(null);
 
   const isVerifiedOwner = Boolean(
     currentUser && isAuthorizedAdminEmail(currentUser.identifier) && hasAuthToken()
@@ -592,6 +592,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <br />৪. Save, rebuild, and deploy চাপ দিন। Key/password কারো সাথে chat-এ share করবেন না।
                     </>
                   )}
+                </p>
+              )}
+              {emailOtpStatus && (
+                <p className="leading-relaxed pt-1.5 mt-1.5 border-t border-current/15">
+                  📱 <b>SMS code (মোবাইল OTP / পাসওয়ার্ড reset):</b>{' '}
+                  {emailOtpStatus.smsConfigured
+                    ? <>চালু আছে ✅ provider: <b>{emailOtpStatus.smsProvider}</b>
+                      {emailOtpStatus.lastSmsSend
+                        ? <> · শেষ চেষ্টা: {emailOtpStatus.lastSmsSend.ok ? 'সফল ✅' : `ব্যর্থ ❌ (${emailOtpStatus.lastSmsSend.errorCategory || 'send_failed'})`} · {new Date(emailOtpStatus.lastSmsSend.at).toLocaleString()}</>
+                        : ' · এখনো কোনো SMS পাঠানোর চেষ্টা হয়নি'}</>
+                    : <>এখনো সেট করা হয়নি ⚠️ — customer-কে সৎভাবে বলা হয় “SMS সেট করা হয়নি, Gmail দিয়ে code নিন”, ভুয়া SMS পাঠানো হয় না।
+                      <br /><b>সস্তা বাংলাদেশি SMS চালু করতে</b> (BulkSMSBD / Greenweb-এর মতো gateway-তে account খুলে SMS pack কিনুন, তারপর Render → market-placesbd → Environment-এ বসান):
+                      <br />• BulkSMSBD: <code className="font-mono font-bold">SMS_PROVIDER</code>=bulksmsbd, <code className="font-mono font-bold">SMS_API_KEY</code>=আপনার key, <code className="font-mono font-bold">SMS_SENDER_ID</code>=sender ID
+                      <br />• Greenweb: <code className="font-mono font-bold">SMS_PROVIDER</code>=greenweb, <code className="font-mono font-bold">SMS_API_KEY</code>=token
+                      <br />• MSG91: <code className="font-mono font-bold">MSG91_AUTH_KEY</code> + <code className="font-mono font-bold">MSG91_TEMPLATE_ID</code> · Twilio: <code className="font-mono font-bold">TWILIO_ACCOUNT_SID</code> + <code className="font-mono font-bold">TWILIO_AUTH_TOKEN</code> + <code className="font-mono font-bold">TWILIO_PHONE_NUMBER</code>
+                      <br />• অন্য gateway: <code className="font-mono font-bold">SMS_API_URL</code> (ভিতরে {'{apiKey} {sender} {to} {message} {code}'} বসানো যায়) + <code className="font-mono font-bold">SMS_API_KEY</code> + <code className="font-mono font-bold">SMS_SENDER_ID</code>
+                      <br />তারপর Save, rebuild, and deploy। Key কারো সাথে chat-এ share করবেন না — নিজে Render-এ বসান।</>}
                 </p>
               )}
             </div>

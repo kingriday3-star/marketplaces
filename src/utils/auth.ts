@@ -160,6 +160,8 @@ export async function fetchAuthEmailStatus(): Promise<{
   emailConfigured: boolean;
   provider: 'brevo' | 'resend' | 'gmail_smtp' | 'smtp' | 'none';
   smsConfigured: boolean;
+  smsProvider?: string;
+  lastSmsSend?: { at: string; provider: string; ok: boolean; errorCategory?: string } | null;
   lastSend?: { at: string; provider: string; ok: boolean; errorCategory?: string } | null;
 }> {
   try {
@@ -366,7 +368,59 @@ export async function changePasswordOnServer(
       credentials: 'same-origin',
       body: JSON.stringify({ currentPassword, newPassword })
     });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; token?: string };
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || 'পাসওয়ার্ড বদলানো যায়নি।' };
+    if (data.token) setAuthToken(data.token);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না।' };
+  }
+}
+
+export async function fetchResetOptions(): Promise<{ emailConfigured: boolean; smsConfigured: boolean; smsProvider?: string }> {
+  try {
+    const res = await fetch('/api/auth/reset-options', { cache: 'no-store' });
+    if (!res.ok) return { emailConfigured: false, smsConfigured: false };
+    const data = await res.json();
+    return { emailConfigured: Boolean(data.emailConfigured), smsConfigured: Boolean(data.smsConfigured), smsProvider: data.smsProvider };
+  } catch {
+    return { emailConfigured: false, smsConfigured: false };
+  }
+}
+
+export async function requestPasswordReset(
+  identifier: string,
+  channel: 'gmail' | 'phone'
+): Promise<{ ok: boolean; maskedTarget?: string; smsNotConfigured?: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, channel })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return { ok: false, smsNotConfigured: Boolean(data.smsNotConfigured), error: data.error || 'code পাঠানো যায়নি। আবার চেষ্টা করুন।' };
+    }
+    return { ok: true, maskedTarget: data.maskedTarget };
+  } catch {
+    return { ok: false, error: 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না।' };
+  }
+}
+
+export async function resetPasswordWithCode(
+  identifier: string,
+  channel: 'gmail' | 'phone',
+  code: string,
+  newPassword: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, channel, code, newPassword })
+    });
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) return { ok: false, error: data.error || 'পাসওয়ার্ড বদলানো যায়নি।' };
     return { ok: true };
   } catch {

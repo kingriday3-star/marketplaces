@@ -5,6 +5,9 @@ import {
   sendSignupOtp,
   verifySignupOtp,
   registerWithOtpServer,
+  fetchResetOptions,
+  requestPasswordReset,
+  resetPasswordWithCode,
   isEmailAddress,
   normalizePhoneNumber
 } from '../utils/auth';
@@ -53,7 +56,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onOpenTrustTab,
   onOpenSupport
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(initialMode);
+  const [forgotStep, setForgotStep] = useState<'request' | 'reset' | 'done'>('request');
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [smsConfigured, setSmsConfigured] = useState<boolean | null>(null);
   const [loginMethod, setLoginMethod] = useState<'gmail' | 'phone'>(initialMethod);
   const [registerStep, setRegisterStep] = useState<RegisterStep>('form');
 
@@ -114,6 +122,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setSuccessMsg('');
       setShowRemembered(true);
       setShowTrouble(false);
+      setForgotStep('request');
+      setResetCode('');
+      setNewPassword('');
+      setConfirmNewPassword('');
       setReferralCodeInput((prev) => prev || getSavedRefCode());
     }
   }, [isOpen, initialMode, initialMethod]);
@@ -347,6 +359,70 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+
+  const openForgot = () => {
+    setShowRemembered(false);
+    setMode('forgot');
+    setForgotStep('request');
+    setError('');
+    setSuccessMsg('');
+    setPassword('');
+    fetchResetOptions().then((o) => setSmsConfigured(o.smsConfigured)).catch(() => setSmsConfigured(false));
+  };
+
+  const handleRequestReset = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    const idError = validateIdentifier();
+    if (idError) { setError(idError); return; }
+    if (loginMethod === 'phone' && smsConfigured === false) {
+      setError(baseLang === 'bn' ? 'SMS এখনো সেট করা হয়নি — Gmail দিয়ে code নিন।' : 'SMS is not set up yet — please use Gmail for the code.');
+      return;
+    }
+    setLoading(true);
+    const result = await requestPasswordReset(getTargetIdentifier(), loginMethod);
+    setLoading(false);
+    if (!result.ok) {
+      if (result.smsNotConfigured) setSmsConfigured(false);
+      setError(result.error || (baseLang === 'bn' ? 'code পাঠানো যায়নি। আবার চেষ্টা করুন।' : 'Could not send the code. Please try again.'));
+      return;
+    }
+    setMaskedTarget(result.maskedTarget || getTargetIdentifier());
+    setResendCooldown(60);
+    setForgotStep('reset');
+    setSuccessMsg(baseLang === 'bn'
+      ? 'একাউন্ট থাকলে ৬-ডিজিটের code পাঠানো হয়েছে। code-টি ৫ মিনিট চলবে, কাউকে দেবেন না।'
+      : 'If an account exists, a 6-digit code was sent. It works for 5 minutes — never share it.');
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    if (resetCode.replace(/\D/g, '').length !== 6) {
+      setError(baseLang === 'bn' ? '৬-ডিজিটের code দিন।' : 'Enter the 6-digit code.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setError(baseLang === 'bn' ? 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' : 'New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError(baseLang === 'bn' ? 'উভয় পাসওয়ার্ড মেলেনি।' : 'Passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    const result = await resetPasswordWithCode(getTargetIdentifier(), loginMethod, resetCode, newPassword);
+    setLoading(false);
+    if (!result.ok) { setError(result.error || (baseLang === 'bn' ? 'পাসওয়ার্ড বদলানো যায়নি।' : 'Could not reset the password.')); return; }
+    setForgotStep('done');
+    setPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setResetCode('');
+  };
+
   const handleAppendGmailDomain = () => {
     if (gmailInput && !gmailInput.includes('@')) {
       setGmailInput(`${gmailInput.trim()}@gmail.com`);
@@ -354,6 +430,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const handleBackArrow = () => {
+    if (mode === 'forgot' && forgotStep === 'reset') {
+      setForgotStep('request');
+      setError('');
+      return;
+    }
+    if (mode === 'forgot') {
+      setMode('login');
+      setError('');
+      return;
+    }
     if (mode === 'register' && registerStep === 'otp') {
       setRegisterStep('form');
       setError('');
@@ -398,12 +484,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
             <BrandLockup size="lg" inverted className="mb-1.5" />
             <h3 className="text-lg sm:text-xl font-black">
-              {mode === 'login'
+              {mode === 'forgot'
+                ? (baseLang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot your password?')
+                : mode === 'login'
                 ? (baseLang === 'bn' ? 'Market places একাউন্টে লগইন' : baseLang === 'ar' ? 'تسجيل الدخول إلى Market places' : 'Sign in to Market places')
                 : (baseLang === 'bn' ? 'ভেরিফাইড গ্রাহক একাউন্ট তৈরি' : baseLang === 'ar' ? 'إنشاء حساب موثق' : 'Create Verified Account')}
             </h3>
             <p className="text-xs text-slate-300 mt-1">
-              {mode === 'login'
+              {mode === 'forgot'
+                ? (baseLang === 'bn'
+                    ? 'Gmail বা মোবাইল SMS-এ code নিয়ে নতুন পাসওয়ার্ড বসান'
+                    : 'Get a code by Gmail or mobile SMS and set a new password')
+                : mode === 'login'
                 ? (baseLang === 'bn'
                     ? 'জিমেইল বা মোবাইল নম্বর এবং পাসওয়ার্ড দিয়ে প্রবেশ করুন'
                     : baseLang === 'ar'
@@ -446,7 +538,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
             {showTrouble && (
               <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-600 dark:text-slate-300 space-y-2 text-left">
-                <p>{baseLang === 'bn' ? 'পাসওয়ার্ড ভুলে গেলে সাইন আপের OTP দিয়ে নতুন অ্যাকাউন্ট খুলতে পারবেন না — হেল্পলাইনে যোগাযোগ করুন। কাউকে আপনার PIN/OTP দেবেন না।' : 'If you forgot your password, contact our helpline for help. Never share your PIN/OTP with anyone.'}</p>
+                <p>{baseLang === 'bn' ? 'পাসওয়ার্ড ভুলে গেলে Gmail বা মোবাইল SMS-এ code নিয়ে নতুন পাসওয়ার্ড বসাতে পারবেন। কাউকে আপনার PIN/OTP দেবেন না।' : 'Forgot your password? Get a code by Gmail or mobile SMS and set a new one. Never share your PIN/OTP with anyone.'}</p>
+                <button type="button" onClick={openForgot} className="block text-[#fb7701] font-black hover:underline cursor-pointer">
+                  {baseLang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot password?'}
+                </button>
                 {onOpenSupport && (
                   <button type="button" onClick={onOpenSupport} className="text-[#fb7701] font-black hover:underline cursor-pointer">
                     {baseLang === 'bn' ? 'সাপোর্টে যান' : 'Go to Support'}
@@ -529,7 +624,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         {/* Method Selector (Gmail vs Phone) shown in Login or Register Step 1 */}
-        {(mode === 'login' || registerStep === 'form') && (
+        {(mode === 'login' || (mode === 'register' && registerStep === 'form') || (mode === 'forgot' && forgotStep === 'request')) && (
           <div className="px-6 pt-3 pb-1">
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
               {baseLang === 'bn' ? 'মাধ্যম নির্বাচন করুন:' : baseLang === 'ar' ? 'اختر الطريقة:' : 'Choose Verification Method:'}
@@ -679,6 +774,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
+            <div className="text-right">
+              <button type="button" onClick={openForgot} className="text-xs font-black text-[#0284c7] hover:underline cursor-pointer">
+                {baseLang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন?' : baseLang === 'ar' ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+              </button>
+            </div>
+
             <button
               type="submit"
               disabled={loading}
@@ -694,6 +795,148 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+        )}
+
+
+        {/* ================= FORGOT PASSWORD: REQUEST CODE ================= */}
+        {mode === 'forgot' && forgotStep === 'request' && (
+          <form onSubmit={handleRequestReset} className="p-6 pt-3 space-y-3.5">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+              {baseLang === 'bn'
+                ? 'আপনার একাউন্টের Gmail বা মোবাইল নম্বর দিন। ৬-ডিজিটের code পাঠানো হবে, সেটা দিয়ে নতুন পাসওয়ার্ড বসাতে পারবেন।'
+                : 'Enter your account Gmail or mobile number. We will send a 6-digit code to set a new password.'}
+            </p>
+            {loginMethod === 'gmail' ? (
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-rose-500" />
+                  <span>{baseLang === 'bn' ? 'আপনার জিমেইল (Gmail)' : 'Gmail Address'}</span>
+                  <span className="text-red-500">*</span>
+                </label>
+                <input type="email" required autoComplete="email" placeholder="user@gmail.com"
+                  value={gmailInput} onChange={(e) => setGmailInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-base sm:text-sm font-bold text-slate-900 bg-white placeholder:text-slate-400 border-2 border-slate-300 rounded-xl focus:outline-none focus:border-[#0284c7] caret-blue-600 shadow-xs" />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{baseLang === 'bn' ? 'মোবাইল নম্বর' : 'Mobile Number'}</span>
+                  <span className="text-red-500">*</span>
+                </label>
+                <div className="flex">
+                  <span className="inline-flex items-center px-3 text-xs font-bold text-slate-700 bg-slate-100 border-2 border-r-0 border-slate-300 rounded-l-xl">+88</span>
+                  <input type="tel" required autoComplete="tel" placeholder="017XXXXXXXX"
+                    value={phoneInput} onChange={(e) => setPhoneInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-base sm:text-sm font-bold text-slate-900 bg-white placeholder:text-slate-400 border-2 border-slate-300 rounded-r-xl focus:outline-none focus:border-[#0284c7] caret-blue-600 shadow-xs" />
+                </div>
+                {smsConfigured === false && (
+                  <div className="mt-2 p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs rounded-xl font-semibold space-y-1.5">
+                    <p>{baseLang === 'bn' ? 'SMS এখনো সেট করা হয়নি, তাই মোবাইলে code যাবে না। Gmail দিয়ে code নিন।' : 'SMS is not set up yet, so a code cannot be sent to your mobile. Please use Gmail.'}</p>
+                    <button type="button" onClick={() => { setLoginMethod('gmail'); setError(''); }} className="font-black text-[#0284c7] hover:underline cursor-pointer">
+                      {baseLang === 'bn' ? 'Gmail দিয়ে code নিন' : 'Use Gmail instead'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            <button type="submit" disabled={loading || (loginMethod === 'phone' && smsConfigured === false)}
+              className="w-full py-3 px-4 bg-gradient-to-r from-[#fb7701] to-[#ff5000] hover:brightness-105 active:scale-[0.99] text-white text-sm font-black rounded-xl shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer">
+              <KeyRound className="w-4 h-4" />
+              <span>{loading ? t('sendingOtpBtn', language) : loginMethod === 'gmail'
+                ? (baseLang === 'bn' ? 'Gmail-এ code পাঠান' : 'Send code to Gmail')
+                : (baseLang === 'bn' ? 'SMS-এ code পাঠান' : 'Send code by SMS')}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => { setMode('login'); setError(''); setSuccessMsg(''); }}
+              className="block w-full text-center text-xs font-bold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer">
+              {baseLang === 'bn' ? 'লগইনে ফিরে যান' : 'Back to login'}
+            </button>
+          </form>
+        )}
+
+        {/* ================= FORGOT PASSWORD: CODE + NEW PASSWORD ================= */}
+        {mode === 'forgot' && forgotStep === 'reset' && (
+          <form onSubmit={handleResetPassword} className="p-6 pt-3 space-y-3.5">
+            <div className="p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {baseLang === 'bn'
+                ? <>code পাঠানো হয়েছে: <b className="text-slate-900 dark:text-white">{maskedTarget}</b> — {loginMethod === 'gmail' ? 'Gmail ইনবক্স (না পেলে Spam) দেখুন।' : 'মোবাইলের SMS দেখুন।'} code কাউকে দেবেন না।</>
+                : <>Code sent to: <b className="text-slate-900 dark:text-white">{maskedTarget}</b> — {loginMethod === 'gmail' ? 'check your Gmail inbox (or Spam).' : 'check your mobile SMS.'} Never share the code.</>}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                {baseLang === 'bn' ? '৬-ডিজিটের code' : '6-digit code'} <span className="text-red-500">*</span>
+              </label>
+              <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required autoFocus
+                placeholder="• • • • • •" value={resetCode}
+                onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="w-full px-4 py-3 text-center text-xl font-mono font-black tracking-[0.4em] text-slate-900 bg-white placeholder:text-slate-300 border-2 border-slate-300 rounded-xl focus:outline-none focus:border-[#fb7701] caret-orange-600 shadow-xs" />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-slate-400" />
+                <span>{baseLang === 'bn' ? 'নতুন পাসওয়ার্ড' : 'New Password'}</span>
+                <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <input type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password"
+                  placeholder={baseLang === 'bn' ? 'কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড' : 'Minimum 8 characters'}
+                  value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full pl-3.5 pr-10 py-2.5 text-base sm:text-sm font-bold text-slate-900 bg-white placeholder:text-slate-400 border-2 border-slate-300 rounded-xl focus:outline-none focus:border-[#fb7701] caret-orange-600 shadow-xs" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 p-1 cursor-pointer">
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {baseLang === 'bn' ? 'নতুন পাসওয়ার্ড আবার লিখুন' : 'Confirm New Password'} <span className="text-red-500">*</span>
+              </label>
+              <input type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password"
+                placeholder={baseLang === 'bn' ? 'আবার নতুন পাসওয়ার্ড লিখুন' : 'Re-enter new password'}
+                value={confirmNewPassword} onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm font-bold text-slate-900 bg-white placeholder:text-slate-400 border-2 border-slate-300 rounded-xl focus:outline-none focus:border-[#fb7701] caret-orange-600 shadow-xs" />
+            </div>
+            <div className="flex items-center justify-between text-xs pt-1">
+              {resendCooldown > 0 ? (
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                  {t('resendOtpIn', language)} {toBengaliNumber(resendCooldown, language)}s
+                </span>
+              ) : (
+                <button type="button" onClick={() => handleRequestReset()} disabled={loading}
+                  className="text-[#0284c7] font-bold hover:underline flex items-center gap-1 cursor-pointer">
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{t('resendOtpNow', language)}</span>
+                </button>
+              )}
+            </div>
+            <button type="submit" disabled={loading || resetCode.length < 6}
+              className="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105 active:scale-[0.99] text-white text-sm font-black rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer">
+              <ShieldCheck className="w-4 h-4" />
+              <span>{loading ? t('verifyingCodeBtn', language) : (baseLang === 'bn' ? 'নতুন পাসওয়ার্ড বসান' : 'Set New Password')}</span>
+            </button>
+          </form>
+        )}
+
+        {/* ================= FORGOT PASSWORD: DONE ================= */}
+        {mode === 'forgot' && forgotStep === 'done' && (
+          <div className="p-6 pt-3 space-y-3.5 text-center">
+            <CheckCircle2 className="w-14 h-14 text-emerald-600 mx-auto" />
+            <p className="text-sm font-black text-slate-900 dark:text-white">
+              {baseLang === 'bn' ? 'পাসওয়ার্ড বদলে গেছে ✅' : 'Password changed ✅'}
+            </p>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+              {baseLang === 'bn'
+                ? 'এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন। আগের সব login বন্ধ করে দেওয়া হয়েছে।'
+                : 'Now log in with your new password. All previous logins have been signed out.'}
+            </p>
+            <button type="button" onClick={() => { setMode('login'); setForgotStep('request'); setError(''); setSuccessMsg(''); }}
+              className="w-full py-3 px-4 bg-gradient-to-r from-[#fb7701] to-[#ff5000] hover:brightness-105 active:scale-[0.99] text-white text-sm font-black rounded-xl shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer">
+              <span>{baseLang === 'bn' ? 'লগইন করুন' : 'Log in'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         )}
 
         {/* ================= REGISTER STEP 1: CONTACT DETAILS & LIVE GMAIL OTP ================= */}
