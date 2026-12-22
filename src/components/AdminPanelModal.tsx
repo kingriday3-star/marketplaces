@@ -45,9 +45,9 @@ import { playOrderAlertSound } from '../utils/orderAlert';
 import { exportOrdersToCSV } from '../utils/csvExport';
 import { AdminAnalyticsDashboard } from './AdminAnalyticsDashboard';
 import { AgentManagement } from './AgentManagement';
-import { CustomerHistory } from './CustomerHistory';
+const CustomerHistory = React.lazy(() => import('./CustomerHistory').then(m => ({ default: m.CustomerHistory })));
 import { AdminReferralDashboard } from './AdminReferralDashboard';
-import { AdminPromotions } from './AdminPromotions';
+const AdminPromotions = React.lazy(() => import('./AdminPromotions').then(m => ({ default: m.AdminPromotions })));
 import { getProductTitle, getCategoryName, getLocalizedStoredProductTitle } from '../utils/i18n';
 import { useSavedLanguage } from '../hooks/useSavedLanguage';
 import { submitRefundClaim } from '../utils/realtimeClient';
@@ -607,9 +607,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </>
           )}
 
-          {activeTab === 'history' && <CustomerHistory />}
+          {activeTab === 'history' && <React.Suspense fallback={<div className="p-4 text-sm">লোড হচ্ছে…</div>}><CustomerHistory /></React.Suspense>}
           {activeTab === 'referral' && <AdminReferralDashboard />}
-          {activeTab === 'promotions' && <AdminPromotions />}
+          {activeTab === 'promotions' && <React.Suspense fallback={<div className="p-4 text-sm">লোড হচ্ছে…</div>}><AdminPromotions /></React.Suspense>}
 
           {/* TAB 2: Orders List with GPS Maps & Bookkeeping Export */}
           {activeTab === 'orders' && (

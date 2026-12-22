@@ -26,7 +26,7 @@ import { toBengaliNumber } from '../utils/bengali';
 import { ProductGridCard } from './ProductGridCard';
 import { claimPromoCredit } from '../utils/realtimeClient';
 import { PUBLIC_COUPONS } from '../utils/checkout';
-import { PromotionsHub } from './PromotionsHub';
+const PromotionsHub = React.lazy(() => import('./PromotionsHub').then(m => ({ default: m.PromotionsHub })));
 
 export type MessagesSubSection = 'inbox' | 'promotions' | 'orders' | 'wallet';
 
@@ -462,7 +462,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
         {section === 'promotions' && (
           <div className="p-3 sm:p-4 space-y-4">
             {renderNotifs('promotions')}
-            <PromotionsHub isBn={isBn} currentUser={currentUser} onOpenReferral={onOpenReferral} onRequireLogin={onRequireLogin} />
+            <React.Suspense fallback={<div className="p-4 text-sm">{isBn?'অফার লোড হচ্ছে…':'Loading offers…'}</div>}><PromotionsHub isBn={isBn} currentUser={currentUser} onOpenReferral={onOpenReferral} onRequireLogin={onRequireLogin} /></React.Suspense>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-[#fb7701]" />

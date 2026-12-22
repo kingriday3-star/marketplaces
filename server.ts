@@ -3125,7 +3125,7 @@ async function startServer() {
   });
 
   // --- PROMOTIONS HUB + SUPPORT TICKETS ---
-  app.get('/api/promotions/public',(req:Request,res:Response)=>{res.json({ok:true,settings:store.promotionSettings,referralSettings:store.referralSettings,giftProducts:giftProducts()})});
+  app.get('/api/promotions/public',(req:Request,res:Response)=>{res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');res.json({ok:true,settings:store.promotionSettings,referralSettings:store.referralSettings,giftProducts:giftProducts()})});
   app.post('/api/promotions/guest-state',(req:Request,res:Response)=>{
     const id=deviceIdentity(req,req.body||{}); const phone=cleanStr((req.body||{}).phone,30);
     const mine=(store.promotionClaims||[]).filter(c=>(id.deviceHash&&c.deviceHash===id.deviceHash)||(id.fingerprintHash&&c.fingerprintHash===id.fingerprintHash&&c.ipHash===id.ipHash));

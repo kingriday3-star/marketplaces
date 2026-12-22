@@ -72,7 +72,7 @@ export const ProductGridCard: React.FC<ProductGridCardProps> = ({
               src={product.image}
               alt={displayTitle}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-              referrerPolicy="no-referrer"
+              loading="lazy" decoding="async" referrerPolicy="no-referrer"
               onError={() => setImageError(true)}
             />
           ) : (

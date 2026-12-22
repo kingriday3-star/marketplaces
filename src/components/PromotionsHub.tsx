@@ -16,8 +16,8 @@ const META: Record<string,{icon:string;bn:string;en:string;descBn:string;descEn:
 };
 
 export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferral?:()=>void;onRequireLogin?:()=>void}> = ({isBn,currentUser,onOpenReferral,onRequireLogin})=>{
-  const [data,setData]=useState<any>(null); const [msg,setMsg]=useState(''); const [showRules,setShowRules]=useState(true); const [spinDeg,setSpinDeg]=useState(0); const [busy,setBusy]=useState(''); const [phone,setPhone]=useState(()=>{try{return localStorage.getItem('mp_offer_phone')||''}catch{return ''}});
-  const load=()=>{ const req=currentUser?referralFetch('/api/promotions/me'):referralFetch('/api/promotions/guest-state',{method:'POST',body:JSON.stringify({...getDeviceIdentity(),phone})}); req.then(r=>{if(r.ok)setData(r)}).catch(()=>{}); };
+  const [data,setData]=useState<any>(()=>{try{const c=sessionStorage.getItem('mp_offers_cache');return c?JSON.parse(c):null}catch{return null}}); const [msg,setMsg]=useState(''); const [showRules,setShowRules]=useState(true); const [spinDeg,setSpinDeg]=useState(0); const [busy,setBusy]=useState(''); const [phone,setPhone]=useState(()=>{try{return localStorage.getItem('mp_offer_phone')||''}catch{return ''}});
+  const load=()=>{ const req=currentUser?referralFetch('/api/promotions/me'):referralFetch('/api/promotions/guest-state',{method:'POST',body:JSON.stringify({...getDeviceIdentity(),phone})}); req.then(r=>{if(r.ok){setData(r);try{sessionStorage.setItem('mp_offers_cache',JSON.stringify({settings:r.settings,referralSettings:r.referralSettings,giftProducts:r.giftProducts,progress:r.progress,claims:r.claims,giftPicks:r.giftPicks,referralCode:r.referralCode}))}catch{}}}).catch(()=>{}); };
   useEffect(load,[currentUser?.id]);
   if(!data) return <div className="rounded-2xl bg-white dark:bg-slate-900 border p-4 text-sm">{isBn?'অফার লোড হচ্ছে…':'Loading offers…'}</div>;
   const pr=data.progress||{spend:0,referrals:0,energy:0,tokens:0};
@@ -74,7 +74,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
     {(data.giftProducts||[]).length>0&&<div className="rounded-3xl bg-white dark:bg-slate-900 border p-3">
       <div className="font-black text-sm">🎁 {isBn?'ফ্রি পণ্য বেছে রাখুন (৬টা পর্যন্ত)':'Pick your free products (up to 6)'}</div>
       <div className="grid grid-cols-3 gap-2 mt-2">{data.giftProducts.map((g:any)=>{const picked=(data.giftPicks||[]).includes(g.id);return <button key={g.id} onClick={()=>togglePick(g.id)} className={`rounded-2xl border-2 overflow-hidden text-left cursor-pointer ${picked?'border-emerald-500 ring-2 ring-emerald-200':'border-slate-200'}`}>
-        <img src={g.image} alt="" className="w-full h-20 object-cover"/><div className="p-2"><div className="text-[11px] font-bold line-clamp-2">{isBn?g.title:(g.titleEn||g.title)}</div><div className="text-[11px] font-black text-emerald-600">{isBn?'ফ্রি':'FREE'} · {g.giftPrice}৳ {picked?'✓':''}</div></div></button>})}</div>
+        <img loading="lazy" decoding="async" src={g.image} alt="" className="w-full h-20 object-cover"/><div className="p-2"><div className="text-[11px] font-bold line-clamp-2">{isBn?g.title:(g.titleEn||g.title)}</div><div className="text-[11px] font-black text-emerald-600">{isBn?'ফ্রি':'FREE'} · {g.giftPrice}৳ {picked?'✓':''}</div></div></button>})}</div>
     </div>}
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {offers.map((o:any)=>{const m=META[o.type]; if(!m)return null; const p=progressOf(o); const pct=Math.min(100,Math.round(p.cur/Math.max(1,p.target)*100)); const done=p.cur>=p.target; const isClaimed=claimed.has(o.type);

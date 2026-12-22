@@ -122,6 +122,8 @@ export default defineConfig(() => {
     build: {
       sourcemap: false,
       emptyOutDir: true,
+      chunkSizeWarningLimit: 600,
+      rollupOptions: { output: { manualChunks: (id: string) => (id.includes('node_modules/react') ? 'react' : undefined) } },
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
