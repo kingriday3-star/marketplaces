@@ -193,7 +193,8 @@ export async function sendSupportAiMessage(payload: {
   try {
     const res = await fetch('/api/support/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
     const data = await res.json();

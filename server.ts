@@ -6,7 +6,7 @@ import path from 'path';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
 import { INITIAL_PRODUCTS } from './src/data/initialProducts';
-import { detectReplyLang, langNameFor, localizedTemplates } from './supportLang';
+import { detectReplyLang, langNameFor, localizedTemplates, honestFallback } from './supportLang';
 import type {
   Product,
   Order,
@@ -25,7 +25,9 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 const ADMIN_EMAIL = 'kingriday3@gmail.com';
 const ADMIN_PASS_ENV = (process.env.ADMIN_DEFAULT_PASS || '').trim();
-const SESSION_SECRET = (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET = (process.env.SESSION_SECRET || '').trim()
+  || (ADMIN_PASS_ENV ? crypto.createHash('sha256').update(`mp-session:${ADMIN_PASS_ENV}`).digest('hex') : '')
+  || 'mp-session-fallback-set-SESSION_SECRET-or-ADMIN_DEFAULT_PASS';
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'store.json');
@@ -2988,7 +2990,7 @@ async function startServer() {
     const msg = rawMsg.toLowerCase();
     const isBn = /[\u0980-\u09FF]/.test(rawMsg);
 
-    const replyLang = detectReplyLang(rawMsg);
+    const replyLang = detectReplyLang(rawMsg, language);
     const langName = langNameFor(replyLang);
     const taka = (n: number) => `${Math.round(n)}৳`;
     const approved = store.products.filter((p) => p.approvalStatus !== 'pending' && p.approvalStatus !== 'rejected');
@@ -3008,6 +3010,7 @@ async function startServer() {
       if (prod.quality) lines.push(`⭐ ${pl[1]}: ${prod.quality}`);
       if (prod.whatsIncluded) lines.push(`📦 ${pl[2]}: ${prod.whatsIncluded}`);
       if (prod.benefits) lines.push(`✅ ${pl[3]}: ${prod.benefits}`);
+      lines.push(replyLang === 'bn' ? (prod.stockStatus === 'in_stock' ? '📦 স্টকে আছে' : prod.stockStatus === 'limited' ? `📦 স্টক সীমিত${prod.stockLeft ? `: ${prod.stockLeft}টি বাকি` : ''}` : '📦 প্রি-অর্ডার') : (prod.stockStatus === 'in_stock' ? '📦 In stock' : prod.stockStatus === 'limited' ? `📦 Limited stock${prod.stockLeft ? `: ${prod.stockLeft} left` : ''}` : '📦 Pre-order'));
       if (!prod.quality && !prod.whatsIncluded && !prod.benefits) {
         if (prod.description) lines.push(prod.description);
         if (prod.features?.length) lines.push(prod.features.map((f) => `• ${f}`).join('\n'));
@@ -3040,13 +3043,67 @@ async function startServer() {
       const has = (...words: string[]) => words.some((w) => msg.includes(w));
       const L = localizedTemplates(cfg);
       const loc = L[replyLang];
+      // --- Own orders / history (server-side, privacy: only this user's orders; admin all, agent own sales) ---
+      const myOrders = store.orders.filter((o) => {
+        if (isAdminUser(chatUser)) return true;
+        if (o.customerId && o.customerId === chatUser.id) return true;
+        const ident = chatUser.identifier.trim().toLowerCase();
+        if (o.walletKey && o.walletKey.toLowerCase() === ident) return true;
+        if (chatUser.type === 'phone' && normalizePhone(o.customerPhone || '') === normalizePhone(chatUser.identifier)) return true;
+        if (chatUser.role === 'agent' && (o.sellerId === chatUser.id || (o.items || []).some((it) => it.sellerId === chatUser.id))) return true;
+        return false;
+      }).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      const statusLabel = (st: string) => replyLang === 'bn'
+        ? ({ pending: 'অপেক্ষমাণ (নিশ্চিত করা হয়নি)', confirmed: 'নিশ্চিত হয়েছে, ডেলিভারির পথে/প্রস্তুত হচ্ছে', delivered: 'ডেলিভারি হয়ে গেছে', cancelled: 'বাতিল হয়েছে' } as Record<string,string>)[st] || st
+        : ({ pending: 'Pending (not confirmed yet)', confirmed: 'Confirmed, being prepared/on the way', delivered: 'Delivered', cancelled: 'Cancelled' } as Record<string,string>)[st] || st;
+      const orderLine = (o: Order) => {
+        const items = (o.items && o.items.length ? o.items.map((it) => `${it.productTitle} ×${it.quantity}`).join(', ') : `${o.productTitle} ×${o.quantity}`);
+        const date = o.createdAt ? new Date(o.createdAt).toLocaleDateString(replyLang === 'bn' ? 'bn-BD' : 'en-GB', { timeZone: 'Asia/Dhaka' }) : '';
+        return replyLang === 'bn'
+          ? `📦 অর্ডার #${o.id}\n• পণ্য: ${items}\n• অবস্থা: ${statusLabel(o.status)}\n• মোট: ${taka(o.totalAmount)} (ডেলিভারি চার্জ ${taka(o.deliveryCharge)})\n• পেমেন্ট: ${o.paymentMethod === 'cod' ? 'ক্যাশ অন ডেলিভারি' : o.paymentMethod}${o.paymentTrxId ? ` · TrxID: ${o.paymentTrxId}` : ''}\n• তারিখ: ${date} · জেলা: ${o.district}`
+          : `📦 Order #${o.id}\n• Items: ${items}\n• Status: ${statusLabel(o.status)}\n• Total: ${taka(o.totalAmount)} (delivery ${taka(o.deliveryCharge)})\n• Payment: ${o.paymentMethod === 'cod' ? 'Cash on Delivery' : o.paymentMethod}${o.paymentTrxId ? ` · TrxID: ${o.paymentTrxId}` : ''}\n• Date: ${date} · District: ${o.district}`;
+      };
+      // Specific order number lookup
+      const idTokens = rawMsg.toUpperCase().match(/[A-Z]{2,}[-_]?\d{3,}|\b\d{5,}\b/g) || [];
+      if (idTokens.length) {
+        const norm = (x: string) => x.toUpperCase().replace(/[-_\s]/g, '');
+        const foundOrder = myOrders.find((o) => idTokens.some((t) => norm(o.id) === norm(t) || norm(o.id).includes(norm(t))));
+        if (foundOrder) return orderLine(foundOrder);
+        if (has('অর্ডার','order','ট্র্যাক','track','status','অবস্থা')) {
+          return replyLang === 'bn'
+            ? `দুঃখিত, এই অর্ডার নম্বরটা আপনার অ্যাকাউন্টে খুঁজে পাইনি। 🙏 নম্বরটা ঠিক করে আবার লিখুন, অথবা "আমার অর্ডার" লিখলে আপনার সব অর্ডার দেখিয়ে দিচ্ছি।`
+            : `Sorry, I could not find that order number in your account. 🙏 Check the number and try again, or write "my orders" and I will list your orders.`;
+        }
+      }
+      // History / my orders
+      if (has('আমার অর্ডার','my order','history','হিস্ট্রি','হিস্টোরি','আগের অর্ডার','সব অর্ডার','order list','অর্ডার দেখ','অর্ডারগুলো')) {
+        if (!myOrders.length) return replyLang === 'bn'
+          ? '📦 আপনার অ্যাকাউন্টে এখনো কোনো অর্ডার নেই। পণ্য বেছে অর্ডার করলে এখানে history দেখতে পাবেন।'
+          : '📦 You have no orders in your account yet. After you order, your history will show here.';
+        const list = myOrders.slice(0, 5).map((o) => `• #${o.id} — ${o.productTitle} — ${statusLabel(o.status)} — ${taka(o.totalAmount)}`).join('\n');
+        return replyLang === 'bn'
+          ? `📦 আপনার সাম্প্রতিক অর্ডার (${myOrders.length}টি):\n${list}\nকোনো অর্ডারের বিস্তারিত জানতে অর্ডার নম্বর লিখুন।`
+          : `📦 Your recent orders (${myOrders.length}):\n${list}\nWrite an order number for full details.`;
+      }
+      // Coupons
+      if (has('কুপন','coupon','promo','প্রোমো')) {
+        return replyLang === 'bn'
+          ? '🎟️ কুপন:\n• WELCOME10 — ১০% ছাড় (সর্বোচ্চ ৩০০৳)\n• MEGA100 — ১০০০৳+ অর্ডারে ১০০৳ ছাড়\n• FREESHIP — ডেলিভারি ফ্রি\nচেকআউটে কুপন কোড লিখলেই ছাড় বাদ যাবে।'
+          : '🎟️ Coupons:\n• WELCOME10 — 10% off (max 300৳)\n• MEGA100 — 100৳ off on 1000৳+ orders\n• FREESHIP — free delivery\nEnter the code at checkout.';
+      }
+      // Account / settings help
+      if (has('পাসওয়ার্ড','password','সেটিং','settings','ভাষা বদল','language change','প্রোফাইল','profile','অ্যাকাউন্ট','account','লগইন','login','সাইন আপ','sign up')) {
+        return replyLang === 'bn'
+          ? '⚙️ সাহায্য:\n• ভাষা: প্রোফাইলে ভাষার বাটনে চাপ দিলে ১০৯টা ভাষা পাবেন, পছন্দেরটা বেছে নিন।\n• পাসওয়ার্ড/নিরাপত্তা: প্রোফাইল → সেটিংস (গিয়ার) → Account security।\n• ঠিকানা/অর্ডার: প্রোফাইলে Addresses ও My Orders।\nকোনটা করতে চান লিখুন, ধাপে ধাপে বলছি।'
+          : '⚙️ Help:\n• Language: tap the language button in Profile — 109 languages to choose from.\n• Password/security: Profile → Settings (gear) → Account security.\n• Addresses/orders: Addresses and My Orders in Profile.\nTell me which one and I will guide you step by step.';
+      }
       if (loc) {
-        if (has('রিফান্ড','refund','ফেরত','return','রিটার্ন','استرداد','إرجاع','रिफंड','रिटर्न','رقم واپسی','واپسی')) return loc.refund;
+        if (has('রিফান্ড','refund','ফেরত','return','রিটার্ন','استرداد','إرجاع','रिफंड','रिटर्न','رقم واپسی','واپسی','reembolso','remboursement','rückerstattung','возврат','退款','返金','환불')) return loc.refund;
         if (has('ক্যাশ অন','cash on','cod','الدفع عند الاستلام','कैश ऑन','کیش آن')) return loc.cod;
-        if (has('ডেলিভারি','delivery','التوصيل','डिलीवरी','ڈیلیوری','kotodine','kobe asbe')) return loc.delivery;
+        if (has('ডেলিভারি','delivery','التوصيل','डिलीवरी','ڈیلیوری','kotodine','kobe asbe','entrega','livraison','lieferung','доставка','配送','配達','배송')) return loc.delivery;
         if (has('বিকাশ','নগদ','bkash','nagad','পেমেন্ট','payment','الدفع','पेमेंट','ادائیگی')) return loc.payment;
         if (has('অফার','offer','promotion','العروض','ऑफ़र','آفر')) return loc.offers;
-        if (has('হ্যালো','hello','hi','আসসালামু','مرحب','नमस्ते','السلام','assalamu')) return loc.greeting;
+        if (has('হ্যালো','hello','hi','আসসালামু','مرحب','नमस्ते','السلام','assalamu','hola','bonjour','hallo','здравствуйте','您好','こんにちは','안녕하세요')) return loc.greeting;
       }
 
       // Refund policy
@@ -3084,19 +3141,15 @@ async function startServer() {
               : '💳 bKash/Nagad numbers are not set yet. Please order with Cash on Delivery for now — pay when you receive the parcel.');
       }
       // Order status
-      if (has('অর্ডার','order','ট্র্যাক','track')) {
-        const recent = customerContext?.recentOrders || [];
-        if (recent.length > 0) {
-          const list = recent.slice(0, 3).map((o) => `• #${o.id} — ${o.productTitle} — ${o.status} — ${taka(o.totalAmount)}`).join('\n');
-          return isBn ? `📦 আপনার সাম্প্রতিক অর্ডার:\n${list}\nবিস্তারিত দেখতে মেনু থেকে "আমার অর্ডার" খুলুন।` : `📦 Your recent orders:\n${list}\nOpen "My Orders" from the menu for details.`;
-        }
-        return isBn
-          ? '📦 অর্ডারের অবস্থা দেখতে লগইন করে মেনু থেকে "আমার অর্ডার" খুলুন। অর্ডার নম্বর থাকলে আমাকে লিখুন, সাহায্য করছি।'
-          : '📦 Log in and open "My Orders" from the menu to see your order status.';
+      if (has('অর্ডার','order','ট্র্যাক','track','status','অবস্থা')) {
+        if (myOrders.length > 0) return orderLine(myOrders[0]) + (replyLang === 'bn' ? '\nসব অর্ডার দেখতে "আমার অর্ডার" লিখুন।' : '\nWrite "my orders" to see all.');
+        return replyLang === 'bn'
+          ? '📦 আপনার অ্যাকাউন্টে এখনো অর্ডার নেই। অর্ডার নম্বর থাকলে লিখুন, খুঁজে দেখছি।'
+          : '📦 No orders in your account yet. If you have an order number, write it and I will look it up.';
       }
       // Wallet / credit
       if (has('ওয়ালেট','wallet','ক্রেডিট','credit','ব্যালেন্স','balance')) {
-        const bal = customerContext?.creditBalance ?? 0;
+        const bal = store.wallets[chatUser.identifier.trim().toLowerCase()]?.balance ?? customerContext?.creditBalance ?? 0;
         return isBn
           ? `👛 আপনার ওয়ালেট ক্রেডিট ব্যালেন্স: ${taka(bal)}। চেকআউটের সময় ক্রেডিট ব্যবহারের অপশন চালু করলে মোট দাম থেকে বাদ যাবে।`
           : `👛 Your wallet credit balance is ${taka(bal)}. Enable credit at checkout to deduct it from your total.`;
@@ -3106,10 +3159,6 @@ async function startServer() {
         return isBn
           ? 'আসসালামু আলাইকুম! 👋 Market places-এ স্বাগতম। কোন পণ্য খুঁজছেন, নাকি ডেলিভারি/পেমেন্ট/রিফান্ড নিয়ে জানতে চান? লিখুন, আমি সাহায্য করছি।'
           : 'Hello! 👋 Welcome to Market places. Tell me which product you are looking for, or ask about delivery, payment or refunds.';
-      }
-      // Other languages without templates: polite note instead of guessing
-      if (!['bn', 'en', 'ar', 'hi', 'ur', 'bn-latn'].includes(replyLang)) {
-        return `Sorry, I could not fully answer in your language yet. 🙏 Please write in English or Bengali, or contact our helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
       }
       // Product search / details
       const found = findProducts();
@@ -3129,11 +3178,11 @@ async function startServer() {
       // Fallback — offer human contact, never guess
       if (loc) return loc.fallback;
       if (!['bn', 'en'].includes(replyLang)) {
-        return `Sorry, I could not fully answer in your language yet. 🙏 Please write in English or Bengali, or contact our helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
+        return honestFallback(replyLang, cfg);
       }
       return isBn
-        ? `দুঃখিত, এটা আমি ঠিক বুঝতে পারিনি। 🙏\nআপনি পণ্যের নাম লিখে দাম ও বিস্তারিত জানতে পারেন, অথবা ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট ও রিফান্ড নিয়ে জিজ্ঞেস করতে পারেন।\nসরাসরি কথা বলতে হেল্পলাইন: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
-        : `Sorry, I did not quite understand that. 🙏\nYou can ask for a product by name, or about delivery, Cash on Delivery, bKash/Nagad payment and refunds.\nFor a human, helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
+        ? `দুঃখিত, এটা আমি জানি না / পারবো না। 🙏 অনুমান করে ভুল বলবো না।\nআপনি পণ্যের নাম লিখে দাম ও বিস্তারিত জানতে পারেন, অথবা ডেলিভারি, ক্যাশ অন ডেলিভারি, বিকাশ/নগদ পেমেন্ট ও রিফান্ড নিয়ে জিজ্ঞেস করতে পারেন।\nসরাসরি কথা বলতে হেল্পলাইন: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
+        : `Sorry, I don't know that / I can't answer that. 🙏 I won't guess.\nYou can ask for a product by name, or about delivery, Cash on Delivery, bKash/Nagad payment and refunds.\nFor a human, helpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`;
     };
 
     const apiKey = process.env.GEMINI_API_KEY;
@@ -3181,7 +3230,7 @@ Shop facts you must use exactly:
 - Delivery: nationwide 2-5 working days; free delivery on orders of 1500 BDT or more.
 - Refund policy: customer must give the order number and describe the problem. Refund amount is the product price minus 30% (customer receives 70%; e.g. 1000 BDT product -> 700 BDT refund). Admin approves, then it is credited to the wallet balance.
 - When asked about a product, answer with its price, quality (মান), what is included (কি কি আছে) and benefits (সুবিধা) from the catalog below.
-- Never invent prices, stock, order IDs or promises. If you do not know, say so and offer the helpline/WhatsApp.
+- Never invent prices, stock, order IDs or promises. If you do not know or cannot do something, say plainly in the customer's language that you don't know / can't (e.g. Bengali: এটা আমি জানি না / পারবো না), never guess, and offer the helpline/WhatsApp.
 Customer Name: ${customerContext?.name || 'Valued Customer'}
 Customer Wallet Credit Balance: ${customerContext?.creditBalance ?? 0} BDT
 Customer Recent Orders:
