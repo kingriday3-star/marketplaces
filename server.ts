@@ -780,7 +780,19 @@ let lastOtpEmailSend: {
   provider: EmailProvider;
   ok: boolean;
   errorCategory?: string;
+  senderEmail?: string;
 } | null = null;
+
+// Env values pasted into Render sometimes keep surrounding quotes/spaces
+// (e.g. BREVO_API_KEY="xkeysib-..."), which makes the provider reject the
+// key/sender. Strip one pair of surrounding quotes and trim.
+function cleanEnv(name: string): string {
+  let v = (process.env[name] || '').trim();
+  if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) {
+    v = v.slice(1, -1).trim();
+  }
+  return v;
+}
 
 function categorizeEmailError(err: unknown): string {
   const e = err as { code?: string; responseCode?: number; message?: string };
@@ -799,16 +811,16 @@ function getEmailGatewayStatus(): {
 } {
   // HTTPS API providers first: Render free web services block outbound
   // SMTP ports 25/465/587, so Gmail SMTP cannot work there; HTTPS (443) can.
-  if (process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.trim()) {
+  if (cleanEnv('BREVO_API_KEY')) {
     return { configured: true, provider: 'brevo' };
   }
-  if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
+  if (cleanEnv('RESEND_API_KEY')) {
     return { configured: true, provider: 'resend' };
   }
-  if (process.env.GMAIL_APP_PASSWORD && process.env.GMAIL_APP_PASSWORD.replace(/\s+/g, '')) {
+  if (cleanEnv('GMAIL_APP_PASSWORD').replace(/\s+/g, '')) {
     return { configured: true, provider: 'gmail_smtp' };
   }
-  if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+  if (cleanEnv('SMTP_HOST') && cleanEnv('SMTP_USER') && cleanEnv('SMTP_PASS')) {
     return { configured: true, provider: 'smtp' };
   }
   return { configured: false, provider: 'none' };
@@ -1006,6 +1018,8 @@ async function dispatchExternalOtp(
       ? fallbackEmail.trim()
       : '';
 
+  let anyEmailProviderTried = false;
+  const friendlyError = 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন';
   if (emailTarget) {
     const html = buildOtpEmailHtml(code, purpose);
     const spaced = formatSpacedOtp(code);
@@ -1014,55 +1028,71 @@ async function dispatchExternalOtp(
       : `Market places Verification Code: ${spaced}\nThis code expires in 5 minutes. Never share it with anyone.`;
     const subject = purpose === 'reset' ? `Market places password reset code: ${spaced}` : `Market places Verification Code: ${spaced}`;
 
-    const friendlyError = 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন';
-    const recordSend = (provider: EmailProvider, ok: boolean, errorCategory?: string) => {
-      lastOtpEmailSend = { at: new Date().toISOString(), provider, ok, ...(errorCategory ? { errorCategory } : {}) };
+    const recordSend = (provider: EmailProvider, ok: boolean, errorCategory?: string, senderEmail?: string) => {
+      lastOtpEmailSend = { at: new Date().toISOString(), provider, ok, ...(errorCategory ? { errorCategory } : {}), ...(senderEmail ? { senderEmail } : {}) };
     };
 
     // 1. Brevo HTTPS API (free tier; works on Render free where SMTP is blocked).
     //    Sender must be a verified sender in Brevo (BREVO_SENDER_EMAIL or GMAIL_USER).
-    const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+    const brevoKey = cleanEnv('BREVO_API_KEY');
     if (brevoKey) {
-      const senderEmail = (process.env.BREVO_SENDER_EMAIL || process.env.GMAIL_USER || ADMIN_EMAIL).trim();
-      try {
-        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify({
-            sender: { name: 'Market places', email: senderEmail },
-            to: [{ email: emailTarget }],
-            subject,
-            htmlContent: html,
-            textContent: text
-          }),
-          signal: AbortSignal.timeout(15000)
-        });
-        if (res.ok) {
-          recordSend('brevo', true);
-          return { deliveryChannel: 'email_gateway', deliveredTo: emailTarget };
+      anyEmailProviderTried = true;
+      // Try each sender candidate once: Brevo only accepts a sender that is
+      // verified in Brevo (Settings -> Senders), so if BREVO_SENDER_EMAIL is
+      // unverified but GMAIL_USER is verified (or vice versa) one will work.
+      const senderCandidates = Array.from(new Set(
+        [cleanEnv('BREVO_SENDER_EMAIL'), cleanEnv('GMAIL_USER'), ADMIN_EMAIL].filter(Boolean)
+      ));
+      for (const senderEmail of senderCandidates) {
+        try {
+          const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify({
+              sender: { name: 'Market places', email: senderEmail },
+              to: [{ email: emailTarget }],
+              subject,
+              htmlContent: html,
+              textContent: text
+            }),
+            signal: AbortSignal.timeout(15000)
+          });
+          if (res.ok) {
+            recordSend('brevo', true, undefined, senderEmail);
+            return { deliveryChannel: 'email_gateway', deliveredTo: emailTarget };
+          }
+          const errBody = await res.json().catch(() => ({})) as { message?: string; code?: string };
+          const msg = String(errBody?.message || '').toLowerCase();
+          const category =
+            res.status === 401 || msg.includes('key not found') || msg.includes('unauthorized') ? 'auth_failed' :
+            msg.includes('not yet activated') || msg.includes('validate your account') || msg.includes('account') && msg.includes('valid') ? 'account_not_validated' :
+            msg.includes('sender') || msg.includes('not valid') || msg.includes('invalid') ? 'sender_rejected' :
+            'send_failed';
+          console.error('Brevo OTP delivery rejected:', res.status, errBody?.code || '', errBody?.message || '', 'sender:', senderEmail);
+          recordSend('brevo', false, category, senderEmail);
+          // A bad key / unvalidated account will fail for every sender.
+          if (category === 'auth_failed' || category === 'account_not_validated') break;
+        } catch (err) {
+          console.error('Brevo OTP delivery error:', err instanceof Error ? err.message : err);
+          recordSend('brevo', false, categorizeEmailError(err), senderEmail);
+          break;
         }
-        const errBody = await res.json().catch(() => ({})) as { message?: string; code?: string };
-        console.error('Brevo OTP delivery rejected:', res.status, errBody?.code || '', errBody?.message || '');
-        recordSend('brevo', false, res.status === 401 ? 'auth_failed' : 'sender_rejected');
-        return { deliveryChannel: 'failed', error: friendlyError };
-      } catch (err) {
-        console.error('Brevo OTP delivery error:', err instanceof Error ? err.message : err);
-        recordSend('brevo', false, categorizeEmailError(err));
-        return { deliveryChannel: 'failed', error: friendlyError };
       }
+      // Fall through to the next provider instead of failing outright.
     }
 
     // 2. Resend HTTPS API
-    if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
+    if (cleanEnv('RESEND_API_KEY')) {
+      anyEmailProviderTried = true;
       try {
         const res = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+            Authorization: `Bearer ${cleanEnv('RESEND_API_KEY')}`,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
-            from: process.env.RESEND_FROM_EMAIL || 'Market places <onboarding@resend.dev>',
+            from: cleanEnv('RESEND_FROM_EMAIL') || 'Market places <onboarding@resend.dev>',
             to: [emailTarget],
             subject,
             html,
@@ -1077,20 +1107,19 @@ async function dispatchExternalOtp(
         const errBody = await res.json().catch(() => ({})) as { message?: string };
         console.error('Resend OTP delivery rejected:', res.status, errBody?.message || '');
         recordSend('resend', false, res.status === 401 || res.status === 403 ? 'auth_failed' : 'sender_rejected');
-        return { deliveryChannel: 'failed', error: friendlyError };
       } catch (err) {
         console.error('Resend OTP delivery error:', err instanceof Error ? err.message : err);
         recordSend('resend', false, categorizeEmailError(err));
-        return { deliveryChannel: 'failed', error: friendlyError };
       }
     }
 
     // 3. Gmail SMTP (App Password). NOTE: Render free blocks SMTP ports
     //    465/587, so this only works on paid instances / other hosts.
     //    Short timeouts so customers are not left waiting for minutes.
-    const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
-    const gmailUser = (process.env.GMAIL_USER || ADMIN_EMAIL).trim();
+    const gmailPass = cleanEnv('GMAIL_APP_PASSWORD').replace(/\s+/g, '');
+    const gmailUser = cleanEnv('GMAIL_USER') || ADMIN_EMAIL;
     if (gmailPass) {
+      anyEmailProviderTried = true;
       let lastErr: unknown = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
@@ -1120,28 +1149,28 @@ async function dispatchExternalOtp(
           if (cat === 'auth_failed') break;
         }
       }
-      recordSend('gmail_smtp', false, categorizeEmailError(lastErr));
-      return { deliveryChannel: 'failed', error: friendlyError };
+      recordSend('gmail_smtp', false, categorizeEmailError(lastErr), gmailUser);
     }
 
     // 4. Generic Custom SMTP Server
-    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+    if (cleanEnv('SMTP_HOST') && cleanEnv('SMTP_USER') && cleanEnv('SMTP_PASS')) {
+      anyEmailProviderTried = true;
       try {
         const port = Number(process.env.SMTP_PORT || 465);
         const transporter = nodemailer.createTransport({
-          host: process.env.SMTP_HOST.trim(),
+          host: cleanEnv('SMTP_HOST'),
           port,
           secure: port === 465,
           auth: {
-            user: process.env.SMTP_USER.trim(),
-            pass: process.env.SMTP_PASS
+            user: cleanEnv('SMTP_USER'),
+            pass: cleanEnv('SMTP_PASS')
           },
           connectionTimeout: 8000,
           greetingTimeout: 8000,
           socketTimeout: 15000
         });
         await transporter.sendMail({
-          from: process.env.SMTP_FROM_EMAIL || `Market places <${process.env.SMTP_USER.trim()}>`,
+          from: cleanEnv('SMTP_FROM_EMAIL') || `Market places <${cleanEnv('SMTP_USER')}>`,
           to: emailTarget,
           subject,
           text,
@@ -1152,7 +1181,6 @@ async function dispatchExternalOtp(
       } catch (err) {
         console.error('Custom SMTP OTP delivery failed:', err instanceof Error ? err.message : err);
         recordSend('smtp', false, categorizeEmailError(err));
-        return { deliveryChannel: 'failed', error: friendlyError };
       }
     }
   }
@@ -1170,6 +1198,9 @@ async function dispatchExternalOtp(
     return { deliveryChannel: 'failed', error: 'SMS code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন বা Gmail দিয়ে নিন।' };
   }
 
+  if (emailTarget && anyEmailProviderTried) {
+    return { deliveryChannel: 'failed', error: friendlyError };
+  }
   console.error('OTP delivery not configured: set BREVO_API_KEY (free HTTPS, works on Render free) or RESEND_API_KEY, or GMAIL_USER + GMAIL_APP_PASSWORD (SMTP, blocked on Render free) in Render Environment.');
   lastOtpEmailSend = { at: new Date().toISOString(), provider: 'none', ok: false, errorCategory: 'not_configured' };
   return {
