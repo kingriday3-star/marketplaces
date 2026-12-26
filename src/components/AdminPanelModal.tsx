@@ -29,7 +29,11 @@ import {
   Bot,
   RefreshCw,
   Wallet,
-  Search
+  Search,
+  Users,
+  AlertTriangle,
+  TrendingDown,
+  LayoutDashboard
 } from 'lucide-react';
 import {
   isAuthorizedAdminEmail,
@@ -102,6 +106,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onOpenSupportAiSetup
 }) => {
   const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history' | 'damage'>(initialTab as any);
+  const [navKey, setNavKey] = useState('ড্যাশবোর্ড');
   const language = useSavedLanguage();
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered' | 'cancelled'>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -400,154 +405,61 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   });
 
   return (
-    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/70 sm:backdrop-blur-xs overflow-hidden">
-      <div className="relative w-full h-[100dvh] sm:h-auto sm:max-w-6xl sm:max-h-[94vh] bg-slate-50 dark:bg-slate-950 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 flex flex-col animate-in fade-in duration-200">
+    <div data-no-translate className="mp-modal-root mp-admin-dark fixed inset-0 z-50 flex items-center justify-center p-0 bg-[#0b0b12] overflow-hidden text-slate-100">
+      <div className="relative w-full h-[100dvh] max-w-[1440px] bg-[#0b0b12] overflow-hidden flex animate-in fade-in duration-200">
         
-        {/* Admin Header with Back Button */}
-        <div className="bg-slate-900 text-white px-4 sm:px-6 py-4 flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={onClose}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer mr-1"
-              title="এডমিন প্যানেল থেকে বের হয়ে শপে ফিরে যান"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>ফিরে যান</span>
-            </button>
-
-            <div className="w-10 h-10 bg-emerald-500/20 text-emerald-400 rounded-xl flex items-center justify-center border border-emerald-500/30 shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-bold">Market places সুপার এডমিন প্যানেল</h3>
-                <span className="text-[10px] bg-emerald-600 text-white font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                  ভেরিফাইড ওনার
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                তিন ড্যাশবোর্ড: 📦 প্রোডাক্ট · 👥 এজেন্ট · ↩️ রিফান্ড — সাথে অর্ডার ও সারাংশ
-              </p>
+        <div className="flex flex-row flex-1 min-h-0 w-full">
+        {/* Left sidebar — always visible, narrow on phone */}
+        <aside className="w-[84px] sm:w-60 shrink-0 bg-[#0e0e17] border-r border-white/10 flex flex-col min-h-0">
+          <div className="px-2 sm:px-5 pt-4 pb-3 flex flex-col sm:flex-row items-center gap-2">
+            <span className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 to-blue-500 flex items-center justify-center shrink-0"><ShieldCheck className="w-5 h-5 text-white" /></span>
+            <div className="text-center sm:text-left min-w-0">
+              <div className="text-[11px] sm:text-sm font-black leading-tight truncate">Market places</div>
+              <div className="text-[9px] sm:text-[10px] tracking-[0.18em] text-slate-400 font-bold">এডমিন প্যানেল</div>
             </div>
           </div>
+          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 sm:px-3 pb-3 space-y-1 scrollbar-none">
+            {([
+              ['analytics','ড্যাশবোর্ড',LayoutDashboard,0],
+              ['products','প্রোডাক্ট',Package,products.length],
+              ['orders','পেন্ডিং',Clock,orders.filter(o=>o.status==='pending').length],
+              ['orders','ডেলিভারি',Truck,orders.filter(o=>o.status==='confirmed'||o.status==='delivered').length],
+              ['refunds','রিফান্ড',RefreshCw,pendingRefundCount],
+              ['agents','এজেন্ট',Users,pendingAgentCount],
+              ['damage','ড্যামেজ রিপোর্ট',AlertTriangle,0],
+              ['products','প্রোডাক্ট এডিট',Edit3,0],
+              ['analytics','মার্কেট/ডাউন',TrendingDown,0],
+              ['approvals','পণ্য অনুমোদন',CheckCircle,pendingProductCount],
+              ['history','কাস্টমার হিস্ট্রি',FileSpreadsheet,0],
+            ] as const).map(([tab,label,Icon,count],i)=>(
+              <button key={label} onClick={()=>{setActiveTab(tab as any); setNavKey(label);}}
+                className={`w-full px-1 sm:px-3 py-2.5 rounded-xl text-[10px] sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2.5 cursor-pointer relative ${navKey===label ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
+                <Icon className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="leading-tight text-center sm:text-left break-words">{label}</span>
+                {count>0 && <span className="absolute top-1 right-1 sm:static sm:ml-auto min-w-5 h-5 px-1 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center">{toBengaliNumber(count)}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="p-2 sm:p-3 border-t border-white/10">
+            <button onClick={onClose} className="w-full px-1 sm:px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 cursor-pointer">
+              <ArrowLeft className="w-4 h-4" /><span>ফিরে যান</span>
+            </button>
+          </div>
+        </aside>
 
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800 transition-colors cursor-pointer"
-            title="বন্ধ করুন"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="flex flex-col sm:flex-row flex-1 min-h-0">
-        {/* Tab Navigation */}
-        <div className="bg-slate-950 text-white px-3 sm:px-4 py-2 sm:py-4 border-b sm:border-b-0 sm:border-r border-slate-800 flex sm:flex-col items-center sm:items-stretch gap-2 overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto scrollbar-none sm:w-60 sm:shrink-0">
-          <button
-            onClick={() => setActiveTab('analytics')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
-              activeTab === 'analytics'
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>সারাংশ</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('orders')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
-              activeTab === 'orders'
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>অর্ডারসমূহ ({toBengaliNumber(orders.length)})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('products')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
-              activeTab === 'products'
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5" />
-            <span>📦 প্রোডাক্ট ড্যাশবোর্ড ({toBengaliNumber(products.length)})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('agents')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full relative ${
-              activeTab === 'agents'
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <Store className="w-3.5 h-3.5" />
-            <span>👥 এজেন্ট ড্যাশবোর্ড</span>
-            {pendingAgentCount > 0 && (
-              <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center">
-                {toBengaliNumber(pendingAgentCount)}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('approvals')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full relative ${
-              activeTab === 'approvals'
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <CheckCircle className="w-3.5 h-3.5" />
-            <span>পণ্য অনুমোদন</span>
-            {pendingProductCount > 0 && (
-              <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center">
-                {toBengaliNumber(pendingProductCount)}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('refunds')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full relative ${
-              activeTab === 'refunds'
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>↩️ রিফান্ড ড্যাশবোর্ড</span>
-            {pendingRefundCount > 0 && (
-              <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center">
-                {toBengaliNumber(pendingRefundCount)}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
-              activeTab === 'history'
-                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <span>🗂️ কাস্টমার হিস্ট্রি</span>
-          </button>
-
-          <button onClick={() => setActiveTab('damage')} className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${activeTab === 'damage' ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm' : 'text-slate-300 hover:bg-white/10'}`}>
-            <span>⚠️ ড্যামেজ রিপোর্ট / টিকেট</span>
-          </button>
-        </div>
+        <div className="flex-1 min-w-0 flex flex-col min-h-0 bg-[#0b0b12]">
+          {/* Top bar */}
+          <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-6 py-3 border-b border-white/5">
+            <label className="flex-1 min-w-0 max-w-md flex items-center gap-2 bg-[#151522] border border-white/10 rounded-full px-3.5 py-2">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input value={productSearch} onChange={e=>{setProductSearch(e.target.value); if(e.target.value) setActiveTab('products');}} placeholder="প্রোডাক্ট খুঁজুন…" className="w-full min-w-0 bg-transparent outline-none text-sm text-white placeholder:text-slate-500" />
+            </label>
+            <button onClick={onAddProduct} className="shrink-0 px-3 sm:px-4 py-2 rounded-full bg-gradient-to-r from-violet-600 to-blue-600 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer"><Plus className="w-4 h-4" /><span className="hidden sm:inline">নতুন প্রোডাক্ট</span><span className="sm:hidden">যোগ</span></button>
+            <button onClick={onClose} aria-label="বন্ধ করুন" className="shrink-0 w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center cursor-pointer"><X className="w-5 h-5" /></button>
+          </div>
 
         {/* Tab Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-w-0 space-y-4">
+        <div className="admin-tab-body p-3 sm:p-6 overflow-y-auto overflow-x-hidden flex-1 min-w-0 space-y-4 bg-[#0b0b12] text-slate-100">
           
           {/* TAB 1: Analytics Dashboard */}
           {activeTab === 'analytics' && (
@@ -1505,12 +1417,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           )}
 
         </div>
-        </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-850 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <span className="text-xs text-slate-500 font-medium">
-            Market places Super Admin Console · ভেরিফাইড সুরক্ষিত
+        <div className="px-3 sm:px-6 py-3 bg-[#0e0e17] border-t border-white/10 flex items-center justify-between gap-3">
+          <span className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">
+            Market places · ভেরিফাইড ওনার
           </span>
           <button
             onClick={onClose}
@@ -1520,7 +1431,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <span>ঠিক আছে</span>
           </button>
         </div>
-
+        </div>
+        </div>
       </div>
 
       {/* Cancellation Reason Modal */}

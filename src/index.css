@@ -191,3 +191,30 @@ html:has(body.mp-modal-open) {
     background-color: #020617 !important;
   }
 }
+
+/* Admin panel only: dark shell like reference, customer UI untouched */
+.mp-admin-dark .admin-tab-body .bg-white,
+.mp-admin-dark .admin-tab-body .bg-slate-50,
+.mp-admin-dark .admin-tab-body .bg-slate-100 { background-color: #14141f !important; }
+.mp-admin-dark .admin-tab-body .bg-amber-50 { background-color: rgba(245,158,11,.12) !important; }
+.mp-admin-dark .admin-tab-body .bg-emerald-50 { background-color: rgba(16,185,129,.12) !important; }
+.mp-admin-dark .admin-tab-body .bg-rose-50 { background-color: rgba(244,63,94,.14) !important; }
+.mp-admin-dark .admin-tab-body .bg-violet-100,
+.mp-admin-dark .admin-tab-body .bg-orange-50,
+.mp-admin-dark .admin-tab-body .bg-blue-50 { background-color: rgba(139,92,246,.16) !important; }
+.mp-admin-dark .admin-tab-body .text-slate-900,
+.mp-admin-dark .admin-tab-body .text-slate-800,
+.mp-admin-dark .admin-tab-body .text-slate-700,
+.mp-admin-dark .admin-tab-body .text-slate-600 { color: #e5e7eb !important; }
+.mp-admin-dark .admin-tab-body .text-slate-500,
+.mp-admin-dark .admin-tab-body .text-slate-400 { color: #9ca3af !important; }
+.mp-admin-dark .admin-tab-body .border-slate-200,
+.mp-admin-dark .admin-tab-body .border-slate-100,
+.mp-admin-dark .admin-tab-body .border-slate-300 { border-color: rgba(255,255,255,.1) !important; }
+.mp-admin-dark .admin-tab-body input:not([type="checkbox"]):not([type="radio"]),
+.mp-admin-dark .admin-tab-body select,
+.mp-admin-dark .admin-tab-body textarea {
+  background-color: #151522 !important; color: #fff !important; border-color: rgba(255,255,255,.14) !important;
+}
+.mp-admin-dark .admin-tab-body input::placeholder,
+.mp-admin-dark .admin-tab-body textarea::placeholder { color: #6b7280 !important; }
