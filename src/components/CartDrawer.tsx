@@ -147,6 +147,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const activeCartItems =
     checkoutItems && checkoutItems.length > 0 ? checkoutItems : cartItems;
 
+  const totalQuantity = activeCartItems.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = activeCartItems.reduce(
     (sum, item) => sum + item.product.price * item.quantity,
     0
@@ -559,8 +560,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
                   {isBn
-                    ? `${toBengaliNumber(activeCartItems.length, language)}টি আইটেম চেকআউটের জন্য নির্বাচিত`
-                    : `${activeCartItems.length} item(s) ready for checkout`}
+                    ? `${toBengaliNumber(totalQuantity, language)}টি আইটেম চেকআউটের জন্য নির্বাচিত`
+                    : `${totalQuantity} item(s) ready for checkout`}
                 </span>
               </div>
 

@@ -409,10 +409,10 @@ export default function App() {
     if (typeof document === 'undefined') return;
     const bn = language.split('-')[0] === 'bn';
     const origin = window.location.origin;
-    let title = bn ? 'Market places | অনলাইন দোকান বাংলাদেশ — ক্যাশ অন ডেলিভারি, বিকাশ পেমেন্ট'
-      : 'Market places | Online Shop Bangladesh — Cash on Delivery, bKash Payment';
-    let desc = bn ? 'Market places — বাংলাদেশের অনলাইন দোকান। ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট, সারা দেশে হোম ডেলিভারি।'
-      : 'Market places — online shop in Bangladesh. Cash on delivery and bKash/Nagad payment, home delivery nationwide.';
+    let title = bn ? 'Market places | অনলাইন দোকান বাংলাদেশ — ক্যাশ অন ডেলিভারি'
+      : 'Market places | Online Shop Bangladesh — Cash on Delivery';
+    let desc = bn ? 'Market places — বাংলাদেশের অনলাইন দোকান। ক্যাশ অন ডেলিভারি, সারা দেশে হোম ডেলিভারি।'
+      : 'Market places — online shop in Bangladesh. Cash on delivery, home delivery nationwide.';
     let path = '/';
     if (detailProduct) {
       path = productPath(detailProduct.id);

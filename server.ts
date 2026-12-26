@@ -1364,19 +1364,19 @@ function seoSnapshotHtml(reqPath: string) {
     (pr.image ? `<img src="${escHtml(pr.image)}" alt="${escHtml(pr.title)} — Market places" loading="lazy" />` : '') +
     `<p>${escHtml(pr.description || '')}</p><p>দাম: ৳${escHtml(pr.price)}` +
     (Number(pr.oldPrice) > Number(pr.price) ? ` (আগের দাম ৳${escHtml(pr.oldPrice)})` : '') +
-    ` · ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট</p></article>`).join('\n');
+    ` · ক্যাশ অন ডেলিভারি</p></article>`).join('\n');
   const offers = page.kind === 'offers'
     ? `<section><h2>গিফট অফার</h2><p>কয়েন জমিয়ে ফ্রি পণ্য বেছে নিন। এডমিন অনুমোদনের পর পরের অর্ডারের সাথে ফ্রি পণ্য পাঠানো হবে। এক ফোনে একবার, লগইন লাগবে না।</p></section>` : '';
   return `<main>${nav}<h1>${escHtml(heading)}</h1>` +
-    `<p>ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্টে সারা দেশে হোম ডেলিভারি। Online shop in Bangladesh with cash on delivery.</p>` +
+    `<p>ক্যাশ অন ডেলিভারিতে সারা দেশে হোম ডেলিভারি। Online shop in Bangladesh with cash on delivery.</p>` +
     `${offers}${list}<section><h2>ডেলিভারি ও রিফান্ড</h2><p>${DELIVERY_TEXT}</p><p>${REFUND_TEXT}</p></section></main>`;
 }
 function injectSeo(html: string, reqPath: string, isBot: boolean): { html: string; status: number } {
   const page = seoPage(reqPath);
   const clean = reqPath.replace(/\/+$/, '') || '/';
   const url = `${SITE_URL}${clean === '/' ? '/' : clean.split('/').map((seg) => { try { return encodeURIComponent(decodeURIComponent(seg)); } catch { return encodeURIComponent(seg); } }).join('/')}`;
-  let title = 'Market places | Online Shop Bangladesh — Cash on Delivery, bKash Payment';
-  let desc = 'Market places — বাংলাদেশের অনলাইন দোকান। ক্যাশ অন ডেলিভারি ও বিকাশ/নগদ পেমেন্ট, সারা দেশে হোম ডেলিভারি।';
+  let title = 'Market places | Online Shop Bangladesh — Cash on Delivery';
+  let desc = 'Market places — বাংলাদেশের অনলাইন দোকান। ক্যাশ অন ডেলিভারি, সারা দেশে হোম ডেলিভারি।';
   const lds: any[] = [];
   if (page.kind === 'product') {
     const pr = page.product;

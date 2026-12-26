@@ -196,27 +196,27 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       { icon: Star, label: G.reviews, action: onOpenLogin }
     ];
     return (
-      <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-36 text-slate-900 dark:text-slate-100">
-        <div className="bg-white dark:bg-slate-900 px-4 pt-5 pb-5 border-b border-slate-200 dark:border-slate-800">
+      <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-44 text-slate-900 dark:text-slate-100">
+        <div className="bg-white dark:bg-slate-900 px-4 pt-3 pb-3 border-b border-slate-200 dark:border-slate-800">
           <BrandLockup size="md" className="mb-3" />
           <div className="flex flex-col items-start gap-2">
             <h2 className="text-xl sm:text-2xl font-black leading-tight">{G.heading}</h2>
             <LanguagePickerButton className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer" />
           </div>
-          <div className="grid grid-cols-2 gap-3 mt-5 text-center">
+          <div className="grid grid-cols-2 gap-3 mt-3 text-center">
             <div className="flex flex-col items-center gap-1.5">
-              <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-slate-800 flex items-center justify-center"><Banknote className="w-6 h-6 text-emerald-600" /></div>
+              <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-slate-800 flex items-center justify-center"><Banknote className="w-6 h-6 text-emerald-600" /></div>
               <div className="text-[13px] font-black">{G.cod}</div>
               <div className="text-[11px] text-slate-500">{G.codSub}</div>
             </div>
             <div className="flex flex-col items-center gap-1.5">
-              <div className="w-12 h-12 rounded-full bg-orange-50 dark:bg-slate-800 flex items-center justify-center"><RefreshCw className="w-6 h-6 text-[#fb7701]" /></div>
+              <div className="w-10 h-10 rounded-full bg-orange-50 dark:bg-slate-800 flex items-center justify-center"><RefreshCw className="w-6 h-6 text-[#fb7701]" /></div>
               <div className="text-[13px] font-black">{G.refund}</div>
               <div className="text-[11px] text-slate-500">{G.refundSub}</div>
             </div>
           </div>
-          <button type="button" onClick={onOpenLogin} className="w-full mt-5 py-3.5 rounded-full bg-[#fb7701] hover:bg-[#e65100] text-white text-base font-black shadow-md cursor-pointer active:scale-[0.98]">{G.signIn}</button>
-          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
+          <button type="button" onClick={onOpenLogin} className="w-full mt-3 py-3 rounded-full bg-[#fb7701] hover:bg-[#e65100] text-white text-base font-black shadow-md cursor-pointer active:scale-[0.98]">{G.signIn}</button>
+          <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
             <button type="button" onClick={onOpenLogin} className="py-1 cursor-pointer">
               <div className="text-sm font-black text-[#fb7701]">৳{toBengaliNumber('0.00', language)}</div>
               <div className="text-[11px] text-slate-500 font-semibold mt-0.5">{G.credit}</div>
@@ -229,13 +229,13 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
         </div>
         <div className="mt-2.5 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
           {rows.map((r) => { const Icon = r.icon; return (
-            <button key={r.label} type="button" onClick={r.action} className="w-full px-4 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+            <button key={r.label} type="button" onClick={r.action} className="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
               <span className="flex items-center gap-3"><Icon className="w-6 h-6 stroke-[2]" /><span className="text-[15px] font-bold">{r.label}</span></span>
               <ChevronRight className="w-5 h-5 text-slate-400" />
             </button> ); })}
         </div>
-        <div className="bg-white dark:bg-slate-900 mt-2.5 py-5 px-2 border-y border-slate-200 dark:border-slate-800">
-          <div className="grid grid-cols-4 gap-y-5 text-center">
+        <div className="bg-white dark:bg-slate-900 mt-2.5 py-3.5 px-2 border-y border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-4 gap-y-4 text-center">
             {icons.map((r) => { const Icon = r.icon; return (
               <button key={r.label} type="button" onClick={r.action} className="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95">
                 <Icon className="w-7 h-7 stroke-[2]" />
@@ -258,7 +258,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-36 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-44 text-slate-900 dark:text-slate-100">
       
       {/* 1. Header Profile Info */}
       <div className="bg-white dark:bg-slate-900 px-4 pt-4 pb-3 border-b border-slate-200 dark:border-slate-800">
@@ -368,7 +368,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
         )}
 
         {/* Balance & Coupons Strip */}
-        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
+        <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
           <button
             type="button"
             onClick={() => onOpenWallet?.()}
