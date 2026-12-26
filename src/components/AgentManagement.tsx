@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { AgentPermissions, User, Product, Order } from '../types';
 import { DEFAULT_AGENT_PERMISSIONS } from '../types';
-import { toBengaliNumber, formatTaka } from '../utils/bengali';
+import { formatTaka } from '../utils/bengali';
 import {
   fetchAdminAgents,
   createAdminAgent,
@@ -10,12 +10,12 @@ import {
 } from '../utils/realtimeClient';
 
 const PERMISSION_LABELS: Array<{ key: keyof AgentPermissions; label: string }> = [
-  { key: 'addEditProducts', label: 'পণ্য যোগ/সম্পাদনা' },
-  { key: 'deleteProducts', label: 'পণ্য মুছা' },
-  { key: 'changePrice', label: 'দাম/ডিসকাউন্ট বদলানো' },
-  { key: 'viewOrders', label: 'অর্ডার দেখা' },
-  { key: 'manageOrders', label: 'অর্ডার পরিবর্তন (স্ট্যাটাস)' },
-  { key: 'viewCustomerInfo', label: 'কাস্টমার তথ্য দেখা' }
+  { key: 'addEditProducts', label: 'Add/Edit Products' },
+  { key: 'deleteProducts', label: 'Delete Products' },
+  { key: 'changePrice', label: 'Change Price/Discount' },
+  { key: 'viewOrders', label: 'View Orders' },
+  { key: 'manageOrders', label: 'Manage Orders (Status)' },
+  { key: 'viewCustomerInfo', label: 'View Customer Info' }
 ];
 
 const inputCls =
@@ -76,7 +76,7 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
   const validatePhone = (v: string, label: string): string | null => {
     const digits = v.replace(/\D/g, '').replace(/^880/, '0');
     if (v.trim() && !/^01[3-9]\d{8}$/.test(digits)) {
-      return `সঠিক ১১ সংখ্যার ${label} নম্বর দিন (যেমন: 017xxxxxxxx)।`;
+      return `Enter a correct 11-digit ${label} number (e.g. 017xxxxxxxx).`;
     }
     return null;
   };
@@ -86,13 +86,13 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
     setError('');
     setSuccess('');
     const pct = Number(percent);
-    if (!name.trim()) return setError('এজেন্টের নাম দিন।');
-    if (!editingId && !identifier.trim()) return setError('এজেন্টের ইমেইল বা মোবাইল নম্বর দিন।');
-    if (!editingId && password.length < 6) return setError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
-    if (editingId && password && password.length < 6) return setError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
-    const phoneErr = validatePhone(bkash, 'বিকাশ') || validatePhone(nagad, 'নগদ');
+    if (!name.trim()) return setError('Enter agent name.');
+    if (!editingId && !identifier.trim()) return setError('Enter agent email or mobile number.');
+    if (!editingId && password.length < 6) return setError('Password must be at least 6 characters.');
+    if (editingId && password && password.length < 6) return setError('Password must be at least 6 characters.');
+    const phoneErr = validatePhone(bkash, 'bKash') || validatePhone(nagad, 'Nagad');
     if (phoneErr) return setError(phoneErr);
-    if (Number.isNaN(pct) || pct < 0 || pct > 100) return setError('আপনার পার্সেন্টেজ ০ থেকে ১০০-এর মধ্যে দিন।');
+    if (Number.isNaN(pct) || pct < 0 || pct > 100) return setError('Enter your percentage between 0 and 100.');
 
     setSaving(true);
     const payload = {
@@ -109,7 +109,7 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
       : await createAdminAgent({ ...payload, identifier: identifier.trim(), password });
     setSaving(false);
     if (res.error) return setError(res.error);
-    setSuccess(editingId ? 'এজেন্ট আপডেট হয়েছে ✅' : 'নতুন এজেন্ট যোগ হয়েছে ✅ এখন সে এই ইমেইল/নম্বর আর পাসওয়ার্ড দিয়ে লগইন করতে পারবে।');
+    setSuccess(editingId ? 'Agent updated ✅' : 'New agent added ✅ They can now log in with this email/number and password.');
     resetForm();
     await load();
   };
@@ -121,7 +121,7 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
   };
 
   const remove = async (a: User) => {
-    if (!window.confirm(`"${a.name}" এজেন্টকে মুছে ফেলবেন? তার পণ্য থেকে যাবে।`)) return;
+    if (!window.confirm(`Delete agent "${a.name}"? Their products will stay.`)) return;
     const res = await deleteAdminAgent(a.id);
     if (res.error) setError(res.error);
     await load();
@@ -130,60 +130,60 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
   return (
     <div className="space-y-3">
       <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-xs text-emerald-900 dark:text-emerald-200">
-        <h5 className="font-bold mb-1">👥 আমার এজেন্ট (নিজে যোগ করুন)</h5>
+        <h5 className="font-bold mb-1">👥 My Agents (add yourself)</h5>
         <p className="text-[11px] leading-relaxed">
-          এখানে এজেন্ট যোগ করে তার বিকাশ/নগদ নম্বর আর আপনার পার্সেন্টেজ ঠিক করে দিন। যার পণ্য বিক্রি হবে,
-          আপনার পার্সেন্টেজের টাকা আপনার বিকাশে আর বাকি টাকা এজেন্টের বিকাশে যাবে। যেটুকু access দেবেন,
-          এজেন্ট শুধু সেটুকুই করতে পারবে।
+          Add an agent here and set their bKash/Nagad number and your percentage. When a product sells,
+          your percentage goes to your bKash and the rest to the agent. The agent can only do
+          what you give access to.
         </p>
       </div>
 
       <form onSubmit={handleSave} className="p-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
         <h5 className="font-bold text-sm text-slate-900 dark:text-white">
-          {editingId ? '✏️ এজেন্ট সম্পাদনা' : '➕ নতুন এজেন্ট যোগ করুন'}
+          {editingId ? '✏️ Edit Agent' : '➕ Add New Agent'}
         </h5>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            এজেন্টের নাম *
-            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="যেমন: রফিকুল ইসলাম" />
+            Agent Name *
+            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rafikul Islam" />
           </label>
           <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            দোকানের নাম
-            <input className={inputCls} value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="যেমন: রফিক গ্যাজেট জোন" />
+            Shop Name
+            <input className={inputCls} value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="e.g. Rafik Gadget Zone" />
           </label>
           <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            লগইন ইমেইল / মোবাইল নম্বর *
+            Login Email / Mobile Number *
             <input
               className={inputCls}
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="017xxxxxxxx বা email@gmail.com"
+              placeholder="017xxxxxxxx or email@gmail.com"
               disabled={Boolean(editingId)}
             />
           </label>
           <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            পাসওয়ার্ড {editingId ? '(বদলাতে চাইলে লিখুন)' : '*'}
-            <input className={inputCls} type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="কমপক্ষে ৬ অক্ষর" />
+            Password {editingId ? '(write to change)' : '*'}
+            <input className={inputCls} type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" />
           </label>
           <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            এজেন্টের বিকাশ নম্বর
+            Agent bKash Number
             <input className={inputCls} value={bkash} onChange={(e) => setBkash(e.target.value)} placeholder="017xxxxxxxx" inputMode="numeric" />
           </label>
           <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            এজেন্টের নগদ নম্বর
+            Agent Nagad Number
             <input className={inputCls} value={nagad} onChange={(e) => setNagad(e.target.value)} placeholder="017xxxxxxxx" inputMode="numeric" />
           </label>
           <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            আমার পার্সেন্টেজ (%) — আমি রাখবো
-            <input className={inputCls} value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="যেমন: 10" inputMode="numeric" />
+            My Percentage (%) — I keep
+            <input className={inputCls} value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="e.g. 10" inputMode="numeric" />
             <span className="block mt-1 font-normal text-[11px] text-slate-500">
-              যেমন ১০ দিলে ১০০০৳ পণ্যে আপনার ১০০৳, এজেন্টের ৯০০৳। ০ দিলে সব টাকা এজেন্টের।
+              Example: 10 means on a ৳1000 product you get ৳100, agent gets ৳900. 0 means all money to agent.
             </span>
           </label>
         </div>
 
         <div>
-          <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">এজেন্টকে কি কি access দেবেন?</p>
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">What access will you give the agent?</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {PERMISSION_LABELS.map(({ key, label }) => (
               <label key={key} className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-700/50 rounded-xl px-2.5 py-2 cursor-pointer">
@@ -204,21 +204,21 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
 
         <div className="flex gap-2">
           <button type="submit" disabled={saving} className="px-5 py-2.5 bg-[#fb7701] hover:bg-[#e56a00] disabled:opacity-50 text-white font-bold text-sm rounded-xl cursor-pointer">
-            {saving ? 'সেভ হচ্ছে…' : editingId ? 'আপডেট করুন' : 'এজেন্ট যোগ করুন'}
+            {saving ? 'Saving…' : editingId ? 'Update' : 'Add Agent'}
           </button>
           {editingId && (
             <button type="button" onClick={resetForm} className="px-4 py-2.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm rounded-xl cursor-pointer">
-              বাতিল
+              Cancel
             </button>
           )}
         </div>
       </form>
 
       {loading ? (
-        <p className="text-xs text-slate-500 text-center py-4">এজেন্টের তালিকা লোড হচ্ছে…</p>
+        <p className="text-xs text-slate-500 text-center py-4">Loading agent list…</p>
       ) : agents.length === 0 ? (
         <p className="text-xs text-slate-500 text-center py-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-          এখনো কোনো এজেন্ট যোগ করেননি। উপরের ফর্মে প্রথম এজেন্ট যোগ করুন।
+          No agents added yet. Add the first agent in the form above.
         </p>
       ) : (
         <div className="space-y-2.5">
@@ -229,16 +229,16 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
                   {a.shopName || a.name} <span className="font-normal text-xs text-slate-500">({a.name})</span>
                 </h5>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${a.isDisabled ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {a.isDisabled ? 'বন্ধ করা আছে' : 'চালু আছে'}
+                  {a.isDisabled ? 'Disabled' : 'Active'}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                লগইন: <span className="font-mono">{a.identifier}</span> · আমার পার্সেন্টেজ:{' '}
-                <strong>{toBengaliNumber(a.commissionPercent ?? 0)}%</strong>
+                Login: <span className="font-mono">{a.identifier}</span> · My percentage:{' '}
+                <strong>{String(a.commissionPercent ?? 0)}%</strong>
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                বিকাশ: <span className="font-mono">{a.bkashNumber || 'দেওয়া হয়নি'}</span> · নগদ:{' '}
-                <span className="font-mono">{a.nagadNumber || 'দেওয়া হয়নি'}</span>
+                bKash: <span className="font-mono">{a.bkashNumber || 'Not given'}</span> · Nagad:{' '}
+                <span className="font-mono">{a.nagadNumber || 'Not given'}</span>
               </p>
               {(() => {
                 const myProductCount = products.filter((p) => p.sellerId === a.id).length;
@@ -251,34 +251,34 @@ export const AgentManagement: React.FC<{ products?: Product[]; orders?: Order[] 
                 return (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center pt-1">
                     <div className="p-2 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-                      <div className="font-black text-sm">{toBengaliNumber(myProductCount)}</div>
-                      <div className="text-[10px] font-bold text-slate-500">তার পণ্য</div>
+                      <div className="font-black text-sm">{String(myProductCount)}</div>
+                      <div className="text-[10px] font-bold text-slate-500">Their Products</div>
                     </div>
                     <div className="p-2 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-                      <div className="font-black text-sm">{toBengaliNumber(splits.length)}</div>
-                      <div className="text-[10px] font-bold text-slate-500">অর্ডার</div>
+                      <div className="font-black text-sm">{String(splits.length)}</div>
+                      <div className="text-[10px] font-bold text-slate-500">Orders</div>
                     </div>
                     <div className="p-2 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl">
                       <div className="font-black text-sm text-emerald-700 dark:text-emerald-300">{formatTaka(myCommission)}</div>
-                      <div className="text-[10px] font-bold text-slate-500">আমার কমিশন (মোট বিক্রি {formatTaka(sales)})</div>
+                      <div className="text-[10px] font-bold text-slate-500">My Commission (total sales {formatTaka(sales)})</div>
                     </div>
                     <div className="p-2 bg-purple-50 dark:bg-purple-950/30 rounded-xl">
                       <div className="font-black text-sm text-purple-700 dark:text-purple-300">{formatTaka(agentEarned)}</div>
-                      <div className="text-[10px] font-bold text-slate-500">এজেন্ট পেয়েছে</div>
+                      <div className="text-[10px] font-bold text-slate-500">Agent Received</div>
                     </div>
                   </div>
                 );
               })()}
               <p className="text-[11px] text-slate-500">
                 Access:{' '}
-                {PERMISSION_LABELS.filter(({ key }) => a.permissions?.[key]).map(({ label }) => label).join(', ') || 'কিছুই না'}
+                {PERMISSION_LABELS.filter(({ key }) => a.permissions?.[key]).map(({ label }) => label).join(', ') || 'None'}
               </p>
               <div className="flex gap-2 pt-1 flex-wrap">
-                <button onClick={() => startEdit(a)} className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-lg cursor-pointer">সম্পাদনা</button>
+                <button onClick={() => startEdit(a)} className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-lg cursor-pointer">Edit</button>
                 <button onClick={() => void toggleDisabled(a)} className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-xs rounded-lg cursor-pointer">
-                  {a.isDisabled ? 'চালু করুন' : 'বন্ধ করুন'}
+                  {a.isDisabled ? 'Enable' : 'Disable'}
                 </button>
-                <button onClick={() => void remove(a)} className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-lg cursor-pointer">মুছে ফেলুন</button>
+                <button onClick={() => void remove(a)} className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-lg cursor-pointer">Delete</button>
               </div>
             </div>
           ))}
