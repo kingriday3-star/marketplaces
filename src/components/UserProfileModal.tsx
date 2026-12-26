@@ -340,7 +340,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 {toBengaliNumber(3, language)}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                {baseLang === 'bn' ? 'কুপন ও অফার' : baseLang === 'ar' ? 'القسائم والعروض' : 'Coupons & offers'}
+                {baseLang === 'bn' ? 'অফার' : baseLang === 'ar' ? 'العروض' : 'Offers'}
               </div>
             </div>
           </div>
