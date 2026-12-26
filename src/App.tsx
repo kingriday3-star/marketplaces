@@ -95,7 +95,8 @@ const STORAGE_KEY_ORDERS = 'marketplaces_orders_v2';
 const STORAGE_KEY_AGENTS = 'marketplaces_agents_v2';
 const STORAGE_KEY_CART = 'marketplaces_cart_v2';
 const STORAGE_KEY_WISHLIST = 'marketplaces_wishlist_v1';
-const STORAGE_KEY_RECENT = 'marketplaces_recently_viewed_v1';
+// v2: only products actually viewed in this version appear (stale v1 entries dropped).
+const STORAGE_KEY_RECENT = 'marketplaces_recently_viewed_v2';
 const STORAGE_KEY_MY_ORDERS = 'marketplaces_my_order_ids_v1';
 const STORAGE_THEME = 'marketplaces_theme_v2';
 
@@ -291,7 +292,7 @@ export default function App() {
     catch { return 'সব পণ্য'; }
   });
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeSubTab, setActiveSubTab] = useState<'all' | 'deals' | '5-star' | 'best-selling' | 'wishlist'>('all');
+  const [activeSubTab, setActiveSubTab] = useState<'all' | 'deals' | 'wishlist'>('all');
   const [sortBy, setSortBy] = useState<'recommended' | 'price-asc' | 'price-desc' | 'rating' | 'discount'>('recommended');
   const [reviewsVersion, setReviewsVersion] = useState(0);
 
@@ -419,9 +420,14 @@ export default function App() {
       desc = (getProductDescription(detailProduct, language) || desc).slice(0, 155);
     } else if (isMessagesOpen && messagesSection === 'promotions') {
       path = OFFERS_PATH;
-      title = bn ? 'অফার ও কুপন — Market places' : 'Offers & Coupons — Market places';
-      desc = bn ? 'Market places অফার: WELCOME10 ১০% ছাড়, MEGA100 ৳১,০০০+ অর্ডারে ৳১০০ ছাড়, FREESHIP ডেলিভারি ফ্রি।'
-        : 'Market places offers: WELCOME10 10% off, MEGA100 ৳100 off on ৳1,000+ orders, FREESHIP free delivery.';
+      title = bn ? 'অফার — Market places' : 'Offers — Market places';
+      desc = bn ? 'Market places অফার: কয়েন জমিয়ে ফ্রি পণ্য বেছে নিন, এডমিন অনুমোদনের পর পরের অর্ডারের সাথে পাঠানো হবে।'
+        : 'Market places offers: collect coins, pick free products, sent with your next order after admin approval.';
+    } else if (isCartOpen || activeNavTab === 'cart') {
+      const checkingOut = typeof window !== 'undefined' && window.location.pathname === '/checkout';
+      path = checkingOut ? '/checkout' : '/cart';
+      title = checkingOut ? (bn ? 'চেকআউট — Market places' : 'Checkout — Market places')
+        : (bn ? 'কার্ট — Market places' : 'Cart — Market places');
     } else if (selectedCategory && selectedCategory !== 'সব পণ্য' && activeNavTab === 'home') {
       path = categoryPath(selectedCategory);
       const catName = getCategoryName(selectedCategory, language);
@@ -449,7 +455,7 @@ export default function App() {
     setMeta('meta[property="og:url"]', 'content', origin + path);
     setMeta('meta[name="twitter:title"]', 'content', title);
     setMeta('meta[name="twitter:description"]', 'content', desc);
-  }, [detailProduct, isMessagesOpen, messagesSection, selectedCategory, activeNavTab, language]);
+  }, [detailProduct, isMessagesOpen, messagesSection, selectedCategory, activeNavTab, language, isCartOpen]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isLanguageSelectorOpen, setIsLanguageSelectorOpen] = useState(false);
   const [trustModalState, setTrustModalState] = useState<{
@@ -772,7 +778,7 @@ export default function App() {
     closeAllOverlays();
     clearModalLayers();
     setActiveNavTab(tab);
-    pushNavTab(tab);
+    pushNavTab(tab, tab === 'cart' ? '/cart' : '/');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -907,13 +913,13 @@ export default function App() {
     closeAllOverlays();
     setCheckoutSelection(null);
     setIsCartOpen(true);
-    pushModal('cart_drawer');
+    pushModal('cart_drawer', undefined, '/cart');
   };
   const openCartWithSelection = (items: CartItem[], startInCheckout = true) => {
     closeAllOverlays();
     setCheckoutSelection({ items, startInCheckout });
     setIsCartOpen(true);
-    pushModal('cart_drawer');
+    pushModal('cart_drawer', undefined, startInCheckout ? '/checkout' : '/cart');
   };
   const closeCart = () => {
     setCheckoutSelection(null);
@@ -960,6 +966,12 @@ export default function App() {
       openCustomerOrders();
     } else if (parsed.tab === 'cart') {
       setActiveNavTab('cart');
+    } else if (parsed.tab === 'checkout') {
+      setActiveNavTab('cart');
+      if (cartItems.length > 0) {
+        setCheckoutSelection({ items: cartItems, startInCheckout: true });
+        setIsCartOpen(true);
+      }
     }
 
     if (parsed.shouldCleanUrl) {
@@ -1480,7 +1492,10 @@ export default function App() {
 
     // Category filter
     if (selectedCategory !== 'সব পণ্য') {
-      list = list.filter((p) => p.category === selectedCategory);
+      list = list.filter((p) => p.category === selectedCategory ||
+        // Men's Fashion also includes the men's jacket and men's bracelet,
+        // whose primary categories stay unchanged.
+        (selectedCategory === 'পুরুষ ফ্যাশন' && (p.id === 'prod-tactical-jacket' || p.id === 'prod-bracelet-mens')));
     }
 
     // Search query
@@ -1500,11 +1515,8 @@ export default function App() {
 
     // Secondary sub-tab filter
     if (activeSubTab === 'deals') {
-      list = list.filter((p) => p.lightningDeal || (p.badge && p.badge.includes('SALE')));
-    } else if (activeSubTab === '5-star') {
-      list = list.filter((p) => { const st = getProductRatingStats(p.id); return st.count > 0 && st.average >= 4.8; });
-    } else if (activeSubTab === 'best-selling') {
-      list = list.filter((p) => p.soldCount || (p.badge && p.badge.includes('বিক্রয়')));
+      // Honest discounted products: real struck-through price only.
+      list = list.filter((p) => p.originalPrice && p.originalPrice > p.price);
     } else if (activeSubTab === 'wishlist') {
       list = list.filter((p) => wishlistIds.includes(p.id));
     }
@@ -1532,10 +1544,10 @@ export default function App() {
     return recentlyViewedIds.map((id) => map.get(id)).filter(Boolean) as Product[];
   }, [approvedProducts, recentlyViewedIds]);
 
-  // Lightning Deals List for Horizontal Carousel (approved only)
+  // Discounted products for the horizontal carousel (real price cuts only)
   const lightningDeals = useMemo(() => {
     return approvedProducts
-      .filter((p) => p.lightningDeal || (p.badge && p.badge.includes('SALE')))
+      .filter((p) => p.originalPrice && p.originalPrice > p.price)
       .slice(0, 8);
   }, [approvedProducts]);
 
@@ -1573,6 +1585,29 @@ export default function App() {
   }, [products, currentUser]);
 
   const isDark = theme === 'dark';
+
+  // Real 404 for unknown paths (server also returns 404 status).
+  const knownPath = (() => {
+    try {
+      const path = window.location.pathname.replace(/\/+$/, '') || '/';
+      return ['/', '/offers', '/cart', '/checkout', '/orders', '/install', '/privacy-policy', '/terms', '/delete-account'].includes(path)
+        || path.startsWith('/p/') || path.startsWith('/c/');
+    } catch { return true; }
+  })();
+  if (!knownPath) {
+    const bn404 = language.split('-')[0] === 'bn';
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#f7f7f7] dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+        <div className="text-5xl font-black text-[#fb7701]">404</div>
+        <h1 className="text-lg font-black">{bn404 ? 'এই পেজটি পাওয়া যায়নি' : 'Page not found'}</h1>
+        <p className="text-sm text-slate-500">{bn404 ? 'লিংকটি ভুল হতে পারে। হোম পেজ থেকে আবার শুরু করুন।' : 'The link may be wrong. Start again from the home page.'}</p>
+        <div className="flex gap-2">
+          <a href="/" className="px-5 py-2.5 rounded-full bg-[#fb7701] text-white text-sm font-black">{bn404 ? 'হোম পেজ' : 'Home'}</a>
+          <a href="/offers" className="px-5 py-2.5 rounded-full bg-white dark:bg-slate-900 border text-sm font-black">{bn404 ? 'অফার দেখুন' : 'See offers'}</a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`min-h-screen flex flex-col font-sans transition-colors duration-200 ${isDark ? 'dark bg-slate-950 text-slate-100' : 'bg-[#f7f7f7] text-slate-900'}`}>
@@ -1627,7 +1662,7 @@ export default function App() {
 
         {selectedCategory==='সব পণ্য'&&<a href="/offers" onClick={(e) => { e.preventDefault(); openMessages('promotions'); }} className="block w-full mb-3.5 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99] overflow-hidden relative">
           <div className="font-black text-base sm:text-lg">🎁 {language === 'bn' ? 'অফার ও পুরস্কার' : 'Offers & rewards'}</div>
-          <div className="text-xs sm:text-sm mt-1 opacity-95">{language === 'bn' ? '১০০০৳ কিনলে ৫০০৳ পর্যন্ত ফ্রি পণ্য · 🎡 স্পিন করে কুপন · ⚡ পাওয়ার/টোকেন · 🎟️ কুপন · 👥 বন্ধু invite' : 'Buy 1000৳, get up to 500৳ free product · 🎡 Spin for coupons · ⚡ Power/tokens · 🎟️ Coupons · 👥 Invite friends'}</div>
+          <div className="text-xs sm:text-sm mt-1 opacity-95">{language === 'bn' ? '🪙 ১০০০ কয়েন জমালে ৫০০৳ পর্যন্ত ফ্রি পণ্য বেছে নিন · কেনাকাটা/invite/কার্ডে কয়েন · এডমিন অনুমোদনের পর পরের অর্ডারের সাথে' : '🪙 Collect 1,000 coins, pick up to ৳500 free products · Earn coins by shopping/invite/cards · Sent with next order after admin approval'}</div>
           <div className="mt-2.5 flex items-center gap-2"><span className="bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{language === 'bn' ? 'সব অফার দেখুন ›' : 'See all offers ›'}</span><span className="text-[11px] font-bold opacity-90">{language === 'bn' ? 'লগইন ছাড়াই অফার নিন, এক ফোনে একবার' : 'Claim offers with no login, once per phone'}</span></div>
         </a>}
         {selectedCategory!=='সব পণ্য'&&<div className="mb-3.5"><h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white">{getCategoryName(selectedCategory,language)}</h1><p className="text-xs text-slate-500 mt-1">{language==='bn'?'এই ক্যাটাগরির পণ্য · ক্যাশ অন ডেলিভারি সারা বাংলাদেশে':'Products in this category · Cash on Delivery across Bangladesh'}</p></div>}
@@ -1647,7 +1682,7 @@ export default function App() {
               <div className="flex items-center justify-center gap-1 text-xs sm:text-sm font-black text-[#991b1b] dark:text-amber-300 mb-2">
                 <Flame className="w-3.5 h-3.5 fill-current shrink-0" />
                 <span className="truncate">
-                  {language === 'bn' ? 'ক্লিয়ারেন্স ডিলস' : 'Clearance deals'}
+                  {language === 'bn' ? 'ছাড়ের পণ্য' : 'Discounted products'}
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 shrink-0" />
               </div>
@@ -1681,16 +1716,12 @@ export default function App() {
 
             {/* Right Warm Cream/Orange Card: Lightning deals */}
             <div
-              onClick={() => {
-                setSelectedCategory('সব পণ্য');
-                setActiveSubTab('deals');
-                document.getElementById('product-catalog-section')?.scrollIntoView({ behavior: 'smooth' });
-              }}
+              onClick={() => openMessages('promotions')}
               className="rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-[#fef9c3] via-[#fef08a] to-[#fffbeb] dark:from-orange-950/60 dark:via-amber-900/30 dark:to-slate-900 border border-amber-200 dark:border-orange-800/60 cursor-pointer hover:shadow-md transition-all flex flex-col"
             >
               <div className="flex items-center justify-center gap-1 text-xs sm:text-sm font-black text-[#9a3412] dark:text-orange-300 mb-2">
                 <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
-                <span className="truncate">{t('lightningDeals', language)}</span>
+                <span className="truncate">{language === 'bn' ? 'অফার দেখুন' : 'See offers'}</span>
                 <ChevronRight className="w-3.5 h-3.5 shrink-0" />
               </div>
 
@@ -1737,12 +1768,12 @@ export default function App() {
             >
               <Zap className="w-5 h-5 text-black dark:text-white fill-black dark:fill-white" />
               <h3 className="text-base sm:text-lg font-black tracking-tight text-slate-950 dark:text-white flex items-center gap-1">
-                <span>{t('lightningDeals', language)}</span>
+                <span>{language === 'bn' ? 'ছাড়ের পণ্য' : 'Discounted products'}</span>
                 <ChevronRight className="w-4 h-4 text-slate-400" />
               </h3>
             </button>
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {t('limitedTimeOffers', language)}
+              {language === 'bn' ? 'আসল ছাড়ের দাম' : 'Real discounted prices'}
             </span>
           </div>
 
@@ -1782,20 +1813,11 @@ export default function App() {
                       {formatTaka(deal.price, language)}
                     </span>
                     <span className="text-[10px] text-slate-700 dark:text-slate-300 font-bold truncate">
-                      {deal.soldCount
-                        ? `${deal.soldCount.replace(/\s*sold/i, '').trim()} ${t('sold', language)}`
-                        : `${toBengaliNumber('8.7', language)}K+ ${t('sold', language)}`}
+                      {deal.originalPrice && deal.originalPrice > deal.price
+                        ? <span className="line-through text-slate-400">{formatTaka(deal.originalPrice, language)}</span>
+                        : ''}
                     </span>
-                  </div>
-
-                  {/* Stock progress bar with timer icon */}
-                  <div className="mt-1.5 flex items-center gap-1.5">
-                    <div className="flex-1 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                      <div className="w-3/4 h-full bg-slate-900 dark:bg-slate-300 rounded-full" />
-                    </div>
-                    <Clock className="w-2.5 h-2.5 text-slate-700 dark:text-slate-300 shrink-0" />
-                  </div>
-                </div>
+                  </div>                </div>
               </a>
             ))}
           </div>
@@ -1868,36 +1890,6 @@ export default function App() {
               <Zap className="w-3.5 h-3.5 fill-current" />
               <span>{t('tabDeals', language)}</span>
               {activeSubTab === 'deals' && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-950 dark:bg-white rounded-full" />
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveSubTab('5-star')}
-              className={`relative py-1 flex items-center gap-1 cursor-pointer transition-colors ${
-                activeSubTab === '5-star'
-                  ? 'text-slate-950 dark:text-white font-extrabold'
-                  : 'text-slate-800 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white font-bold'
-              }`}
-            >
-              <Star className="w-3.5 h-3.5 fill-current text-amber-500" />
-              <span>{t('tab5Star', language)}</span>
-              {activeSubTab === '5-star' && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-950 dark:bg-white rounded-full" />
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveSubTab('best-selling')}
-              className={`relative py-1 flex items-center gap-1 cursor-pointer transition-colors ${
-                activeSubTab === 'best-selling'
-                  ? 'text-slate-950 dark:text-white font-extrabold'
-                  : 'text-slate-800 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white font-bold'
-              }`}
-            >
-              <ThumbsUp className="w-3.5 h-3.5" />
-              <span>{t('tabBestSelling', language)}</span>
-              {activeSubTab === 'best-selling' && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-950 dark:bg-white rounded-full" />
               )}
             </button>
@@ -2006,8 +1998,8 @@ export default function App() {
         <footer className="mt-8 mb-4 text-center text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
           <p className="font-bold text-slate-700 dark:text-slate-200">Market places</p>
           <p>{language === 'bn' ? 'বাংলাদেশের অনলাইন শপিং — ক্যাশ অন ডেলিভারি সারাদেশে।' : 'Online shopping in Bangladesh — cash on delivery nationwide.'}</p>
-          <p>{language === 'bn' ? 'যোগাযোগ: support@market-places.ai.studio' : 'Contact: support@market-places.ai.studio'}</p>
-          <p>{language === 'bn' ? 'পণ্যে সমস্যা হলে ডেলিভারির সময় চেক করে রিটার্ন করুন।' : 'Please check your product at delivery; returns accepted for damaged or wrong items.'}</p>
+          <p>{language === 'bn' ? 'সাহায্য লাগলে প্রোফাইল → সাপোর্ট (হেডসেট) থেকে মেসেজ করুন।' : 'Need help? Message us from Profile → Support (headset).'}</p>
+          <p>{language === 'bn' ? 'পণ্যে সমস্যা হলে অর্ডার নম্বর ও সমস্যা লিখে রিফান্ডের আবেদন করুন।' : 'If there is a problem, apply for a refund with your order number and the problem.'}</p>
           <p className="mt-1">🔒 {language === 'bn'
             ? 'নিরাপদ কেনাকাটা: আপনার ফোন নম্বর ও ঠিকানা অন্য কাস্টমার দেখতে পায় না। বিকাশ/নগদ PIN বা OTP কাউকে দেবেন না — দোকানের কর্মীও কখনো চাইবে না।'
             : 'Safe shopping: other customers cannot see your phone or address. Never share your bKash/Nagad PIN or OTP with anyone — our staff will never ask.'}</p>
@@ -2026,7 +2018,7 @@ export default function App() {
 
   {/* 2. Authentic Categories Page */}
   {activeNavTab === 'categories' && (
-    <div className="flex-1 pb-20">
+    <div className="flex-1 pb-28">
       <TemuCategoriesView
         products={approvedProducts}
         onSelectCategory={(category) => selectCategoryRoute(category)}
@@ -2039,7 +2031,7 @@ export default function App() {
 
   {/* 3. Authentic You / Profile Page */}
   {activeNavTab === 'you' && (
-    <div className="flex-1 pb-20">
+    <div className="flex-1 pb-28">
       <TemuYouView
         currentUser={currentUser}
         orders={orders}
@@ -2078,7 +2070,7 @@ export default function App() {
 
   {/* 4. Authentic Cart Page */}
   {activeNavTab === 'cart' && (
-    <div className="flex-1 pb-20">
+    <div className="flex-1 pb-28">
       <TemuCartView
         cartItems={cartItems}
         products={approvedProducts}
@@ -2184,6 +2176,7 @@ export default function App() {
         onSelectProduct={openProductDetail}
         onOpenSearch={openSearchModal}
         onReviewAdded={() => setReviewsVersion((v) => v + 1)}
+        onRequireLogin={() => openAuth('login', 'gmail')}
         isWishlisted={detailProduct ? wishlistIds.includes(detailProduct.id) : false}
         onToggleWishlist={toggleWishlist}
         wishlistIds={wishlistIds}
@@ -2486,6 +2479,7 @@ export default function App() {
           currentUser={currentUser}
           language={language}
           onReviewAdded={() => setReviewsVersion((v) => v + 1)}
+          onRequireLogin={() => openAuth('login', 'gmail')}
         />
       )}
 

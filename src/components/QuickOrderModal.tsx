@@ -17,6 +17,7 @@ import {
   calculateDeliveryCharge,
   evaluateCoupon,
   PUBLIC_COUPONS,
+  COUPONS_ENABLED,
   FREE_SHIPPING_THRESHOLD,
   isValidBangladeshPhone,
   normalizeBangladeshPhone
@@ -717,6 +718,8 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
           </div>
 
           {/* Promo Coupon Box */}
+              {COUPONS_ENABLED && (<>
+
           <div className="p-3 rounded-xl bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/50 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
               <span className="flex items-center gap-1.5">
@@ -771,7 +774,9 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
             )}
           </div>
 
-          {/* Apply Credit Balance Toggle */}
+          
+              </>)}
+              {/* Apply Credit Balance Toggle */}
           {walletBalance > 0 && (
             <label className="flex items-center justify-between p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 cursor-pointer text-xs">
               <span className="font-bold text-slate-800 dark:text-slate-200">

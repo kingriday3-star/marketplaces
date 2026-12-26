@@ -11,23 +11,9 @@ export interface CouponEvaluation {
   messageEn: string;
 }
 
-export const PUBLIC_COUPONS = [
-  {
-    code: 'WELCOME10',
-    titleBn: '১০% ছাড় (সর্বোচ্চ ৳৩০০)',
-    titleEn: '10% OFF (up to ৳300)'
-  },
-  {
-    code: 'MEGA100',
-    titleBn: '৳১০০ ছাড় (৳১০০০+ অর্ডারে)',
-    titleEn: '৳100 OFF on ৳1000+'
-  },
-  {
-    code: 'FREESHIP',
-    titleBn: 'ফ্রি ডেলিভারি কুপন (FREESHIP)',
-    titleEn: 'Free delivery coupon (FREESHIP)'
-  }
-];
+// Coupon system is OFF (owner instruction 2026-12-26). No public coupons are shown or accepted.
+export const COUPONS_ENABLED = false;
+export const PUBLIC_COUPONS: { code: string; titleBn: string; titleEn: string }[] = [];
 
 export function evaluateCoupon(rawCode: string | undefined, subtotal: number): CouponEvaluation {
   const code = (rawCode || '').trim().toUpperCase();
@@ -42,6 +28,10 @@ export function evaluateCoupon(rawCode: string | undefined, subtotal: number): C
     };
   }
 
+  if (!COUPONS_ENABLED) {
+    return { valid: false, code, discount: 0, freeShipping: false,
+      messageBn: 'কুপন সিস্টেম এখন বন্ধ আছে।', messageEn: 'The coupon system is currently off.' };
+  }
   if (code === 'WELCOME10') {
     if (subtotal <= 0) {
       return {

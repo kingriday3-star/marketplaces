@@ -149,7 +149,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
         </div>
 
         <h1 className="text-base font-black text-slate-950 dark:text-white">
-          {t('cart', language)} ({toBengaliNumber(cartItems.length, language)})
+          {t('cart', language)} ({toBengaliNumber(cartItems.reduce((s,i)=>s+i.quantity,0), language)})
         </h1>
 
         {cartItems.length > 0 ? (
@@ -195,7 +195,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
           <span>{t('specialForYou', language)}</span>
         </div>
         <span className="text-slate-500 text-[11px] font-medium">
-          {t('limitedTimeOffers', language)}
+          {isBn ? '৳১,৫০০+ অর্ডারে ডেলিভারি ফ্রি' : 'Free delivery on ৳1,500+ orders'}
         </span>
       </div>
 
@@ -211,7 +211,7 @@ export const TemuCartView: React.FC<TemuCartViewProps> = ({
                 : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
             }`}
           >
-            {t('tabAll', language)} ({toBengaliNumber(cartItems.length, language)})
+            {t('tabAll', language)} ({toBengaliNumber(cartItems.reduce((s,i)=>s+i.quantity,0), language)})
           </button>
           <button
             type="button"

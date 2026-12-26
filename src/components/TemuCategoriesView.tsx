@@ -97,7 +97,7 @@ const SUBCATEGORIES: Record<string, SubCategoryItem[]> = {
       name: 'Sports & Outdoor',
       nameBn: 'স্পোর্টস সামগ্রী ও জুতা',
       nameAr: 'إكسسوارات رياضية وأحذية',
-      image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&auto=format&fit=crop&q=80',
+      image: '/products/safety-shoes.svg',
       filterCategory: 'স্পোর্টস ও ফিটনেস'
     },
     {
@@ -212,7 +212,7 @@ const SUBCATEGORIES: Record<string, SubCategoryItem[]> = {
       name: 'Casual Sneakers',
       nameBn: 'নারীদের স্নিকার্স',
       nameAr: 'أحذية رياضية نسائية',
-      image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&auto=format&fit=crop&q=80',
+      image: '/products/safety-shoes.svg',
       isHot: true,
       filterCategory: 'জুতা ও স্যান্ডেল'
     },
@@ -276,7 +276,7 @@ const SUBCATEGORIES: Record<string, SubCategoryItem[]> = {
       name: 'Running Sneakers',
       nameBn: 'রানিং ও স্পোর্টস সুজ',
       nameAr: 'أحذية جري رجالية',
-      image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&auto=format&fit=crop&q=80',
+      image: '/products/safety-shoes.svg',
       isHot: true,
       filterCategory: 'জুতা ও স্যান্ডেল'
     },
@@ -315,7 +315,7 @@ const SUBCATEGORIES: Record<string, SubCategoryItem[]> = {
       name: 'Sports Shoes & Gear',
       nameBn: 'স্পোর্টস সুজ ও গিয়ার',
       nameAr: 'معدات وأحذية رياضية',
-      image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&auto=format&fit=crop&q=80',
+      image: '/products/safety-shoes.svg',
       isHot: true,
       filterCategory: 'স্পোর্টস ও ফিটনেস'
     },
@@ -417,7 +417,7 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
   const subItems = SUBCATEGORIES[selectedSidebar] || SUBCATEGORIES.featured;
 
   return (
-    <div className="flex flex-col min-h-[calc(100vh-120px)] bg-white dark:bg-slate-900 pb-20">
+    <div className="flex flex-col min-h-[calc(100vh-120px)] bg-white dark:bg-slate-900 pb-28">
       {/* 1. Top Search Header */}
       <div className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2.5">
         <div
@@ -449,13 +449,13 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
 
       <a href="/offers" onClick={(e) => { e.preventDefault(); onOpenPromotions?.(); }} className="block mx-3 mt-3 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99]">
         <div className="font-black text-base">🎁 {isBn ? 'অফার ও পুরস্কার — সব দেখুন' : 'Offers & rewards — see all'}</div>
-        <div className="text-xs mt-1 opacity-95">{isBn ? '১০০০৳ কিনলে ৫০০৳ ফ্রি পণ্য · 🎡 স্পিন · ⚡ পাওয়ার/টোকেন · কুপন · বন্ধু invite' : 'Buy 1000৳ get 500৳ free product · 🎡 Spin · ⚡ Power/tokens · Coupons · Invite friends'}</div>
+        <div className="text-xs mt-1 opacity-95">{isBn ? '🪙 ১০০০ কয়েনে ৫০০৳ পর্যন্ত ফ্রি পণ্য · কেনাকাটা/invite/কার্ডে কয়েন · এডমিন অনুমোদনের পর পরের অর্ডারে' : '🪙 1,000 coins = up to ৳500 free products · Earn by shopping/invite/cards · With next order after admin approval'}</div>
         <div className="mt-2 inline-block bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{isBn ? 'অফার খুলুন ›' : 'Open offers ›'}</div>
       </a>
       {/* 2. Dual-Pane Categories Content (Sidebar Left, Grid Right) */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Vertical Category Nav (Scrollable) */}
-        <aside className="w-24 sm:w-28 bg-[#f7f7f7] dark:bg-slate-850 shrink-0 overflow-y-auto border-r border-slate-200 dark:border-slate-800 scrollbar-none py-1">
+        <aside className="w-[7.5rem] sm:w-32 bg-[#f7f7f7] dark:bg-slate-850 shrink-0 overflow-y-auto border-r border-slate-200 dark:border-slate-800 scrollbar-none py-1">
           {SIDEBAR_CATEGORIES.map((cat) => {
             const isActive = selectedSidebar === cat.id;
             return (
@@ -472,7 +472,7 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
                 {isActive && (
                   <span className="absolute left-0 top-2 bottom-2 w-1 bg-[#fb7701] rounded-r" />
                 )}
-                <span className="line-clamp-2">{getSidebarName(cat)}</span>
+                <span className="line-clamp-3 break-words text-[11px] leading-snug">{getSidebarName(cat)}</span>
               </button>
             );
           })}
@@ -556,8 +556,8 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
             </h4>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {isBn
-                ? '১০০০৳ কিনলে ৫০০৳ পর্যন্ত ফ্রি পণ্য, স্পিন, পাওয়ার/টোকেন, WELCOME10-এ ১০% ছাড় (সর্বোচ্চ ৩০০৳), MEGA100-এ ১০০০৳+ অর্ডারে ১০০৳ ছাড়, ১৫০০৳+ অর্ডারে ফ্রি ডেলিভারি!'
-                : 'Buy 1000৳, get up to 500৳ free product, spin, power/tokens, WELCOME10 10% off (up to 300৳), MEGA100 100৳ off on 1000৳+ orders, free delivery on 1500৳+!'}
+                ? '🪙 ১০০০ কয়েন জমালে ৫০০৳ পর্যন্ত ফ্রি পণ্য বেছে নিন। কেনাকাটা, বন্ধু invite, কার্ড আর বোনাসে কয়েন বাড়বে। এডমিন অনুমোদনের পর পরের অর্ডারের সাথে পাঠানো হবে। ১৫০০৳+ অর্ডারে ডেলিভারি ফ্রি!'
+                : '🪙 Collect 1,000 coins to pick up to ৳500 free products. Earn coins by shopping, inviting friends, cards and bonuses. Sent with your next order after admin approval. Free delivery on ৳1,500+ orders!'}
             </p>
             <button
               type="button"

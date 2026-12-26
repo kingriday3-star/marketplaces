@@ -4,11 +4,11 @@ import { referralFetch } from '../utils/referral';
 const NAMES:Record<string,string>={gift_game:'🎁 ফ্রি গিফট গেম (৫টা পণ্য + কয়েন)',buy_free:'🎁 কিনলেই ফ্রি পণ্য',spin:'🎡 স্পিন কুপন',pick_gifts:'📦 গিফট প্যাক',energy:'⚡ পাওয়ার ধাপ',discount_card:'💳 ডিসকাউন্ট কার্ড',deal_day:'🔥 আজকের ডিল',coupon_pack:'🎟️ কুপন প্যাক',credit_progress:'👛 ক্রেডিট ধাপ',invite_milestones:'👥 Invite ধাপ'};
 
 export const AdminPromotions:React.FC=()=>{
-  const [data,setData]=useState<any>(null); const [offers,setOffers]=useState<any[]>([]); const [msg,setMsg]=useState('');
-  const load=()=>referralFetch('/api/admin/promotions').then(r=>{if(r.ok){setData(r);setOffers(r.settings.offers||[])}}).catch(()=>{});
+  const [data,setData]=useState<any>(null); const [offers,setOffers]=useState<any[]>([]); const [msg,setMsg]=useState(''); const [couponsEnabled,setCouponsEnabled]=useState(false);
+  const load=()=>referralFetch('/api/admin/promotions').then(r=>{if(r.ok){setData(r);setOffers(r.settings.offers||[]);setCouponsEnabled(Boolean(r.settings.couponsEnabled))}}).catch(()=>{});
   useEffect(()=>{load()},[]);
   if(!data) return <div className="text-sm p-4">অফার লোড হচ্ছে…</div>;
-  const save=async()=>{const r=await referralFetch('/api/admin/promotions/settings',{method:'PUT',body:JSON.stringify({offers,blockedDevices:data.settings?.blockedDevices||[]})});setMsg(r.ok?'✓ সেভ হয়েছে':'সেভ হয়নি');load();};
+  const save=async()=>{const r=await referralFetch('/api/admin/promotions/settings',{method:'PUT',body:JSON.stringify({offers,couponsEnabled,blockedDevices:data.settings?.blockedDevices||[]})});setMsg(r.ok?'✓ সেভ হয়েছে':'সেভ হয়নি');load();};
   const set=(i:number,k:string,v:any)=>setOffers(prev=>prev.map((o,j)=>j===i?{...o,[k]:v}:o));
   const claimAct=async(id:string,status:string)=>{await referralFetch(`/api/admin/promotions/claims/${id}`,{method:'PATCH',body:JSON.stringify({status})});load();};
   const blockAct=async(hash:string,blocked:boolean)=>{await referralFetch('/api/admin/promotions/block-device',{method:'POST',body:JSON.stringify({hash,blocked})});load();};
@@ -17,6 +17,10 @@ export const AdminPromotions:React.FC=()=>{
   return <div className="space-y-4" data-no-translate>
     <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs leading-relaxed">🎁 <b>ফ্রি পণ্য:</b> পণ্য যোগ/সম্পাদনার সময় “ফ্রি পণ্য (gift) হিসেবে রাখুন” চালু করে দাম বসান। কাস্টমার ওই তালিকা থেকেই বেছে নিবে। এখন ফ্রি পণ্য আছে: <b>{(data.giftProducts||[]).length}টি</b>{(data.giftProducts||[]).map((g:any)=><span key={g.id}> · {g.title} ({g.giftPrice}৳)</span>)}</div>
     {msg&&<div className="text-sm font-bold text-emerald-700">{msg}</div>}
+    <div className="rounded-2xl border p-3 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
+      <div className="text-xs leading-relaxed"><b className="text-sm">🎟️ কুপন সিস্টেম</b><br/>বন্ধ থাকলে কোনো কুপন কোডে ছাড় হবে না, নতুন কুপনও দেওয়া হবে না। গিফট/ফ্রি পণ্যের অফার চলবে। পুরনো কুপনের হিসাব মুছবে না।</div>
+      <button onClick={()=>setCouponsEnabled(!couponsEnabled)} className={`px-4 py-2 rounded-full text-xs font-black cursor-pointer shrink-0 ${couponsEnabled?'bg-emerald-600 text-white':'bg-slate-200'}`}>{couponsEnabled?'চালু':'বন্ধ'}</button>
+    </div>
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
       {offers.map((o,i)=><div key={o.type} className="border rounded-2xl p-3 space-y-2 bg-white dark:bg-slate-900">
         <div className="flex justify-between items-center"><b className="text-sm">{NAMES[o.type]||o.type}</b>

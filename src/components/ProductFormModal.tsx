@@ -17,7 +17,7 @@ const DEFAULT_CATEGORY = VALID_CATEGORIES[0] || 'পুরুষ ফ্যাশ
 const PRESET_IMAGES = [
   { label: 'খাঁটি মধু', url: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=600&auto=format&fit=crop&q=80' },
   { label: 'স্মার্ট ওয়াচ', url: 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80' },
-  { label: 'লেদার ব্যাগ', url: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=600&auto=format&fit=crop&q=80' },
+  { label: 'লেদার ব্যাগ', url: '/products/leather-bag.svg' },
   { label: 'সিল্ক পাঞ্জাবি', url: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=600&auto=format&fit=crop&q=80' }
 ];
 

@@ -57,6 +57,7 @@ interface ProductDetailModalProps {
   onSelectProduct?: (product: Product) => void;
   onOpenSearch?: () => void;
   onReviewAdded?: () => void;
+  onRequireLogin?: () => void;
   isWishlisted?: boolean;
   onToggleWishlist?: (product: Product) => void;
   wishlistIds?: string[];
@@ -78,6 +79,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onSelectProduct,
   onOpenSearch,
   onReviewAdded,
+  onRequireLogin,
   isWishlisted = false,
   onToggleWishlist,
   wishlistIds = [],
@@ -134,13 +136,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const gallerySlides = useMemo(() => {
     if (!product?.image) return [];
-    return [
-      { id: 'front', src: product.image, imgClass: 'object-cover scale-100', labelBn: 'সম্পূর্ণ ভিউ', labelEn: 'Full View' },
-      { id: 'detail', src: product.image, imgClass: 'object-cover scale-125 object-center', labelBn: 'ক্লোজ-আপ', labelEn: 'Close-Up' },
-      { id: 'angle', src: product.image, imgClass: 'object-cover scale-115 object-top', labelBn: 'উপরের অংশ', labelEn: 'Top Detail' },
-      { id: 'texture', src: product.image, imgClass: 'object-cover scale-135 object-bottom', labelBn: 'ফিনিশিং', labelEn: 'Finish' }
-    ];
-  }, [product?.image]);
+    // Only real distinct images; never fabricate zoom slides of one photo.
+    const srcs = Array.from(new Set((product.images && product.images.length ? product.images : [product.image]).filter(Boolean)));
+    return srcs.map((src, i) => ({ id: `img-${i}`, src, imgClass: 'object-cover scale-100', labelBn: `ছবি ${i + 1}`, labelEn: `Photo ${i + 1}` }));
+  }, [product?.image, product?.images]);
 
   const recommendedProducts = useMemo(() => {
     if (!product) return [];
@@ -166,16 +165,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const discountPercent =
     product.originalPrice && product.originalPrice > product.price
       ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
-      : 40;
+      : 0;
 
   const savingsAmount =
     product.originalPrice && product.originalPrice > product.price
       ? product.originalPrice - product.price
       : 0;
 
-  const soldText = product.soldCount
-    ? `${product.soldCount.replace(/\s*sold/i, '').trim()} ${t('sold', language)}`
-    : `${toBengaliNumber('8.7', language)}K+ ${t('sold', language)}`;
+  const soldText = product.soldCount ? `${product.soldCount.replace(/\s*sold/i, '').trim()} ${t('sold', language)}` : (isBn ? 'নতুন পণ্য' : 'New product');
 
   const currentVariant = { color: selectedColor, model: selectedModel };
   const activeSlide = gallerySlides[activePhotoIndex] || gallerySlides[0];
@@ -222,10 +219,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) { onRequireLogin?.(); return; }
     if (!newComment.trim()) return;
     addProductReview(
       product.id,
-      reviewerName.trim() || (isBn ? 'সম্মানিত ক্রেতা' : 'Verified Buyer'),
+      currentUser?.name || reviewerName.trim() || (isBn ? 'ক্রেতা' : 'Customer'),
       newRating,
       newComment,
       currentUser?.identifier
@@ -390,7 +388,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <div className="w-full bg-gradient-to-r from-[#d9261c] via-[#e63e00] to-[#fb7701] text-white px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-bold">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="bg-amber-300 text-slate-950 text-[10px] font-black uppercase px-2 py-0.5 rounded shrink-0">
-                  {isBn ? 'ক্লিয়ারেন্স ডিল' : 'Clearance Deal'}
+                  {isBn ? 'ছাড়ের পণ্য' : 'Discounted'}
                 </span>
                 <span className="truncate flex items-center gap-1">
                   <Truck className="w-3.5 h-3.5 shrink-0" />
@@ -467,7 +465,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <span className="text-[11px] font-extrabold text-[#b45309] dark:text-amber-400 border border-amber-300 dark:border-amber-700 px-1.5 py-0.5 rounded">
                     {isBn
                       ? `মাত্র ${toBengaliNumber(product.stockLeft, language)}টি বাকি`
-                      : `Almost sold out (${product.stockLeft} left)`}
+                      : `${product.stockLeft} left in stock`}
                   </span>
                 )}
               </div>
@@ -478,8 +476,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <Flame className="w-4 h-4 text-[#fb7701] shrink-0" />
                   <span>
                     {isBn
-                      ? 'দ্রুত বিক্রি হচ্ছে · অনেক ক্রেতার শপিং কার্টে আছে'
-                      : 'Almost sold out · Popular in carts right now'}
+                      ? 'ক্যাশ অন ডেলিভারি · সমস্যা হলে অর্ডার নম্বর + সমস্যা দিয়ে রিফান্ড আবেদন (দাম − ৩০%)'
+                      : 'Cash on delivery · Refund: order number + problem (price − 30%)'}
                   </span>
                 </div>
                 <span className="text-[#fb7701] font-extrabold">{t('cashOnDelivery', language)}</span>
@@ -670,7 +668,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               {isBn ? 'পণ্যের বিবরণ ও গ্যালারি' : 'Item details & gallery'}
             </h3>
 
-            {!imageError && gallerySlides.length >= 4 && (
+            {!imageError && gallerySlides.length > 1 && (
               <div className="grid grid-cols-2 gap-1.5 rounded-2xl overflow-hidden">
                 {gallerySlides.map((slide) => (
                   <div key={slide.id} className="relative aspect-square bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -774,7 +772,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </button>
             </div>
 
-            {/* Inline Quick Review Submission */}
+            {/* Inline Quick Review Submission (login required) */}
+            {!currentUser ? (
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">{isBn ? 'রিভিউ দিতে লগইন করুন' : 'Log in to write a review'}</span>
+                <button type="button" onClick={() => onRequireLogin?.()} className="px-4 py-2 rounded-full bg-[#fb7701] text-white text-xs font-black cursor-pointer shrink-0">{isBn ? 'লগইন' : 'Log in'}</button>
+              </div>
+            ) : (
             <form
               onSubmit={handleReviewSubmit}
               className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5"
@@ -828,6 +832,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </div>
               )}
             </form>
+            )}
 
             {/* Recent Reviews List */}
             {reviewsList.length === 0 ? (

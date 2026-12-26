@@ -10,6 +10,7 @@ export interface Product {
   description: string;
   descriptionEn?: string;
   image: string;
+  images?: string[];
   features?: string[];
   stockStatus: 'in_stock' | 'limited' | 'preorder';
   badge?: string;

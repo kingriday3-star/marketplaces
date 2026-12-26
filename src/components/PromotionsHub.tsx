@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { referralFetch } from '../utils/referral';
-import { PUBLIC_COUPONS } from '../utils/checkout';
 import { getDeviceIdentity } from '../utils/device';
 
 const GiftGame=React.lazy(()=>import('./GiftGame').then(m=>({default:m.GiftGame})));
@@ -22,7 +21,8 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
   useEffect(load,[currentUser?.id]);
   if(!data) return <div className="rounded-2xl bg-white dark:bg-slate-900 border p-4 text-sm">{isBn?'অফার লোড হচ্ছে…':'Loading offers…'}</div>;
   const pr=data.progress||{spend:0,referrals:0,energy:0,tokens:0};
-  const offers=(data.settings?.offers||[]).filter((o:any)=>o.enabled&&o.type!=='gift_game');
+  // Coupon system OFF: coupon-reward offer types are hidden; gift/free-product offers stay.
+  const offers=(data.settings?.offers||[]).filter((o:any)=>o.enabled&&['buy_free','pick_gifts'].includes(o.type));
   const claimed=new Set((data.claims||[]).filter((c:any)=>c.status!=='rejected').map((c:any)=>c.offerType));
   const guest=!currentUser; const link=data.referralCode?`${window.location.origin}/?ref=${data.referralCode}`:'';
   const copy=(t:string)=>{navigator.clipboard?.writeText(t).catch(()=>{});setMsg(isBn?'✓ কপি হয়েছে':'✓ Copied');};
@@ -32,7 +32,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
     setBusy(type);
     const r=await referralFetch('/api/promotions/claim',{method:'POST',body:JSON.stringify({offerType:type,phone,...getDeviceIdentity()})}).catch(()=>null);
     setBusy('');
-    setMsg(r?.ok?(r.claim?.couponCode?(isBn?`🎉 কুপন পেয়েছেন: ${r.claim.couponCode}`:`🎉 Coupon: ${r.claim.couponCode}`):(isBn?'🎁 আবেদন পাঠানো হয়েছে, এডমিন অনুমোদন করলেই জানাবো।':'🎁 Claim sent for admin approval.')):(r?.error||(isBn?'এখনো হয়নি, আর একটু হলেই পাবেন।':'Not yet — almost there.')));
+    setMsg(r?.ok?((isBn?'🎁 আবেদন পাঠানো হয়েছে, এডমিন অনুমোদন করলেই জানাবো।':'🎁 Claim sent for admin approval.')):(r?.error||(isBn?'এখনো হয়নি, আর একটু হলেই পাবেন।':'Not yet — almost there.')));
     load(); return r;
   };
   const spinCfg=offers.find((o:any)=>o.type==='spin'); const spinPrizes:number[]=(spinCfg?.prizes&&spinCfg.prizes.length?spinCfg.prizes:[20,50,50,100]);
@@ -64,8 +64,8 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
       <div className="mt-2 h-3 rounded-full bg-white/25 overflow-hidden"><div className="h-full bg-gradient-to-r from-yellow-200 to-white transition-all duration-700" style={{width:`${Math.min(100,pr.energy%100|| (pr.energy?100:0))}%`}}/></div>
       <div className="text-xs mt-2 text-orange-50">{isBn?`আর ${100-(pr.energy%100||0)} পাওয়ার হলেই পরের ধাপ! বন্ধু invite আর ডেলিভারি হওয়া অর্ডারে পাওয়ার বাড়বে।`:`${100-(pr.energy%100||0)} more power to the next step!`}</div>
       <div className="mt-3 bg-white/15 rounded-2xl p-3">
-        <div className="text-xs font-bold">{isBn?'👥 বন্ধু invite করুন — দুজনেই কুপন পাবেন':'👥 Invite friends — both get a coupon'}<span className="font-black text-base">: {data.referralCode}</span></div>
-        <div className="text-[11px] break-all opacity-90">{link} · {isBn?`লগইন ছাড়াই এই ফোনের invite কোড। বন্ধু যোগ দিলে দুজনেই ${data.referralSettings?.rewardAmount||50}৳ কুপন পাবেন।`:`No-login invite code for this phone. When a friend joins, you both get a ${data.referralSettings?.rewardAmount||50}৳ coupon.`}</div>
+        <div className="text-xs font-bold">{isBn?'👥 বন্ধু invite করুন':'👥 Invite friends'}<span className="font-black text-base">: {data.referralCode}</span></div>
+        <div className="text-[11px] break-all opacity-90">{link} · {isBn?'লগইন ছাড়াই এই ফোনের invite কোড। বন্ধু যোগ দিলে গিফট গেমে কয়েন বাড়বে।':'No-login invite code for this phone. Friend joins add coins in the gift game.'}</div>
         <div className="flex gap-2 mt-2 flex-wrap">
           {<>
           <button onClick={()=>copy(data.referralCode)} className="px-3 py-1.5 bg-white text-orange-700 rounded-full text-xs font-black cursor-pointer">{isBn?'কোড কপি':'Copy code'}</button>
@@ -82,9 +82,6 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
     </div>
     {guest&&<div className="rounded-2xl bg-white dark:bg-slate-900 border px-4 py-3 flex gap-2 items-center"><input value={phone} onChange={e=>{setPhone(e.target.value);try{localStorage.setItem('mp_offer_phone',e.target.value)}catch{}}} placeholder={isBn?'অর্ডারের মোবাইল নম্বর (কেনাকাটা গুনতে)':'Order mobile number (to count shopping)'} className="flex-1 border rounded-full px-3 py-2 text-sm min-w-0"/><button onClick={load} className="px-4 py-2 bg-[#fb7701] text-white rounded-full text-xs font-black cursor-pointer shrink-0">{isBn?'চেক করুন':'Check'}</button></div>}
     {msg&&<div className="rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 text-sm font-bold flex items-center gap-2"><span className="flex-1">{msg}</span>{guest&&<button onClick={()=>onRequireLogin?.()} className="px-3 py-1.5 bg-emerald-600 text-white rounded-full text-xs font-black cursor-pointer shrink-0">{isBn?'লগইন':'Log in'}</button>}<button onClick={()=>setMsg('')} aria-label="Close" className="text-lg leading-none cursor-pointer shrink-0">✕</button></div>}
-    <div className="grid grid-cols-3 gap-2">
-      {PUBLIC_COUPONS.map(c=><button key={c.code} onClick={()=>copy(c.code)} className="bg-white dark:bg-slate-900 border-2 border-dashed border-orange-300 rounded-2xl px-2 py-2 text-left cursor-pointer"><div className="font-black text-xs">{c.code}</div><div className="text-[10px] text-slate-500">{isBn?c.titleBn:c.titleEn}</div></button>)}
-    </div>
     {false&&<div className="rounded-3xl bg-white dark:bg-slate-900 border p-3">
       <div className="font-black text-sm">🎁 {isBn?'ফ্রি পণ্য বেছে রাখুন (৫টা)':'Pick your free products (5)'}</div>
       <div className="grid grid-cols-3 gap-2 mt-2">{data.giftProducts.map((g:any)=>{const picked=(data.giftPicks||[]).includes(g.id);return <button key={g.id} onClick={()=>togglePick(g.id)} className={`rounded-2xl border-2 overflow-hidden text-left cursor-pointer ${picked?'border-emerald-500 ring-2 ring-emerald-200':'border-slate-200'}`}>
@@ -112,7 +109,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
         </div>})}
     </div>
     <div className="rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white p-4 flex items-center gap-3">
-      <div className="text-3xl">👥</div><div className="flex-1"><div className="font-black text-sm">{isBn?'বন্ধু invite — দুজনেই কুপন':'Invite friends — both get a coupon'}</div><div className="text-[11px] opacity-90">{isBn?`নতুন বন্ধু আপনার লিংকে যোগ দিলে দুজনেই ${data.referralSettings?.rewardAmount||50}৳ কুপন পাবেন।`:`When a new friend joins with your link, you both get a ${data.referralSettings?.rewardAmount||50}৳ coupon.`}</div></div>
+      <div className="text-3xl">👥</div><div className="flex-1"><div className="font-black text-sm">{isBn?'বন্ধু invite করুন':'Invite friends'}</div><div className="text-[11px] opacity-90">{isBn?'নতুন বন্ধু আপনার লিংকে যোগ দিলে গিফট গেমে কয়েন বাড়বে।':'When a new friend joins with your link, your gift-game coins grow.'}</div></div>
       <button onClick={()=>copy(link)} className="px-3 py-2 bg-white text-emerald-700 rounded-full text-xs font-black cursor-pointer shrink-0">{isBn?'লিংক কপি':'Copy link'}</button>
     </div>
     <div className="rounded-3xl bg-white dark:bg-slate-900 border p-4">
@@ -120,7 +117,7 @@ export const PromotionsHub: React.FC<{isBn:boolean;currentUser?:any;onOpenReferr
       {showRules&&<div className="text-xs leading-relaxed mt-2 space-y-1 text-slate-600 dark:text-slate-300">
         <p>{isBn?'• পুরস্কার শুধু শর্ত সত্যি পূর্ণ হলেই পাওয়া যাবে — ডেলিভারি হওয়া বা পেমেন্ট নিশ্চিত অর্ডার, অথবা বন্ধুর সাইন আপ।':'• Rewards only when conditions are truly met — delivered/paid orders or friend signups.'}</p>
         <p>{isBn?'• ফ্রি পণ্য এডমিনের দেওয়া তালিকা থেকেই বেছে নিতে হবে, দামের সীমা অফারে লেখা আছে। এডমিন অনুমোদনের পর পরের অর্ডারের সাথে পাঠানো হবে।':'• Free products come from the admin list within the value limit, sent after admin approval.'}</p>
-        <p>{isBn?'• প্রতিটা অফার একবারই নেওয়া যাবে, কুপনের মেয়াদ ও সর্বনিম্ন অর্ডার কুপনে লেখা থাকবে। এডমিন যেকোনো অফার বন্ধ করতে পারবেন।':'• Each offer once; coupon expiry/minimum shown on coupon. Admin may stop offers.'}</p>
+        <p>{isBn?'• প্রতিটা অফার একবারই নেওয়া যাবে। এডমিন যেকোনো অফার বন্ধ করতে পারবেন।':'• Each offer once per phone. Admin may stop offers.'}</p>
         {(data.claims||[]).map((c:any)=><p key={c.id}>• {c.id} · {c.offerType} · {c.status}{c.couponCode?` · ${c.couponCode}`:''}{(c.giftTitles||[]).length?` · ${c.giftTitles.join(', ')}`:''}</p>)}
       </div>}
     </div>

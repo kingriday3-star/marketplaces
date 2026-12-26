@@ -42,7 +42,7 @@ export const LanguageSelectorModal: React.FC<LanguageSelectorModalProps> = ({
             <Globe className="w-5 h-5 text-[#fb7701]" />
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white">
-                Select Language ({LANGUAGES.length}+ Countries)
+                Select Language ({LANGUAGES.length} languages)
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 ভাষা, মুদ্রা ও প্রোডাক্ট বায়ো স্বয়ংক্রিয়ভাবে পরিবর্তিত হবে
@@ -134,7 +134,7 @@ export const LanguageSelectorModal: React.FC<LanguageSelectorModalProps> = ({
 };
 
 /**
- * Globe button that opens the full 100+ language selector.
+ * Globe button that opens the full language selector.
  * Selecting a language saves it (one source of truth) and the whole
  * app updates immediately via LANGUAGE_CHANGE_EVENT.
  */
@@ -158,8 +158,8 @@ export const LanguagePickerButton: React.FC<{ className?: string }> = ({ classNa
         type="button"
         onClick={() => setOpen(true)}
         className={className || 'flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-black cursor-pointer shrink-0'}
-        aria-label={`Language: ${active.name} (${LANGUAGES.length}+ languages)`}
-        title={`Language (${LANGUAGES.length}+)`}
+        aria-label={`Language: ${active.name} (${LANGUAGES.length} languages)`}
+        title={`Language (${LANGUAGES.length})`}
       >
         <Globe className="w-4 h-4 shrink-0" />
         <span data-no-translate className="max-w-[110px] truncate">{active.nativeName}</span>

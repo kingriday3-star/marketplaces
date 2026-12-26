@@ -124,7 +124,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
           title: 'Market places',
           text: isBn
             ? 'Market places - ১০০+ ভাষায় অনলাইন শপিং ও প্রোডাক্ট এক্সপ্লোর করুন!'
-            : 'Market places - Global Online Shopping in 100+ Languages!',
+            : 'Market places - Online Shopping in Bangladesh!',
           url: appShareUrl
         });
         return;

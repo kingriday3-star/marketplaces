@@ -37,8 +37,8 @@ export const ReferralModal: React.FC<Props> = ({ isOpen, onClose, currentUser, o
   const code: string = data?.code || '';
   const inviteLink = code ? `${window.location.origin}/?ref=${code}` : '';
   const shareText = bn
-    ? `Market places-এ আমার invite দিয়ে যোগ দাও, দুজনেই কুপন পাবো! আমার কোড: ${code}`
-    : `Join Market places with my invite and we both get a coupon! My code: ${code}`;
+    ? `Market places-এ আমার invite দিয়ে যোগ দাও! আমার কোড: ${code}`
+    : `Join Market places with my invite! My code: ${code}`;
 
   const copy = async (text: string, key: string) => {
     try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
@@ -52,29 +52,23 @@ export const ReferralModal: React.FC<Props> = ({ isOpen, onClose, currentUser, o
     const r = await referralFetch('/api/referral/apply', { method: 'POST', body: JSON.stringify({ code: applyCode.trim() }) });
     setApplying(false);
     if (r.ok) {
-      setApplyMsg(bn ? `🎉 হয়ে গেছে! আপনার কুপন: ${r.coupon?.code}` : `🎉 Done! Your coupon: ${r.coupon?.code}`);
+      setApplyMsg(bn ? '🎉 হয়ে গেছে!' : '🎉 Done!');
       setApplyCode(''); load();
     } else setApplyMsg(r.error || (bn ? 'হয়নি, আবার চেষ্টা করুন।' : 'Failed, please retry.'));
   };
 
-  const rulesBn = settings ? [
+  const rulesBn = [
     `আপনার invite লিংক বা কোড বন্ধুকে পাঠান (WhatsApp, Messenger, Facebook)।`,
-    `নতুন বন্ধু আপনার লিংক দিয়ে signup করলে কোড নিজে নিজে বসে যাবে। দুজনেই ${settings.rewardAmount}৳ ছাড়ের কুপন পাবেন।`,
-    `আগে থেকে অ্যাকাউন্ট থাকলে বন্ধু এই পেজে আপনার কোড বসিয়ে একবার যোগ দিতে পারবে, তখনো দুজনেই কুপন পাবেন।`,
-    `কুপন কমপক্ষে ${settings.minOrder}৳ অর্ডারে চলবে, মেয়াদ ${settings.expiryDays} দিন, একবারই ব্যবহার করা যাবে। চেকআউটে কুপন কোড বসান।`,
-    `নিজের কোড নিজে ব্যবহার করা যাবে না। একই বন্ধুর জন্য একবারই পুরস্কার। ভুয়া অ্যাকাউন্ট হলে admin রেফারেল বন্ধ করে দিতে পারবে।`,
-    `এটা ফ্রি gift নয়, শুধু ছাড়ের কুপন। Admin চাইলে যেকোনো সময় অফার বন্ধ বা পুরস্কার বদলাতে পারবে।`,
-    `পুরস্কারের খবর Messages → Promotions ও Credit balance-এ আসবে।`
-  ] : [];
-  const rulesEn = settings ? [
+    `নতুন বন্ধু আপনার লিংক দিয়ে signup করলে গিফট গেমে আপনার কয়েন বাড়বে।`,
+    `নিজের কোড নিজে ব্যবহার করা যাবে না। ভুয়া অ্যাকাউন্ট হলে admin invite বন্ধ করে দিতে পারবে।`,
+    `কয়েন দিয়ে গিফট গেমে ফ্রি পণ্য বেছে নেওয়া যাবে; এডমিন অনুমোদনের পর পরের অর্ডারের সাথে পাঠানো হবে।`
+  ];
+  const rulesEn = [
     `Send your invite link or code to a friend (WhatsApp, Messenger, Facebook).`,
-    `When a new friend signs up with your link, the code fills in automatically. You both get a ${settings.rewardAmount}৳ off coupon.`,
-    `Existing users can enter your code once on this page; then you both get a coupon.`,
-    `Coupon works on orders of ${settings.minOrder}৳ or more, valid ${settings.expiryDays} days, one-time use. Enter it at checkout.`,
-    `You cannot use your own code. One reward per friend. Admin may disable referral for fake accounts.`,
-    `Coupons only — no free gifts. Admin may stop the offer or change the reward anytime.`,
-    `Reward notices appear in Messages → Promotions and Credit balance.`
-  ] : [];
+    `When a new friend signs up with your link, your gift-game coins grow.`,
+    `You cannot use your own code. Admin may disable invites for fake accounts.`,
+    `Coins pick free products in the gift game, sent with your next order after admin approval.`
+  ];
 
   return (
     <div className="mp-modal-root fixed inset-0 z-50 bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
@@ -106,20 +100,18 @@ export const ReferralModal: React.FC<Props> = ({ isOpen, onClose, currentUser, o
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0"><Gift className="w-6 h-6" /></div>
                 <div>
-                  <div className="font-black text-base sm:text-lg">{bn ? 'বন্ধু আনুন, দুজনেই কুপন পান' : 'Bring a friend, both get a coupon'}</div>
+                  <div className="font-black text-base sm:text-lg">{bn ? 'বন্ধু invite করুন, গিফট কয়েন বাড়ান' : 'Invite friends, grow gift coins'}</div>
                   <div className="text-xs text-orange-50">
-                    {settings?.enabled
-                      ? (bn ? `দুজনেই ${settings.rewardAmount}৳ ছাড়ের কুপন (কমপক্ষে ${settings.minOrder}৳ অর্ডারে)` : `Both get ${settings.rewardAmount}৳ off (min ${settings.minOrder}৳ order)`)
-                      : (bn ? 'অফার এখন বন্ধ আছে' : 'Offer is currently off')}
+                    {bn ? 'বন্ধু যোগ দিলে গিফট গেমে কয়েন বাড়বে' : 'Friend joins add gift-game coins'}
                   </div>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 text-center">
                 <div className="bg-white/15 rounded-xl py-2.5"><div className="text-xl font-black">{data.invitedCount}</div><div className="text-[11px]">{bn ? 'বন্ধু যোগ দিয়েছে' : 'Friends joined'}</div></div>
-                <div className="bg-white/15 rounded-xl py-2.5"><div className="text-xl font-black">৳{data.rewardsEarned}</div><div className="text-[11px]">{bn ? 'মোট কুপন পুরস্কার' : 'Total coupon rewards'}</div></div>
+                <div className="bg-white/15 rounded-xl py-2.5"><div className="text-xl font-black">🎁</div><div className="text-[11px]">{bn ? 'গিফট গেমে কয়েন' : 'Gift-game coins'}</div></div>
               </div>
               <div className="bg-white text-slate-900 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0"><div className="text-[10px] font-bold text-slate-500">{bn ? 'আপনার রেফারেল কোড' : 'Your referral code'}</div><div className="font-black text-lg tracking-wide">{code}</div></div>
+                <div className="min-w-0"><div className="text-[10px] font-bold text-slate-500">{bn ? 'আপনার invite কোড' : 'Your invite code'}</div><div className="font-black text-lg tracking-wide">{code}</div></div>
                 <button type="button" onClick={() => copy(code, 'code')} className="shrink-0 px-3 py-2 rounded-full bg-orange-50 text-[#fb7701] text-xs font-black flex items-center gap-1 cursor-pointer">
                   {copied === 'code' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied === 'code' ? (bn ? 'কপি হয়েছে' : 'Copied') : (bn ? 'কপি' : 'Copy')}
                 </button>
@@ -142,12 +134,12 @@ export const ReferralModal: React.FC<Props> = ({ isOpen, onClose, currentUser, o
               )}
             </div>
 
-            {!data.joined && settings?.enabled && (
+            {!data.joined && (
               <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 space-y-2.5 border border-slate-200 dark:border-slate-800">
                 <h2 className="text-sm font-black">{bn ? 'বন্ধুর কোড আছে? এখানে বসান' : "Have a friend's code? Enter it here"}</h2>
-                <p className="text-xs text-slate-500">{bn ? 'আগে থেকে অ্যাকাউন্ট থাকলেও একবার কোড বসিয়ে অফারে যোগ দেওয়া যাবে।' : 'Existing users can join the offer once by entering a code.'}</p>
+                <p className="text-xs text-slate-500">{bn ? 'আগে থেকে অ্যাকাউন্ট থাকলেও একবার কোড বসিয়ে যোগ দেওয়া যাবে।' : 'Existing users can join once by entering a code.'}</p>
                 <div className="flex gap-2">
-                  <input value={applyCode} onChange={(e) => setApplyCode(e.target.value.toUpperCase())} placeholder={bn ? 'রেফারেল কোড লিখুন' : 'Enter referral code'} className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-bold uppercase" />
+                  <input value={applyCode} onChange={(e) => setApplyCode(e.target.value.toUpperCase())} placeholder={bn ? 'invite কোড লিখুন' : 'Enter invite code'} className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm font-bold uppercase" />
                   <button type="button" disabled={applying || !applyCode.trim()} onClick={apply} className="px-4 py-2.5 rounded-xl bg-[#fb7701] disabled:opacity-50 text-white text-sm font-black cursor-pointer">{applying ? '…' : (bn ? 'যোগ দিন' : 'Join')}</button>
                 </div>
                 {applyMsg && <p className="text-xs font-bold">{applyMsg}</p>}
@@ -155,30 +147,9 @@ export const ReferralModal: React.FC<Props> = ({ isOpen, onClose, currentUser, o
             )}
             {data.joined && (
               <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl px-4 py-3 text-sm font-bold text-emerald-800 dark:text-emerald-200">
-                {bn ? '✅ আপনি রেফারেল অফারে যোগ দিয়েছেন।' : '✅ You have joined the referral offer.'}
+                {bn ? '✅ আপনি বন্ধুর invite দিয়ে যোগ দিয়েছেন।' : "✅ You joined with a friend's invite."}
               </div>
             )}
-
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 space-y-2.5 border border-slate-200 dark:border-slate-800">
-              <h2 className="text-sm font-black flex items-center gap-1.5"><Ticket className="w-4 h-4 text-[#fb7701]" />{bn ? 'আমার কুপন' : 'My coupons'}</h2>
-              {(data.coupons as PersonalCoupon[]).length === 0 ? (
-                <p className="text-xs text-slate-500">{bn ? 'এখনো কোনো personal কুপন নেই। বন্ধু যোগ দিলে এখানে আসবে।' : 'No personal coupons yet. They will appear here when a friend joins.'}</p>
-              ) : (data.coupons as PersonalCoupon[]).map((c) => {
-                const expired = new Date(c.expiresAt).getTime() < Date.now();
-                return (
-                  <button key={c.id} type="button" onClick={() => copy(c.code, c.id)} className="w-full text-left border border-dashed border-orange-300 dark:border-orange-800 bg-orange-50/60 dark:bg-slate-800 rounded-xl px-3 py-2.5 cursor-pointer">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-black">{c.code}</span>
-                      <span className="text-[11px] font-black text-[#fb7701]">{copied === c.id ? (bn ? '✓ কপি হয়েছে' : '✓ Copied') : (bn ? 'ট্যাপ করে কপি' : 'Tap to copy')}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      {bn ? `${c.amount}৳ ছাড় · কমপক্ষে ${c.minOrder}৳ অর্ডার · মেয়াদ ${new Date(c.expiresAt).toLocaleDateString('bn-BD')}` : `${c.amount}৳ off · min ${c.minOrder}৳ · expires ${new Date(c.expiresAt).toLocaleDateString()}`}
-                      {c.usedAt ? (bn ? ' · ব্যবহার হয়ে গেছে' : ' · Used') : expired ? (bn ? ' · মেয়াদ শেষ' : ' · Expired') : (bn ? ' · চালু আছে' : ' · Active')}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 space-y-2.5 border border-slate-200 dark:border-slate-800">
               <h2 className="text-sm font-black flex items-center gap-1.5"><Users className="w-4 h-4 text-[#fb7701]" />{bn ? 'Invite history' : 'Invite history'}</h2>
@@ -190,7 +161,7 @@ export const ReferralModal: React.FC<Props> = ({ isOpen, onClose, currentUser, o
                     <div className="text-sm font-bold truncate">{r.inviterUserId === currentUser.id ? r.inviteeName : r.inviterName}</div>
                     <div className="text-[11px] text-slate-500">{new Date(r.createdAt).toLocaleString(bn ? 'bn-BD' : 'en-GB')} · {r.source === 'signup' ? (bn ? 'নতুন signup' : 'New signup') : (bn ? 'আগের user' : 'Existing user')}</div>
                   </div>
-                  <span className="text-sm font-black text-emerald-600 shrink-0">+৳{r.rewardAmount}</span>
+                  
                 </div>
               ))}
             </div>

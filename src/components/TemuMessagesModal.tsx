@@ -25,7 +25,6 @@ import { SupportedLanguage, formatMoney, resolveBaseLang, t } from '../utils/i18
 import { toBengaliNumber } from '../utils/bengali';
 import { ProductGridCard } from './ProductGridCard';
 import { claimPromoCredit } from '../utils/realtimeClient';
-import { PUBLIC_COUPONS } from '../utils/checkout';
 const PromotionsHub = React.lazy(() => import('./PromotionsHub').then(m => ({ default: m.PromotionsHub })));
 
 export type MessagesSubSection = 'inbox' | 'promotions' | 'orders' | 'wallet';
@@ -313,7 +312,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
                       <span>{isBn ? 'প্রমোশন ও ডিসকাউন্ট' : isAr ? 'العروض والتخفيضات' : 'Promotions'}</span>
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
-                      {latestNotif('promotions') ? (isBn ? latestNotif('promotions')!.titleBn : latestNotif('promotions')!.titleEn) : (isBn ? 'কুপন: WELCOME10 • MEGA100 • FREESHIP' : 'Coupons: WELCOME10 • MEGA100 • FREESHIP')}</div>
+                      {latestNotif('promotions') ? (isBn ? latestNotif('promotions')!.titleBn : latestNotif('promotions')!.titleEn) : (isBn ? '🎁 গিফট গেম ও ফ্রি পণ্যের অফার' : '🎁 Gift game & free-product offers')}</div>
                   </div>
                 </div>
 

@@ -62,7 +62,7 @@ export interface ParsedDeepLink {
   productId?: string;
   category?: string;
   offers?: boolean;
-  tab?: 'orders' | 'cart';
+  tab?: 'orders' | 'cart' | 'checkout';
   install?: boolean;
   shouldCleanUrl: boolean;
 }
@@ -83,7 +83,7 @@ export function parseDeepLinkFromLocation(pathname: string, search: string): Par
   let productId: string | undefined;
   let category: string | undefined;
   let offers = false;
-  let tab: 'orders' | 'cart' | undefined;
+  let tab: 'orders' | 'cart' | 'checkout' | undefined;
   let install = false;
 
   // Clean path format: /p/<productId>
@@ -105,6 +105,8 @@ export function parseDeepLinkFromLocation(pathname: string, search: string): Par
     tab = 'orders';
   } else if (cleanPath === '/cart') {
     tab = 'cart';
+  } else if (cleanPath === '/checkout') {
+    tab = 'checkout';
   } else if (cleanPath === '/install') {
     install = true;
   }
@@ -127,7 +129,7 @@ export function parseDeepLinkFromLocation(pathname: string, search: string): Par
   // query links and app-only paths are normalised.
   const shouldCleanUrl =
     Boolean(qProduct || qTab || params.get('direct_install') || params.get('install')) ||
-    cleanPath === '/orders' || cleanPath === '/cart' || cleanPath === '/install';
+    cleanPath === '/orders' || cleanPath === '/install';
 
   return { productId, category, offers, tab, install, shouldCleanUrl };
 }

@@ -11,6 +11,7 @@ interface ProductReviewsModalProps {
   onClose: () => void;
   currentUser: User | null;
   onReviewAdded?: () => void;
+  onRequireLogin?: () => void;
   language?: SupportedLanguage;
 }
 
@@ -20,6 +21,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
   onClose,
   currentUser,
   onReviewAdded,
+  onRequireLogin,
   language = 'en'
 }) => {
   const [reviews, setReviews] = useState<Review[]>(() => getProductReviews(product.id));
@@ -49,11 +51,12 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
 
   const handleSubmitReview = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) { onRequireLogin?.(); return; }
     if (!comment.trim()) return;
 
     setIsSubmitting(true);
 
-    const nameToUse = reviewerName.trim() || currentUser?.name || 'সম্মানিত ক্রেতা';
+    const nameToUse = currentUser?.name || reviewerName.trim() || 'ক্রেতা';
     const newRev = addProductReview(
       product.id,
       nameToUse,
@@ -150,7 +153,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
             <div className="text-xs text-slate-600 dark:text-slate-400 bg-white/80 dark:bg-slate-800/80 px-3 py-2 rounded-lg border border-amber-500/20 text-center sm:text-right">
               <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 justify-center sm:justify-end">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                ১০০% ভেরিফাইড ক্রেতার মতামত
+                লগইন করা ক্রেতাদের মতামত
               </span>
               <span>পণ্য যাচাই করে মতামত প্রকাশ করুন</span>
             </div>
@@ -170,6 +173,12 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
               </div>
             )}
 
+            {!currentUser ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">{language === 'bn' ? 'রিভিউ দিতে লগইন করুন' : 'Log in to write a review'}</span>
+                <button type="button" onClick={() => onRequireLogin?.()} className="px-4 py-2 rounded-full bg-[#fb7701] text-white text-xs font-black cursor-pointer shrink-0">{language === 'bn' ? 'লগইন' : 'Log in'}</button>
+              </div>
+            ) : (
             <form onSubmit={handleSubmitReview} className="space-y-3.5">
               {/* Star Rating Selector */}
               <div>
@@ -248,6 +257,7 @@ export const ProductReviewsModal: React.FC<ProductReviewsModalProps> = ({
                 </button>
               </div>
             </form>
+            )}
           </div>
 
           {/* Reviews List */}

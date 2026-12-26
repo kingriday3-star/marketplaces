@@ -40,4 +40,5 @@ if (typeof document !== 'undefined') {
   });
   syncModalScrollLock();
 }
+document.getElementById('mp-loading')?.remove();
 createRoot(document.getElementById('root')!).render(<App />);

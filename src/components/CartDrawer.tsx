@@ -15,6 +15,7 @@ import {
   calculateDeliveryCharge,
   evaluateCoupon,
   PUBLIC_COUPONS,
+  COUPONS_ENABLED,
   FREE_SHIPPING_THRESHOLD,
   getCartItemKey,
   isValidBangladeshPhone,
@@ -111,6 +112,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setFormError('');
     }
   }, [isOpen, startInCheckout]);
+
+  // Keep URL + title in sync with cart vs checkout step.
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const path = isCheckingOut ? '/checkout' : '/cart';
+    if (window.location.pathname !== path) window.history.replaceState(window.history.state, '', path);
+    document.title = isCheckingOut
+      ? (language.split('-')[0] === 'bn' ? 'চেকআউট — Market places' : 'Checkout — Market places')
+      : (language.split('-')[0] === 'bn' ? 'কার্ট — Market places' : 'Cart — Market places');
+  }, [isOpen, isCheckingOut, language]);
 
   useEffect(() => {
     if (currentUser?.name && !customerName) {
@@ -409,7 +420,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </button>
             <ShoppingBag className="w-5 h-5 text-[#fb7701] shrink-0" />
             <h3 className="font-bold text-base text-slate-900 dark:text-white">
-              {t('shoppingCart', language)} ({toBengaliNumber(activeCartItems.length, language)})
+              {t('shoppingCart', language)} ({toBengaliNumber(activeCartItems.reduce((s,i)=>s+i.quantity,0), language)})
             </h3>
           </div>
           <button
@@ -684,6 +695,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
 
               {/* Promo Coupon Section */}
+              {COUPONS_ENABLED && (<>
+
               <div className="p-3 bg-orange-50/70 dark:bg-slate-800/70 rounded-xl border border-orange-200/80 dark:border-slate-700 space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span className="flex items-center gap-1.5">
@@ -744,6 +757,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 )}
               </div>
 
+              
+              </>)}
               {/* GPS Auto location */}
               <button
                 type="button"

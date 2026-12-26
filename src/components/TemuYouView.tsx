@@ -59,7 +59,7 @@ interface TemuYouViewProps {
   wishlistIds?: string[];
   onToggleWishlist?: (product: Product) => void;
   onOpenWishlist?: () => void;
-  onSelectPromoDeal?: (filterTab: 'deals' | 'best-selling' | '5-star') => void;
+  onSelectPromoDeal?: (filterTab: 'deals') => void;
   language?: SupportedLanguage;
 }
 
@@ -170,12 +170,12 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
     const G = bn ? {
       heading: 'সেরা অভিজ্ঞতার জন্য সাইন ইন করুন', cod: 'ক্যাশ অন ডেলিভারি', codSub: 'পণ্য হাতে পেয়ে টাকা দিন',
       refund: 'সহজ রিফান্ড', refundSub: 'দামের ৩০% কম ফেরত, নিয়ম অনুযায়ী', signIn: 'সাইন ইন / রেজিস্টার',
-      orders: 'আপনার অর্ডার', messages: 'মেসেজ', coupons: 'কুপন ও অফার', credit: 'ক্রেডিট ব্যালেন্স',
+      orders: 'আপনার অর্ডার', messages: 'মেসেজ', coupons: 'অফার', credit: 'ক্রেডিট ব্যালেন্স',
       settings: 'সেটিংস', support: 'সাপোর্ট', reviews: 'রিভিউ', history: 'হিস্ট্রি', addresses: 'ঠিকানা', following: 'ফলোয়িং'
     } : {
       heading: 'Sign in for the best experience', cod: 'Cash on delivery', codSub: 'Pay when your parcel arrives',
       refund: 'Easy refund', refundSub: 'Price minus 30% back, by policy', signIn: 'Sign in / Register',
-      orders: 'Your orders', messages: 'Messages', coupons: 'Coupons & offers', credit: 'Credit balance',
+      orders: 'Your orders', messages: 'Messages', coupons: 'Offers', credit: 'Credit balance',
       settings: 'Settings', support: 'Support', reviews: 'Reviews', history: 'History', addresses: 'Addresses', following: 'Following'
     };
     const rows = [
@@ -196,7 +196,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
       { icon: Star, label: G.reviews, action: onOpenLogin }
     ];
     return (
-      <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-24 text-slate-900 dark:text-slate-100">
+      <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-36 text-slate-900 dark:text-slate-100">
         <div className="bg-white dark:bg-slate-900 px-4 pt-5 pb-5 border-b border-slate-200 dark:border-slate-800">
           <BrandLockup size="md" className="mb-3" />
           <div className="flex flex-col items-start gap-2">
@@ -222,7 +222,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
               <div className="text-[11px] text-slate-500 font-semibold mt-0.5">{G.credit}</div>
             </button>
             <button type="button" onClick={() => onOpenPromotions?.()} className="py-1 cursor-pointer">
-              <div className="text-sm font-black">{toBengaliNumber(PUBLIC_COUPONS.length, language)}</div>
+              <div className="text-sm font-black">🎁</div>
               <div className="text-[11px] text-slate-500 font-semibold mt-0.5">{G.coupons}</div>
             </button>
           </div>
@@ -258,7 +258,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-24 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen bg-[#f7f7f7] dark:bg-slate-950 pb-36 text-slate-900 dark:text-slate-100">
       
       {/* 1. Header Profile Info */}
       <div className="bg-white dark:bg-slate-900 px-4 pt-4 pb-3 border-b border-slate-200 dark:border-slate-800">
@@ -387,10 +387,10 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
             className="hover:bg-slate-50 dark:hover:bg-slate-800/60 py-1 rounded-r-xl transition-colors cursor-pointer"
           >
             <div className="text-sm font-black text-slate-900 dark:text-white">
-              {toBengaliNumber(PUBLIC_COUPONS.length + personalCouponCount, language)}
+              🎁
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-              {baseLang === 'bn' ? 'কুপন ও অফার' : baseLang === 'ar' ? 'القسائم والعروض' : 'Coupons & offers'}
+              {baseLang === 'bn' ? 'অফার' : baseLang === 'ar' ? 'العروض' : 'Offers'}
             </div>
           </button>
         </div>
@@ -650,7 +650,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
         <button
           type="button"
-          onClick={() => onSelectPromoDeal?.('best-selling')}
+          onClick={() => onSelectPromoDeal?.('deals')}
           className="w-64 shrink-0 bg-gradient-to-r from-orange-500 to-amber-500 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between text-left cursor-pointer hover:brightness-105 transition-all"
         >
           <div>
@@ -665,7 +665,7 @@ export const TemuYouView: React.FC<TemuYouViewProps> = ({
 
         <button
           type="button"
-          onClick={() => onSelectPromoDeal?.('5-star')}
+          onClick={() => onSelectPromoDeal?.('deals')}
           className="w-56 shrink-0 bg-gradient-to-r from-rose-500 to-purple-600 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between text-left cursor-pointer hover:brightness-105 transition-all"
         >
           <div>

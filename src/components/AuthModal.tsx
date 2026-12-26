@@ -127,6 +127,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setNewPassword('');
       setConfirmNewPassword('');
       setReferralCodeInput((prev) => prev || getSavedRefCode());
+      fetchResetOptions().then((o) => setSmsConfigured(o.smsConfigured)).catch(() => setSmsConfigured(false));
     }
   }, [isOpen, initialMode, initialMethod]);
 
@@ -454,7 +455,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/75 sm:backdrop-blur-xs overflow-y-auto">
+    <div className="mp-modal-root fixed inset-0 z-[100020] flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/75 sm:backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full min-h-[100dvh] sm:min-h-0 sm:max-w-md bg-white dark:bg-slate-900 rounded-none sm:rounded-3xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-6 animate-in fade-in duration-200">
         
         {/* Header with Back button */}
@@ -565,7 +566,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={() => {
               setMode('login');
+              setLoginMethod('gmail');
               setRegisterStep('form');
+              setForgotStep('request');
               setError('');
               setSuccessMsg('');
             }}
@@ -581,7 +584,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={() => {
               setMode('register');
+              setLoginMethod('gmail');
               setRegisterStep('form');
+              setForgotStep('request');
               setError('');
               setSuccessMsg('');
             }}
@@ -841,9 +846,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
             <button type="submit" disabled={loading || (loginMethod === 'phone' && smsConfigured === false)}
-              className="w-full py-3 px-4 bg-gradient-to-r from-[#fb7701] to-[#ff5000] hover:brightness-105 active:scale-[0.99] text-white text-sm font-black rounded-xl shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer">
+              className="w-full py-3 px-4 bg-gradient-to-r from-[#fb7701] to-[#ff5000] hover:brightness-105 active:scale-[0.99] text-white text-sm font-black rounded-xl shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:grayscale disabled:cursor-not-allowed disabled:shadow-none cursor-pointer">
               <KeyRound className="w-4 h-4" />
-              <span>{loading ? t('sendingOtpBtn', language) : loginMethod === 'gmail'
+              <span>{loading ? t('sendingOtpBtn', language) : loginMethod === 'phone' && smsConfigured === false ? (baseLang === 'bn' ? 'SMS সেট করা হয়নি — Gmail ব্যবহার করুন' : 'SMS not set up — use Gmail') : loginMethod === 'gmail'
                 ? (baseLang === 'bn' ? 'Gmail-এ code পাঠান' : 'Send code to Gmail')
                 : (baseLang === 'bn' ? 'SMS-এ code পাঠান' : 'Send code by SMS')}</span>
               <ArrowRight className="w-4 h-4" />
@@ -992,6 +997,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             ) : (
               <div className="space-y-3">
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs rounded-xl font-semibold">
+                  {baseLang === 'bn'
+                    ? 'মোবাইল নম্বরে অ্যাকাউন্ট হবে, কিন্তু SMS এখনো সেট করা হয়নি — তাই ৬-ডিজিট কোড আপনার Gmail-এ যাবে। কোড বাধ্যতামূলক।'
+                    : 'Your account will use your mobile number, but SMS is not set up yet — the mandatory 6-digit code will go to your Gmail.'}
+                </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-emerald-600" />
@@ -1052,7 +1062,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className="w-full px-3.5 py-2.5 text-base sm:text-sm font-bold uppercase text-slate-900 bg-white placeholder:text-slate-400 border-2 border-slate-300 rounded-xl focus:outline-none focus:border-[#fb7701] shadow-xs"
               />
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                {baseLang === 'bn' ? 'কোড দিলে signup-এর পর দুজনেই ছাড়ের কুপন পাবেন।' : 'With a code, you both get a discount coupon after signup.'}
+                {baseLang === 'bn' ? 'কোড দিলে বন্ধুর গিফট গেমে কয়েন বাড়বে।' : "With a code, your friend's gift-game coins grow."}
               </p>
             </div>
 
