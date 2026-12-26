@@ -33,7 +33,8 @@ import {
   Users,
   AlertTriangle,
   TrendingDown,
-  LayoutDashboard
+  LayoutDashboard,
+  Menu
 } from 'lucide-react';
 import {
   isAuthorizedAdminEmail,
@@ -107,6 +108,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history' | 'damage'>(initialTab as any);
   const [navKey, setNavKey] = useState('ড্যাশবোর্ড');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const language = useSavedLanguage();
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered' | 'cancelled'>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -408,48 +410,67 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     <div data-no-translate className="mp-modal-root mp-admin-dark fixed inset-0 z-50 flex items-center justify-center p-0 bg-[#0b0b12] overflow-hidden text-slate-100">
       <div className="relative w-full h-[100dvh] max-w-[1440px] bg-[#0b0b12] overflow-hidden flex animate-in fade-in duration-200">
         
-        <div className="flex flex-row flex-1 min-h-0 w-full">
-        {/* Left sidebar — always visible, narrow on phone */}
-        <aside className="w-[84px] sm:w-60 shrink-0 bg-[#0e0e17] border-r border-white/10 flex flex-col min-h-0">
-          <div className="px-2 sm:px-5 pt-4 pb-3 flex flex-col sm:flex-row items-center gap-2">
-            <span className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 to-blue-500 flex items-center justify-center shrink-0"><ShieldCheck className="w-5 h-5 text-white" /></span>
-            <div className="text-center sm:text-left min-w-0">
-              <div className="text-[11px] sm:text-sm font-black leading-tight truncate">Market places</div>
-              <div className="text-[9px] sm:text-[10px] tracking-[0.18em] text-slate-400 font-bold">এডমিন প্যানেল</div>
+        <div className="relative flex flex-row flex-1 min-h-0 w-full">
+        {/* Mobile drawer backdrop */}
+        {sidebarOpen && <button aria-label="মেনু বন্ধ করুন" onClick={()=>setSidebarOpen(false)} className="lg:hidden absolute inset-0 z-30 bg-black/60 cursor-pointer" />}
+        {/* Sidebar like reference: small icon left, label right; drawer on phone, fixed wide on desktop */}
+        <aside className={`absolute lg:static inset-y-0 left-0 z-40 w-[264px] shrink-0 bg-[#0e0e17] border-r border-white/10 flex flex-col min-h-0 transition-transform duration-200 ${sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'} lg:translate-x-0`}>
+          <div className="px-4 pt-4 pb-3 flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-blue-500 flex items-center justify-center shrink-0"><ShieldCheck className="w-4 h-4 text-white" /></span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-black leading-tight truncate">Market places</div>
+              <div className="text-[9px] tracking-[0.22em] text-slate-500 font-bold">এডমিন প্যানেল</div>
             </div>
+            <button onClick={()=>setSidebarOpen(false)} aria-label="মেনু বন্ধ করুন" className="lg:hidden w-7 h-7 rounded-full bg-white/5 text-slate-300 flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
           </div>
-          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 sm:px-3 pb-3 space-y-1 scrollbar-none">
+          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 scrollbar-none">
             {([
-              ['analytics','ড্যাশবোর্ড',LayoutDashboard,0],
-              ['products','প্রোডাক্ট',Package,products.length],
-              ['orders','পেন্ডিং',Clock,orders.filter(o=>o.status==='pending').length],
-              ['orders','ডেলিভারি',Truck,orders.filter(o=>o.status==='confirmed'||o.status==='delivered').length],
-              ['refunds','রিফান্ড',RefreshCw,pendingRefundCount],
-              ['agents','এজেন্ট',Users,pendingAgentCount],
-              ['damage','ড্যামেজ রিপোর্ট',AlertTriangle,0],
-              ['products','প্রোডাক্ট এডিট',Edit3,0],
-              ['analytics','মার্কেট/ডাউন',TrendingDown,0],
-              ['approvals','পণ্য অনুমোদন',CheckCircle,pendingProductCount],
-              ['history','কাস্টমার হিস্ট্রি',FileSpreadsheet,0],
-            ] as const).map(([tab,label,Icon,count],i)=>(
-              <button key={label} onClick={()=>{setActiveTab(tab as any); setNavKey(label);}}
-                className={`w-full px-1 sm:px-3 py-2.5 rounded-xl text-[10px] sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2.5 cursor-pointer relative ${navKey===label ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
-                <Icon className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
-                <span className="leading-tight text-center sm:text-left break-words">{label}</span>
-                {count>0 && <span className="absolute top-1 right-1 sm:static sm:ml-auto min-w-5 h-5 px-1 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center">{toBengaliNumber(count)}</span>}
-              </button>
+              ['সাধারণ', [['analytics','ড্যাশবোর্ড',LayoutDashboard,0]]],
+              ['দোকান', [
+                ['products','প্রোডাক্ট',Package,products.length],
+                ['orders','পেন্ডিং',Clock,orders.filter(o=>o.status==='pending').length],
+                ['orders','ডেলিভারি',Truck,orders.filter(o=>o.status==='confirmed'||o.status==='delivered').length],
+                ['refunds','রিফান্ড',RefreshCw,pendingRefundCount],
+                ['agents','এজেন্ট',Users,pendingAgentCount],
+                ['damage','ড্যামেজ রিপোর্ট',AlertTriangle,0],
+                ['products','প্রোডাক্ট এডিট',Edit3,0],
+                ['analytics','মার্কেট/ডাউন',TrendingDown,0],
+              ]],
+              ['অন্যান্য', [
+                ['approvals','পণ্য অনুমোদন',CheckCircle,pendingProductCount],
+                ['history','কাস্টমার হিস্ট্রি',FileSpreadsheet,0],
+              ]],
+            ] as const).map(([group,items])=>(
+              <div key={group} className="mt-4 first:mt-1">
+                <div className="px-2 pb-1.5 text-[10px] font-bold tracking-[0.18em] text-slate-500">{group}</div>
+                <div className="space-y-0.5">
+                {items.map(([tab,label,Icon,count])=>(
+                  <button key={label} onClick={()=>{setActiveTab(tab as any); setNavKey(label); setSidebarOpen(false);}}
+                    className={`relative w-full pl-3 pr-2.5 py-2 rounded-lg text-[13px] font-semibold flex items-center gap-2.5 cursor-pointer ${navKey===label ? 'bg-white/10 text-violet-300' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
+                    {navKey===label && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-violet-500" />}
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="flex-1 text-left truncate">{label}</span>
+                    {count>0 && <span className="min-w-5 h-5 px-1 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center">{toBengaliNumber(count)}</span>}
+                  </button>
+                ))}
+                </div>
+              </div>
             ))}
           </nav>
-          <div className="p-2 sm:p-3 border-t border-white/10">
-            <button onClick={onClose} className="w-full px-1 sm:px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 text-[10px] sm:text-xs font-bold flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 cursor-pointer">
-              <ArrowLeft className="w-4 h-4" /><span>ফিরে যান</span>
-            </button>
+          <div className="p-3 border-t border-white/10 flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 text-white text-xs font-black flex items-center justify-center shrink-0">এ</span>
+            <div className="flex-1 min-w-0">
+              <div className="text-xs font-bold truncate">এডমিন</div>
+              <div className="text-[10px] text-slate-500">ভেরিফাইড ওনার</div>
+            </div>
+            <button onClick={onClose} aria-label="ফিরে যান" title="ফিরে যান" className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center cursor-pointer"><ArrowLeft className="w-4 h-4" /></button>
           </div>
         </aside>
 
         <div className="flex-1 min-w-0 flex flex-col min-h-0 bg-[#0b0b12]">
           {/* Top bar */}
           <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-6 py-3 border-b border-white/5">
+            <button onClick={()=>setSidebarOpen(true)} aria-label="মেনু খুলুন" className="lg:hidden shrink-0 w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer"><Menu className="w-5 h-5" /></button>
             <label className="flex-1 min-w-0 max-w-md flex items-center gap-2 bg-[#151522] border border-white/10 rounded-full px-3.5 py-2">
               <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <input value={productSearch} onChange={e=>{setProductSearch(e.target.value); if(e.target.value) setActiveTab('products');}} placeholder="প্রোডাক্ট খুঁজুন…" className="w-full min-w-0 bg-transparent outline-none text-sm text-white placeholder:text-slate-500" />
@@ -465,11 +486,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           {activeTab === 'analytics' && (
             <>
             {/* Admin-only: email OTP setup note (customers never see this) */}
-            <div className={`p-4 rounded-2xl border text-xs space-y-1.5 ${emailOtpStatus?.emailConfigured ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'}`}>
-              <h5 className="font-black flex items-center gap-1.5">
-                <Mail className="w-4 h-4" />
-                <span>সাইন-আপ OTP ইমেইল {emailOtpStatus ? (emailOtpStatus.emailConfigured ? '— চালু আছে ✅' : '— এখনো সেট করা হয়নি ⚠️') : '— check হচ্ছে…'}</span>
-              </h5>
+            <details className="rounded-2xl border border-white/10 bg-[#14141f] text-xs text-slate-300">
+              <summary className="px-4 py-2.5 font-bold flex items-center gap-1.5 cursor-pointer list-none">
+                <Mail className="w-4 h-4 text-violet-300" />
+                <span>সাইন-আপ OTP ইমেইল {emailOtpStatus ? (emailOtpStatus.emailConfigured ? '— চালু আছে' : '— এখনো সেট করা হয়নি') : '— check হচ্ছে…'}</span>
+                <span className="ml-auto text-slate-500">বিস্তারিত</span>
+              </summary>
+              <div className="px-4 pb-4 space-y-1.5">
               {emailOtpStatus && (
                 <p className="leading-relaxed">
                   {emailOtpStatus.emailConfigured
@@ -506,7 +529,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <br />তারপর Save, rebuild, and deploy। Key কারো সাথে chat-এ share করবেন না — নিজে Render-এ বসান।</>}
                 </p>
               )}
-            </div>
+              </div>
+            </details>
             <AdminAnalyticsDashboard
               orders={orders}
               products={products}
@@ -1142,18 +1166,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           {/* TAB 5: Pending Agent Product Approvals */}
           {activeTab === 'approvals' && (
             <div className="space-y-3">
-              <div className="p-3.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl text-xs text-amber-900 dark:text-amber-200">
-                <h5 className="font-bold flex items-center gap-1.5 mb-1">
-                  <CheckCircle className="w-4 h-4" />
-                  <span>এজেন্টদের পণ্যের মান যাচাই ও লাইভ অনুমোদন:</span>
-                </h5>
-                <p className="text-[11px] leading-relaxed">
-                  এজেন্টরা যেসব নতুন প্রোডাক্ট সাবমিট করবে, সেগুলো সরাসরি মার্কেটে যাবে না। আপনি যাচাই করে "মার্কেটপ্লেসে লাইভ করুন" চাপলেই কেবল সাধারণ ক্রেতারা সেটি কিনতে পারবে।
-                </p>
-              </div>
+              <p className="px-1 text-[11px] leading-relaxed text-slate-400 flex items-start gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-violet-300" />
+                <span>এজেন্টের নতুন প্রোডাক্ট যাচাই করে লাইভ করলেই কাস্টমার কিনতে পারবে।</span>
+              </p>
 
               {pendingProductCount === 0 ? (
-                <div className="p-12 text-center text-xs text-slate-500 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+                <div className="p-10 text-center text-xs text-slate-400 bg-[#14141f] rounded-3xl border border-dashed border-white/15">
                   <CheckCircle className="w-10 h-10 text-emerald-400 mx-auto mb-2" />
                   <span>কোনো পণ্য অনুমোদনের অপেক্ষায় নেই। সকল পণ্য লাইভ আছে!</span>
                 </div>
@@ -1418,19 +1437,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
         </div>
 
-        {/* Footer */}
-        <div className="px-3 sm:px-6 py-3 bg-[#0e0e17] border-t border-white/10 flex items-center justify-between gap-3">
-          <span className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">
-            Market places · ভেরিফাইড ওনার
-          </span>
-          <button
-            onClick={onClose}
-            className="px-6 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>ঠিক আছে</span>
-          </button>
-        </div>
         </div>
         </div>
       </div>
