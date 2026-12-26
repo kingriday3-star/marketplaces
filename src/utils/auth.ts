@@ -230,12 +230,13 @@ export async function registerWithOtpServer(
 password: string,
   channel: 'gmail' | 'phone',
   verificationToken: string,
+  extra?: { email?: string; phone?: string },
 ): Promise<{ user?: User; error?: string }> {
   try {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, identifier, password, channel, verificationToken })
+      body: JSON.stringify({ name, identifier, password, channel, verificationToken, email: extra?.email, phone: extra?.phone })
     });
     const data = await res.json();
     if (!res.ok || !data.user) {

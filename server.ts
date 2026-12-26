@@ -817,7 +817,7 @@ function broadcastSSE(eventName: string, payload: unknown) {
   }
 }
 
-type EmailProvider = 'brevo' | 'resend' | 'gmail_smtp' | 'smtp' | 'none';
+type EmailProvider = 'apps_script' | 'mailjet' | 'brevo' | 'resend' | 'gmail_smtp' | 'smtp' | 'none';
 
 // Last OTP email attempt (admin-only diagnostics; never contains secrets/codes).
 let lastOtpEmailSend: {
@@ -854,8 +854,16 @@ function getEmailGatewayStatus(): {
   configured: boolean;
   provider: EmailProvider;
 } {
-  // HTTPS API providers first: Render free web services block outbound
-  // SMTP ports 25/465/587, so Gmail SMTP cannot work there; HTTPS (443) can.
+  // HTTPS providers first: Render free blocks outbound SMTP ports
+  // 25/465/587, so Gmail SMTP cannot work there; HTTPS (443) can.
+  // 1) Owner's own Gmail via Google Apps Script webhook (free, no domain).
+  if (cleanEnv('OTP_EMAIL_WEBHOOK_URL')) {
+    return { configured: true, provider: 'apps_script' };
+  }
+  // 2) Mailjet (free tier, single sender-email verification, no domain).
+  if (cleanEnv('MAILJET_API_KEY') && cleanEnv('MAILJET_SECRET_KEY') && cleanEnv('MAILJET_SENDER_EMAIL')) {
+    return { configured: true, provider: 'mailjet' };
+  }
   if (cleanEnv('BREVO_API_KEY')) {
     return { configured: true, provider: 'brevo' };
   }
@@ -1059,7 +1067,7 @@ async function dispatchExternalOtp(
   const emailTarget =
     channel === 'gmail'
       ? rawTarget.trim()
-      : purpose !== 'reset' && fallbackEmail && isEmailAddress(fallbackEmail)
+      : fallbackEmail && isEmailAddress(fallbackEmail)
       ? fallbackEmail.trim()
       : '';
 
@@ -1076,6 +1084,79 @@ async function dispatchExternalOtp(
     const recordSend = (provider: EmailProvider, ok: boolean, errorCategory?: string, senderEmail?: string) => {
       lastOtpEmailSend = { at: new Date().toISOString(), provider, ok, ...(errorCategory ? { errorCategory } : {}), ...(senderEmail ? { senderEmail } : {}) };
     };
+
+    // 0a. Owner's own Gmail via Google Apps Script webhook (PRIMARY, free,
+    //     no domain needed; Brevo rejects onrender.com sending domains).
+    //     Env: OTP_EMAIL_WEBHOOK_URL (Apps Script /exec URL) +
+    //     OTP_EMAIL_WEBHOOK_SECRET (same secret inside the script).
+    //     Setup file: docs/otp-email-apps-script.gs
+    const webhookUrl = cleanEnv('OTP_EMAIL_WEBHOOK_URL');
+    if (webhookUrl) {
+      anyEmailProviderTried = true;
+      try {
+        if (!/^https:\/\//i.test(webhookUrl) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(webhookUrl)) throw new Error('webhook url must be https');
+        const secret = cleanEnv('OTP_EMAIL_WEBHOOK_SECRET');
+        const res = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(secret ? { 'x-otp-secret': secret } : {}) },
+          body: JSON.stringify({ secret, to: emailTarget, subject, text, html, code }),
+          signal: AbortSignal.timeout(20000),
+          redirect: 'follow'
+        });
+        const bodyText = await res.text().catch(() => '');
+        let okFlag = res.ok;
+        try { const j = JSON.parse(bodyText); if (j && j.ok === false) okFlag = false; } catch { /* plain-text ok */ }
+        if (okFlag) {
+          recordSend('apps_script', true);
+          return { deliveryChannel: 'email_gateway', deliveredTo: emailTarget };
+        }
+        console.error('Apps Script OTP webhook rejected:', res.status, bodyText.slice(0, 200));
+        recordSend('apps_script', false, res.status === 401 || res.status === 403 ? 'auth_failed' : 'send_failed');
+      } catch (err) {
+        console.error('Apps Script OTP webhook error:', err instanceof Error ? err.message : err);
+        recordSend('apps_script', false, categorizeEmailError(err));
+      }
+      // Fall through to next provider.
+    }
+
+    // 0b. Mailjet HTTPS API (free tier; verify one sender email, no domain).
+    //     Env: MAILJET_API_KEY + MAILJET_SECRET_KEY + MAILJET_SENDER_EMAIL.
+    if (cleanEnv('MAILJET_API_KEY') && cleanEnv('MAILJET_SECRET_KEY') && cleanEnv('MAILJET_SENDER_EMAIL')) {
+      anyEmailProviderTried = true;
+      const senderEmail = cleanEnv('MAILJET_SENDER_EMAIL');
+      try {
+        const basic = Buffer.from(`${cleanEnv('MAILJET_API_KEY')}:${cleanEnv('MAILJET_SECRET_KEY')}`).toString('base64');
+        const res = await fetch('https://api.mailjet.com/v3.1/send', {
+          method: 'POST',
+          headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            Messages: [{
+              From: { Email: senderEmail, Name: 'Market places' },
+              To: [{ Email: emailTarget }],
+              Subject: subject,
+              TextPart: text,
+              HTMLPart: html
+            }]
+          }),
+          signal: AbortSignal.timeout(15000)
+        });
+        if (res.ok) {
+          recordSend('mailjet', true, undefined, senderEmail);
+          return { deliveryChannel: 'email_gateway', deliveredTo: emailTarget };
+        }
+        const errBody = await res.json().catch(() => ({})) as any;
+        const msg = JSON.stringify(errBody).toLowerCase();
+        console.error('Mailjet OTP delivery rejected:', res.status, msg.slice(0, 300));
+        recordSend('mailjet', false,
+          res.status === 401 || res.status === 403 ? 'auth_failed' :
+          msg.includes('sender') || msg.includes('not authorized') || msg.includes('mj-0004') ? 'sender_rejected' : 'send_failed',
+          senderEmail);
+      } catch (err) {
+        console.error('Mailjet OTP delivery error:', err instanceof Error ? err.message : err);
+        recordSend('mailjet', false, categorizeEmailError(err), senderEmail);
+      }
+      // Fall through to next provider.
+    }
 
     // 1. Brevo HTTPS API (free tier; works on Render free where SMTP is blocked).
     //    Sender must be a verified sender in Brevo (BREVO_SENDER_EMAIL or GMAIL_USER).
@@ -1231,6 +1312,11 @@ async function dispatchExternalOtp(
   }
 
   // 5. SMS gateway for mobile phone verification / password reset.
+  //    If the code was already tried by email (phone account + Gmail) and
+  //    no SMS gateway exists, report the email failure honestly.
+  if (channel === 'phone' && emailTarget && anyEmailProviderTried && !getSmsGatewayStatus().configured) {
+    return { deliveryChannel: 'failed', error: friendlyError };
+  }
   if (channel === 'phone') {
     const sms = await sendSmsOtp(rawTarget, code, purpose);
     if (sms.ok) return { deliveryChannel: 'sms_gateway', deliveredTo: maskTarget(rawTarget, 'phone') };
@@ -1246,7 +1332,7 @@ async function dispatchExternalOtp(
   if (emailTarget && anyEmailProviderTried) {
     return { deliveryChannel: 'failed', error: friendlyError };
   }
-  console.error('OTP delivery not configured: set BREVO_API_KEY (free HTTPS, works on Render free) or RESEND_API_KEY, or GMAIL_USER + GMAIL_APP_PASSWORD (SMTP, blocked on Render free) in Render Environment.');
+  console.error('OTP delivery not configured: set OTP_EMAIL_WEBHOOK_URL + OTP_EMAIL_WEBHOOK_SECRET (Apps Script, free, no domain) or MAILJET_* or BREVO_API_KEY in Render Environment.');
   lastOtpEmailSend = { at: new Date().toISOString(), provider: 'none', ok: false, errorCategory: 'not_configured' };
   return {
     deliveryChannel: 'not_configured',
@@ -1327,7 +1413,7 @@ function productJsonLd(pr: any) {
 function faqJsonLd() {
   const qa: Array<[string, string]> = [
     ['ডেলিভারি পেতে কত দিন লাগবে?', DELIVERY_TEXT],
-    ['পেমেন্ট কিভাবে করবো?', 'ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে দেখে তারপর টাকা দিন। বিকাশ/নগদেও পেমেন্ট করা যায়।'],
+    ['পেমেন্ট কিভাবে করবো?', 'ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে দেখে তারপর টাকা দিন।'],
     ['রিফান্ড কিভাবে পাবো?', REFUND_TEXT],
     ['কোন কোন এলাকায় ডেলিভারি হয়?', 'বাংলাদেশের সব ৬৪ জেলায় হোম ডেলিভারি হয়।']
   ];
@@ -1507,7 +1593,7 @@ async function startServer() {
   // SEO endpoints (dynamic sitemap from real approved products)
   app.get('/robots.txt', (_req: Request, res: Response) => {
     res.type('text/plain').setHeader('Cache-Control', 'public, max-age=86400');
-    res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /cart\nDisallow: /orders\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+    res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /cart\nDisallow: /checkout\nDisallow: /orders\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
   });
   app.get('/sitemap.xml', (_req: Request, res: Response) => {
     const urls = [
@@ -1665,6 +1751,15 @@ async function startServer() {
   };
 
   app.post('/api/orders', (req: Request, res: Response) => {
+    // Browsing is open to guests; ordering requires an account.
+    const orderUser = sessionDbUser(req);
+    if (!orderUser || orderUser.isDisabled) {
+      res.status(401).json({
+        error: 'অর্ডার করতে আগে লগইন বা সাইন আপ করুন। / Please log in or sign up to place an order.',
+        code: 'login_required'
+      });
+      return;
+    }
     if (rateLimited(`order:${clientIp(req)}`, 30, 60 * 60_000)) { tooMany(res); return; }
     const incoming = (req.body || {}) as Order;
     if (!incoming || !incoming.customerName?.trim() || !incoming.customerPhone?.trim() || !incoming.deliveryAddress?.trim()) {
@@ -2637,11 +2732,8 @@ async function startServer() {
     if (chosenChannel === 'gmail' && !isEmailAddress(rawId)) { res.status(400).json({ error: 'সঠিক Gmail দিন। / Enter a valid Gmail address.' }); return; }
     if (chosenChannel === 'phone' && normalizePhone(rawId).length < 11) { res.status(400).json({ error: 'সঠিক মোবাইল নম্বর দিন। / Enter a valid mobile number.' }); return; }
 
-    // Honest config state, same answer whether or not the account exists.
-    if (chosenChannel === 'phone' && !getSmsGatewayStatus().configured) {
-      res.status(503).json({ smsNotConfigured: true, error: 'SMS এখনো সেট করা হয়নি — Gmail দিয়ে code নিন। / SMS is not set up yet — please use Gmail for the code.' });
-      return;
-    }
+    // Phone reset without an SMS gateway: the code goes to the Gmail saved
+    // on the account (honest wording in UI; free SMS OTP is not possible).
     if (chosenChannel === 'gmail' && !getEmailGatewayStatus().configured) {
       res.status(503).json({ error: 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন' });
       return;
@@ -2662,6 +2754,12 @@ async function startServer() {
     const generic = { ok: true, channel: chosenChannel, maskedTarget: maskTarget(rawId, chosenChannel === 'gmail' ? 'email' : 'phone'), expiresInSeconds: 300 };
     const user = findUserForReset(rawId, chosenChannel);
     if (!user || user.isDisabled) { res.json(generic); return; }
+    const smsReady = getSmsGatewayStatus().configured;
+    const resetEmail = isEmailAddress(user.identifier) ? user.identifier : (user.email || '');
+    if (chosenChannel === 'phone' && !smsReady && !isEmailAddress(resetEmail)) {
+      res.status(503).json({ smsNotConfigured: true, error: 'SMS এখনো সেট করা হয়নি, আর এই অ্যাকাউন্টে Gmail সেভ নেই — Gmail দিয়ে code নিন। / SMS is not set up and no Gmail is saved on this account — please use Gmail.' });
+      return;
+    }
 
     const code = String(crypto.randomInt(100000, 999999));
     resetRecords.set(recordKey, {
@@ -2675,7 +2773,11 @@ async function startServer() {
     const target = chosenChannel === 'gmail'
       ? (isEmailAddress(user.identifier) ? user.identifier : (user.email || rawId))
       : (normalizePhone(user.identifier).length >= 11 && !isEmailAddress(user.identifier) ? user.identifier : (user.phone || rawId));
-    const dispatch = await dispatchExternalOtp(chosenChannel, target, code, undefined, 'reset');
+    const dispatch = await dispatchExternalOtp(
+      chosenChannel, target, code,
+      chosenChannel === 'phone' && !smsReady ? resetEmail : undefined,
+      'reset'
+    );
     if (dispatch.deliveryChannel === 'not_configured' || dispatch.deliveryChannel === 'failed') {
       resetRecords.delete(recordKey);
       res.status(dispatch.deliveryChannel === 'not_configured' ? 503 : 502).json({
@@ -2732,13 +2834,15 @@ async function startServer() {
   });
 
   app.post('/api/auth/register', (req: Request, res: Response) => {
-    const { name, identifier, password, channel, verificationToken, referralCode } = req.body as {
+    const { name, identifier, password, channel, verificationToken, referralCode, email, phone } = req.body as {
       name?: string;
       identifier?: string;
       password?: string;
       channel?: 'gmail' | 'phone';
       verificationToken?: string;
       referralCode?: string;
+      email?: string;
+      phone?: string;
     };
 
     if (!name || !name.trim() || !identifier || !password || password.length < 8) {
@@ -2768,6 +2872,18 @@ async function startServer() {
       res.status(409).json({ error: 'Account already exists. Please sign in.' });
       return;
     }
+    // Phone accounts keep the Gmail the code went to (for password reset);
+    // Gmail accounts may keep their mobile number (phone login later).
+    const extraEmail = type === 'phone' && email && isEmailAddress(email) ? email.trim().toLowerCase() : undefined;
+    const extraPhone = type === 'email' && phone && isValidBdPhone(phone) ? normalizePhone(phone) : undefined;
+    if (extraEmail && store.users.some((u) => u.identifier.toLowerCase() === extraEmail || (u.email || '').toLowerCase() === extraEmail)) {
+      res.status(409).json({ error: 'This Gmail already has an account. Please sign in.' });
+      return;
+    }
+    if (extraPhone && store.users.some((u) => normalizePhone(u.identifier) === extraPhone || (u.phone ? normalizePhone(u.phone) === extraPhone : false))) {
+      res.status(409).json({ error: 'This mobile number already has an account. Please sign in.' });
+      return;
+    }
 
     const isAdmin = cleanIdentifier.toLowerCase() === ADMIN_EMAIL;
     const newUser: StoredUser = {
@@ -2778,7 +2894,9 @@ async function startServer() {
       role: isAdmin ? 'admin' : 'customer',
       verified: true,
       createdAt: new Date().toISOString(),
-      passwordHash: hashPassword(password.trim())
+      passwordHash: hashPassword(password.trim()),
+      ...(extraEmail ? { email: extraEmail } : {}),
+      ...(extraPhone ? { phone: extraPhone } : {})
     };
 
     ensureReferralCode(newUser);
@@ -2884,12 +3002,14 @@ const guestRef=(store.guestReferrals||{})[refCode];
     const normalizedPhone = !isEmail ? normalizePhone(cleanId) : '';
 
     const found = store.users.find((u) => {
-      if (isEmail && u.type === 'email') return u.identifier.toLowerCase() === cleanId;
-      if (!isEmail && u.type === 'phone') {
-        const storedPhone = normalizePhone(u.identifier);
-        return storedPhone === normalizedPhone || storedPhone.endsWith(normalizedPhone) || normalizedPhone.endsWith(storedPhone);
+      if (isEmail) {
+        return u.identifier.toLowerCase() === cleanId || (u.email || '').toLowerCase() === cleanId;
       }
-      return u.identifier.toLowerCase() === cleanId;
+      const candidates = [u.identifier, u.phone || ''].filter((v) => v && !isEmailAddress(v));
+      return candidates.some((v) => {
+        const storedPhone = normalizePhone(v);
+        return storedPhone === normalizedPhone || storedPhone.endsWith(normalizedPhone) || normalizedPhone.endsWith(storedPhone);
+      });
     });
 
     if (!found) {
@@ -3269,6 +3389,14 @@ const guestRef=(store.guestReferrals||{})[refCode];
   });
 
   app.post('/api/refunds', (req: Request, res: Response) => {
+    const refundUser = sessionDbUser(req);
+    if (!refundUser || refundUser.isDisabled) {
+      res.status(401).json({
+        error: 'রিফান্ডের আবেদন করতে আগে লগইন বা সাইন আপ করুন। / Please log in or sign up to request a refund.',
+        code: 'login_required'
+      });
+      return;
+    }
     if (rateLimited(`refund:${clientIp(req)}`, 10, 60 * 60_000)) { tooMany(res); return; }
     const incoming = (req.body || {}) as Partial<RefundClaim>;
     if (!incoming.orderId?.trim()) {
@@ -3290,6 +3418,12 @@ const guestRef=(store.guestReferrals||{})[refCode];
       res.status(404).json({
         error: 'এই অর্ডার নম্বরটি পাওয়া যায়নি। অর্ডার নম্বর ঠিক করে আবার দিন (যেমন: ORD-123456)।'
       });
+      return;
+    }
+    const ownsOrder = isAdminUser(refundUser) || refundOrder.customerId === refundUser.id ||
+      [refundUser.identifier, refundUser.phone || ''].some((v) => v && normalizePhone(v).slice(-10) === normalizePhone(refundOrder.customerPhone).slice(-10));
+    if (!ownsOrder) {
+      res.status(403).json({ error: 'এই অর্ডারটি আপনার অ্যাকাউন্টের নয়। / This order does not belong to your account.' });
       return;
     }
     if (!isValidBdPhone(incoming.customerPhone) ||

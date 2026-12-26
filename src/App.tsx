@@ -396,6 +396,12 @@ export default function App() {
 
   // Guest tapped AI/support: after login/signup, return to the AI screen.
   const [pendingSupportAfterAuth, setPendingSupportAfterAuth] = useState(false);
+  // Guest tapped order/checkout: after login/signup, return to checkout.
+  const [pendingCheckoutAfterAuth, setPendingCheckoutAfterAuth] = useState<
+    | { kind: 'quick'; product: Product; variant?: { color: string; model: string }; quantity: number }
+    | { kind: 'cart'; items: CartItem[] }
+    | null
+  >(null);
   const authSucceededRef = useRef(false);
 
   const [isMessagesOpen, setIsMessagesOpen] = useState(false);
@@ -837,6 +843,11 @@ export default function App() {
     variant?: { color: string; model: string },
     quantity = 1
   ) => {
+    if (!currentUser) {
+      setPendingCheckoutAfterAuth({ kind: 'quick', product: prod, variant, quantity: Math.max(1, quantity) });
+      openAuth('login');
+      return;
+    }
     closeAllOverlays();
     setQuickOrderVariant(variant || null);
     setQuickOrderQuantity(Math.max(1, quantity));
@@ -871,7 +882,7 @@ export default function App() {
     pushModal('auth_modal');
   };
   const closeAuth = () => {
-    if (!authSucceededRef.current) setPendingSupportAfterAuth(false);
+    if (!authSucceededRef.current) { setPendingSupportAfterAuth(false); setPendingCheckoutAfterAuth(null); }
     authSucceededRef.current = false;
     popModal('auth_modal');
   };
@@ -901,6 +912,11 @@ export default function App() {
     pushModal('cart_drawer', undefined, '/cart');
   };
   const openCartWithSelection = (items: CartItem[], startInCheckout = true) => {
+    if (startInCheckout && !currentUser) {
+      setPendingCheckoutAfterAuth({ kind: 'cart', items });
+      openAuth('login');
+      return;
+    }
     closeAllOverlays();
     setCheckoutSelection({ items, startInCheckout });
     setIsCartOpen(true);
@@ -953,8 +969,13 @@ export default function App() {
     } else if (parsed.tab === 'checkout') {
       setActiveNavTab('cart');
       if (cartItems.length > 0) {
-        setCheckoutSelection({ items: cartItems, startInCheckout: true });
-        setIsCartOpen(true);
+        if (getCurrentUser()) {
+          setCheckoutSelection({ items: cartItems, startInCheckout: true });
+          setIsCartOpen(true);
+        } else {
+          setPendingCheckoutAfterAuth({ kind: 'cart', items: cartItems });
+          setAuthModalConfig({ isOpen: true, mode: 'login', method: 'gmail' });
+        }
       }
     }
 
@@ -999,6 +1020,17 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingSupportAfterAuth, currentUser, authModalConfig.isOpen]);
+
+  // Login/signup finished from order/checkout prompt: reopen checkout.
+  useEffect(() => {
+    if (pendingCheckoutAfterAuth && currentUser && !authModalConfig.isOpen) {
+      const pending = pendingCheckoutAfterAuth;
+      setPendingCheckoutAfterAuth(null);
+      if (pending.kind === 'quick') openQuickOrder(pending.product, pending.variant, pending.quantity);
+      else openCartWithSelection(pending.items, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingCheckoutAfterAuth, currentUser, authModalConfig.isOpen]);
 
   // Persistent Wallet, Refund Claims & AI Support Config State
   const [wallet, setWallet] = useState<WalletAccount | null>(null);
@@ -1251,6 +1283,10 @@ export default function App() {
   const handleOrderSuccess = async (
     newOrder: Order
   ): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) {
+      openAuth('login');
+      return { ok: false, error: language === 'bn' ? 'অর্ডার করতে আগে লগইন বা সাইন আপ করুন।' : 'Please log in or sign up to place an order.' };
+    }
     const res = await pushOrderToServer(newOrder);
     if (!res.ok) {
       return {
