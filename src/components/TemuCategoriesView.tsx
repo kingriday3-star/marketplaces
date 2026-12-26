@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
 import { Product } from '../types';
-import { Search, Check, ChevronRight, Gift, ShoppingBag } from 'lucide-react';
+import { Search, Check, ChevronRight, ShoppingBag } from 'lucide-react';
 import { SupportedLanguage, resolveBaseLang, t } from '../utils/i18n';
 
 interface TemuCategoriesViewProps {
   products: Product[];
   onSelectCategory: (category: string) => void;
   onOpenSearch: () => void;
-  onClaimFreeGift?: () => void;
-  onOpenPromotions?: () => void;
   language?: SupportedLanguage;
 }
 
@@ -390,12 +388,9 @@ const SUBCATEGORIES: Record<string, SubCategoryItem[]> = {
 export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
   onSelectCategory,
   onOpenSearch,
-  onClaimFreeGift,
-  onOpenPromotions,
   language = 'en'
 }) => {
   const [selectedSidebar, setSelectedSidebar] = useState('featured');
-  const [showGiftModal, setShowGiftModal] = useState(false);
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
   const baseLang = resolveBaseLang(language);
@@ -447,11 +442,6 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
         </div>
       </div>
 
-      <a href="/offers" onClick={(e) => { e.preventDefault(); onOpenPromotions?.(); }} className="block mx-3 mt-3 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99]">
-        <div className="font-black text-base">🎁 {isBn ? 'অফার ও পুরস্কার — সব দেখুন' : 'Offers & rewards — see all'}</div>
-        <div className="text-xs mt-1 opacity-95">{isBn ? '🪙 ১০০০ কয়েনে ৫০০৳ পর্যন্ত ফ্রি পণ্য · কেনাকাটা/invite/কার্ডে কয়েন · এডমিন অনুমোদনের পর পরের অর্ডারে' : '🪙 1,000 coins = up to ৳500 free products · Earn by shopping/invite/cards · With next order after admin approval'}</div>
-        <div className="mt-2 inline-block bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{isBn ? 'অফার খুলুন ›' : 'Open offers ›'}</div>
-      </a>
       {/* 2. Dual-Pane Categories Content (Sidebar Left, Grid Right) */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Vertical Category Nav (Scrollable) */}
@@ -526,50 +516,10 @@ export const TemuCategoriesView: React.FC<TemuCategoriesViewProps> = ({
             })}
           </div>
 
-          {/* Floating Gift Box */}
-          <button
-            type="button"
-            onClick={() => setShowGiftModal(true)}
-            className="fixed bottom-24 right-4 z-30 cursor-pointer group active:scale-95 transition-transform"
-            aria-label={isBn ? 'উপহার দেখুন' : 'View Special Gift'}
-          >
-            <div className="relative w-14 h-14 bg-gradient-to-tr from-amber-400 to-yellow-300 rounded-2xl shadow-xl flex items-center justify-center border-2 border-white text-orange-600">
-              <Gift className="w-8 h-8 drop-shadow" />
-              <span className="absolute -bottom-2 bg-yellow-400 text-amber-950 font-black text-[9px] px-2 py-0.5 rounded-full border border-yellow-200 shadow-xs uppercase">
-                {isBn ? 'উপহার' : isAr ? 'افتحها' : 'Open it'}
-              </span>
-            </div>
-          </button>
         </main>
       </div>
 
-      {/* Gift Modal */}
-      {showGiftModal && (
-        <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onClick={() => setShowGiftModal(false)}>
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl border border-amber-300 animate-in zoom-in-95 relative" onClick={(e) => e.stopPropagation()}>
-            <button type="button" onClick={() => setShowGiftModal(false)} aria-label="Close" className="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 text-lg font-black cursor-pointer">✕</button>
-            <div className="w-16 h-16 mx-auto bg-gradient-to-tr from-amber-400 to-orange-500 rounded-2xl flex items-center justify-center text-white text-3xl shadow-lg">
-              🎁
-            </div>
-            <h4 className="text-lg font-black text-slate-900 dark:text-white">
-              {isBn ? '🎉 আজকের অফার' : "🎉 Today's Offers"}
-            </h4>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {isBn
-                ? '🪙 ১০০০ কয়েন জমালে ৫০০৳ পর্যন্ত ফ্রি পণ্য বেছে নিন। কেনাকাটা, বন্ধু invite, কার্ড আর বোনাসে কয়েন বাড়বে। এডমিন অনুমোদনের পর পরের অর্ডারের সাথে পাঠানো হবে। ১৫০০৳+ অর্ডারে ডেলিভারি ফ্রি!'
-                : '🪙 Collect 1,000 coins to pick up to ৳500 free products. Earn coins by shopping, inviting friends, cards and bonuses. Sent with your next order after admin approval. Free delivery on ৳1,500+ orders!'}
-            </p>
-            <button
-              type="button"
-              onClick={() => { setShowGiftModal(false); onOpenPromotions?.(); }}
-              className="w-full py-3 bg-[#fb7701] hover:bg-[#e65100] text-white font-black text-xs rounded-xl shadow-md cursor-pointer"
-            >
-              {isBn ? '🎁 সব অফার দেখুন' : '🎁 See all offers'}
-            </button>
-            <button type="button" onClick={() => setShowGiftModal(false)} className="w-full py-2 text-slate-500 font-bold text-xs cursor-pointer">{isBn ? 'পরে দেখবো' : 'Maybe later'}</button>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 };

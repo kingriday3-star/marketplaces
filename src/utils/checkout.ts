@@ -2,100 +2,6 @@ import { Product } from '../types';
 
 export const FREE_SHIPPING_THRESHOLD = 1500;
 
-export interface CouponEvaluation {
-  valid: boolean;
-  code: string;
-  discount: number;
-  freeShipping: boolean;
-  messageBn: string;
-  messageEn: string;
-}
-
-// Coupon system is OFF (owner instruction 2026-12-26). No public coupons are shown or accepted.
-export const COUPONS_ENABLED = false;
-export const PUBLIC_COUPONS: { code: string; titleBn: string; titleEn: string }[] = [];
-
-export function evaluateCoupon(rawCode: string | undefined, subtotal: number): CouponEvaluation {
-  const code = (rawCode || '').trim().toUpperCase();
-  if (!code) {
-    return {
-      valid: false,
-      code: '',
-      discount: 0,
-      freeShipping: false,
-      messageBn: '',
-      messageEn: ''
-    };
-  }
-
-  if (!COUPONS_ENABLED) {
-    return { valid: false, code, discount: 0, freeShipping: false,
-      messageBn: 'কুপন সিস্টেম এখন বন্ধ আছে।', messageEn: 'The coupon system is currently off.' };
-  }
-  if (code === 'WELCOME10') {
-    if (subtotal <= 0) {
-      return {
-        valid: false,
-        code,
-        discount: 0,
-        freeShipping: false,
-        messageBn: 'প্রথমে কার্টে পণ্য যোগ করুন',
-        messageEn: 'Add items to cart first'
-      };
-    }
-    const discount = Math.min(300, Math.round(subtotal * 0.1));
-    return {
-      valid: true,
-      code,
-      discount,
-      freeShipping: false,
-      messageBn: `WELCOME10 প্রয়োগ হয়েছে (-৳${discount})`,
-      messageEn: `WELCOME10 applied (-৳${discount})`
-    };
-  }
-
-  if (code === 'MEGA100') {
-    if (subtotal < 1000) {
-      return {
-        valid: false,
-        code,
-        discount: 0,
-        freeShipping: false,
-        messageBn: 'MEGA100 ব্যবহারের জন্য সর্বনিম্ন ৳১,০০০ অর্ডার প্রয়োজন',
-        messageEn: 'Minimum ৳1,000 subtotal required for MEGA100'
-      };
-    }
-    return {
-      valid: true,
-      code,
-      discount: 100,
-      freeShipping: false,
-      messageBn: 'MEGA100 প্রয়োগ হয়েছে (-৳১০০)',
-      messageEn: 'MEGA100 applied (-৳100)'
-    };
-  }
-
-  if (code === 'FREESHIP') {
-    return {
-      valid: true,
-      code,
-      discount: 0,
-      freeShipping: true,
-      messageBn: 'FREESHIP প্রয়োগ হয়েছে — ডেলিভারি চার্জ ফ্রি!',
-      messageEn: 'FREESHIP applied — Free delivery!'
-    };
-  }
-
-  return {
-    valid: false,
-    code,
-    discount: 0,
-    freeShipping: false,
-    messageBn: 'সঠিক কুপন কোড নয় (যেমন: WELCOME10, MEGA100, FREESHIP)',
-    messageEn: 'Invalid coupon code (try WELCOME10, MEGA100, FREESHIP)'
-  };
-}
-
 export function getBaseDeliveryFee(district: string): number {
   const d = (district || '').trim();
   if (d.includes('ঢাকার ভিতরে')) return 60;
@@ -103,15 +9,9 @@ export function getBaseDeliveryFee(district: string): number {
   return 120;
 }
 
-export function calculateDeliveryCharge(
-  district: string,
-  subtotal: number,
-  couponCode?: string
-): number {
+export function calculateDeliveryCharge(district: string, subtotal: number): number {
   if (subtotal <= 0) return 0;
   if (subtotal >= FREE_SHIPPING_THRESHOLD) return 0;
-  const coupon = evaluateCoupon(couponCode, subtotal);
-  if (coupon.valid && coupon.freeShipping) return 0;
   return getBaseDeliveryFee(district);
 }
 
@@ -186,7 +86,7 @@ export function getVariantOptionsForProduct(product?: Product | null): ProductVa
 
   if (cat.includes('অর্গানিক') || cat.includes('খাদ্য') || title.includes('honey') || title.includes('মধু')) {
     return {
-      colors: product.colors?.length ? product.colors : ['খাঁটি প্রাকৃতিক (Natural Raw)', 'গিফট প্যাক বক্স'],
+      colors: product.colors?.length ? product.colors : ['খাঁটি প্রাকৃতিক (Natural Raw)', 'সাধারণ প্যাক বক্স'],
       models: product.sizes?.length ? product.sizes : ['৫০০ গ্রাম বয়াম (Standard)', '১ কেজি ফ্যামিলি প্যাক'],
       colorLabelBn: 'প্যাকের ধরন',
       colorLabelEn: 'Pack Type',
@@ -231,7 +131,7 @@ export function getVariantOptionsForProduct(product?: Product | null): ProductVa
   if (cat.includes('গ্যাজেট') || cat.includes('ইলেকট্রনিক্স')) {
     return {
       colors: product.colors?.length ? product.colors : ['Midnight Black', 'Titanium Silver', 'Deep Blue'],
-      models: product.sizes?.length ? product.sizes : ['Standard Edition', 'Pro Gift Edition (Extra Cable)'],
+      models: product.sizes?.length ? product.sizes : ['Standard Edition', 'Pro Edition (Extra Cable)'],
       colorLabelBn: 'কালার / ফিনিশ',
       colorLabelEn: 'Color / Finish',
       variantLabelBn: 'প্যাকেজ / এডিশন',

@@ -114,7 +114,7 @@ ${order.deliveryAddress}, ${getDistrictLabel(order.district, language)}`;
             {Boolean(order.couponDiscount && order.couponDiscount > 0) && (
               <div className="flex justify-between text-[#fb7701] font-semibold">
                 <span>
-                  {isBn ? 'কুপন ছাড়' : 'Coupon Discount'}
+                  {isBn ? 'ছাড়' : 'Discount'}
                   {order.couponCode ? ` (${order.couponCode})` : ''}
                 </span>
                 <span>-{formatTaka(order.couponDiscount!, language)}</span>

@@ -93,7 +93,7 @@ export const TemuVariantSheet: React.FC<TemuVariantSheetProps> = ({
               <div className="mt-1 inline-flex items-center gap-1 bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-900/50 text-[#fb7701] text-[10px] font-bold px-2 py-0.5 rounded-full">
                 <span>
                   {isBn
-                    ? 'Market places সেরা অফার মূল্য'
+                    ? 'Market places সেরা মূল্য'
                     : isAr
                     ? 'أفضل سعر على Market places'
                     : 'Best value on Market places'}

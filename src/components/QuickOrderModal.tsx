@@ -15,9 +15,6 @@ import {
 } from '../utils/i18n';
 import {
   calculateDeliveryCharge,
-  evaluateCoupon,
-  PUBLIC_COUPONS,
-  COUPONS_ENABLED,
   FREE_SHIPPING_THRESHOLD,
   isValidBangladeshPhone,
   normalizeBangladeshPhone
@@ -100,10 +97,6 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [useWalletCredit, setUseWalletCredit] = useState(false);
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState('');
-  const [couponError, setCouponError] = useState('');
-  const [personalCoupon, setPersonalCoupon] = useState<{ code: string; discount: number } | null>(null);
 
   // GPS Location Tracking State
   const [detectedLocation, setDetectedLocation] = useState<OrderLocation | null>(null);
@@ -118,14 +111,8 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
   const isAr = baseLang === 'ar';
 
   const subtotal = product.price * quantity;
-  const couponCheck = appliedCoupon
-    ? (personalCoupon && personalCoupon.code === appliedCoupon
-        ? { valid: true, code: appliedCoupon, discount: Math.min(personalCoupon.discount, subtotal), freeShipping: false, messageBn: `${appliedCoupon} প্রয়োগ হয়েছে`, messageEn: `${appliedCoupon} applied` }
-        : evaluateCoupon(appliedCoupon, subtotal))
-    : null;
-  const couponDiscount = couponCheck && couponCheck.valid ? couponCheck.discount : 0;
-  const deliveryCharge = calculateDeliveryCharge(district, subtotal, appliedCoupon);
-  const rawTotal = Math.max(0, subtotal - couponDiscount + deliveryCharge);
+  const deliveryCharge = calculateDeliveryCharge(district, subtotal);
+  const rawTotal = Math.max(0, subtotal + deliveryCharge);
   const creditApplied = useWalletCredit && walletBalance > 0 ? Math.min(walletBalance, rawTotal) : 0;
   const totalAmount = Math.max(0, rawTotal - creditApplied);
 
@@ -138,31 +125,6 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
     setTimeout(() => setCopiedPayNum(false), 1800);
   };
 
-  const handleApplyCoupon = async (rawCode?: string) => {
-    setCouponError('');
-    const target = (rawCode !== undefined ? rawCode : couponInput).trim().toUpperCase();
-    if (!target) {
-      setAppliedCoupon('');
-      setPersonalCoupon(null);
-      return;
-    }
-    if (target.startsWith('REF-')) {
-      const r = await referralFetch('/api/referral/coupon/validate', { method: 'POST', body: JSON.stringify({ code: target, subtotal, district: district, ...getDeviceIdentity() }) });
-      if (!r.valid) { setCouponError(r.error || (isBn ? 'কুপনটি চলবে না' : 'Coupon not valid')); return; }
-      setPersonalCoupon({ code: target, discount: Number(r.discount) || 0 });
-      setCouponInput(target);
-      setAppliedCoupon(target);
-      return;
-    }
-    setPersonalCoupon(null);
-    const res = evaluateCoupon(target, subtotal);
-    if (!res.valid) {
-      setCouponError(isBn ? res.messageBn : res.messageEn);
-      return;
-    }
-    setCouponInput(res.code);
-    setAppliedCoupon(res.code);
-  };
 
   // Handle GPS detection
   const handleDetectGPSLocation = () => {
@@ -359,8 +321,6 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
       createdAt: new Date().toISOString(),
       customerId: currentUser?.id,
       variantSummary,
-      couponCode: couponCheck?.valid ? couponCheck.code : undefined,
-      couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
       creditUsed: creditApplied > 0 ? creditApplied : undefined,
       walletKey: creditApplied > 0 ? walletKey : undefined
     };
@@ -717,65 +677,6 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
             )}
           </div>
 
-          {/* Promo Coupon Box */}
-              {COUPONS_ENABLED && (<>
-
-          <div className="p-3 rounded-xl bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-900/50 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
-              <span className="flex items-center gap-1.5">
-                <Tag className="w-3.5 h-3.5 text-[#fb7701]" />
-                <span>{isBn ? 'প্রোমো কোড / কুপন' : 'Promo Code / Coupon'}</span>
-              </span>
-              {subtotal >= FREE_SHIPPING_THRESHOLD && (
-                <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
-                  {isBn ? 'ফ্রি ডেলিভারি আনলকড!' : 'Free Shipping Unlocked!'}
-                </span>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={couponInput}
-                onChange={(e) => {
-                  setCouponInput(e.target.value.toUpperCase());
-                  setCouponError('');
-                }}
-                placeholder={isBn ? 'কোড লিখুন (যেমন: WELCOME10)' : 'Enter code (e.g. WELCOME10)'}
-                className="flex-1 px-3 py-1.5 text-xs font-bold uppercase bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#fb7701]"
-              />
-              <button
-                type="button"
-                onClick={() => handleApplyCoupon()}
-                className="px-3.5 py-1.5 bg-[#fb7701] hover:bg-[#ff5000] text-white text-xs font-black rounded-lg cursor-pointer shrink-0"
-              >
-                {appliedCoupon && couponInput === appliedCoupon
-                  ? isBn ? 'সক্রিয়' : 'Applied'
-                  : isBn ? 'প্রয়োগ' : 'Apply'}
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {PUBLIC_COUPONS.map((c) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  onClick={() => handleApplyCoupon(c.code)}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
-                    appliedCoupon === c.code
-                      ? 'bg-[#fb7701] text-white border-[#fb7701]'
-                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#fb7701]'
-                  }`}
-                >
-                  {c.code} · {isBn ? c.titleBn : c.titleEn}
-                </button>
-              ))}
-            </div>
-            {couponError && (
-              <p className="text-[11px] font-bold text-red-600 dark:text-red-400">{couponError}</p>
-            )}
-          </div>
-
-          
-              </>)}
               {/* Apply Credit Balance Toggle */}
           {walletBalance > 0 && (
             <label className="flex items-center justify-between p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 cursor-pointer text-xs">
@@ -803,25 +704,6 @@ export const QuickOrderModal: React.FC<QuickOrderModalProps> = ({
                 {formatTaka(subtotal, language)}
               </span>
             </div>
-            {couponDiscount > 0 && (
-              <div className="flex justify-between text-[#fb7701] font-bold">
-                <span>
-                  {isBn ? 'কুপন ছাড়' : 'Coupon Discount'} ({appliedCoupon})
-                </span>
-                <span>-{formatTaka(couponDiscount, language)}</span>
-              </div>
-            )}
-            {couponCheck?.valid && couponCheck.freeShipping && (
-              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-bold">
-                <span>{isBn ? 'কুপন' : 'Coupon'} ({appliedCoupon})</span>
-                <span>{isBn ? 'ডেলিভারি ফ্রি' : 'Free delivery'}</span>
-              </div>
-            )}
-            {couponCheck && !couponCheck.valid && appliedCoupon && (
-              <div className="text-rose-600 font-bold">
-                {isBn ? couponCheck.messageBn : couponCheck.messageEn}
-              </div>
-            )}
             <div className="flex justify-between text-slate-600 dark:text-slate-300">
               <span>{t('deliveryCharge', language)}</span>
               {deliveryCharge === 0 ? (

@@ -58,7 +58,7 @@ interface PromotionSettings { offers:OfferConfig[]; updatedAt:string; blockedDev
 const COUPON_OFFER_TYPES: OfferType[] = ['spin','energy','discount_card','deal_day','coupon_pack','credit_progress','invite_milestones'];
 interface PromotionClaim { id:string; userId:string; userName:string; offerType:string; milestone?:number; status:'pending'|'approved'|'rejected'|'fulfilled'; rewardAmount?:number; couponCode?:string; giftProductIds?:string[]; giftTitles?:string[]; note?:string; createdAt:string; decidedAt?:string; guest?:boolean; deviceHash?:string; ipHash?:string; fingerprintHash?:string; phone?:string; disabled?:boolean; ip?:string; ipChain?:string[]; ipFlags?:string[]; segment?:string; orderCount?:number; deliveredCount?:number; giftAddress?:{name:string;phone:string;address:string;district:string}; coins?:number }
 interface SupportTicket { id:string; userId:string; customerName:string; customerPhone?:string; orderId?:string; productTitle?:string; type:'damage'|'refund'|'cancel'|'late_delivery'|'not_received'|'other'; problem:string; status:'open'|'in_progress'|'resolved'|'rejected'; agentIds:string[]; refundAmount?:number; createdAt:string; updatedAt:string }
-function defaultPromotionSettings():PromotionSettings{const o=(type:OfferType,threshold:number,rewardAmount:number,rewardValue=0,prizes?:number[]):OfferConfig=>({type,enabled:!COUPON_OFFER_TYPES.includes(type),threshold,rewardAmount,rewardValue,minOrder:500,expiryDays:30,cap:1000,prizes,prizeWeights:prizes?prizes.map(()=>1):undefined,guestEnabled:true,guestFreeClaim:false,perDeviceLimit:1,periodDays:0,energyPerReferral:20,spendPerEnergy:10,tokenDivisor:10,targetSegment:'all'});return{updatedAt:new Date().toISOString(),blockedDevices:[],couponsEnabled:false,couponsOffV1:true,offers:[{...o('gift_game',1000,0,500),coinTarget:1000,pickCount:5,coinsPerReferral:200,tkPerCoin:1,flipPrizes:[50,100,150,200],bonusCoins:100,rapidMultiplier:2},o('buy_free',1000,0,500),o('spin',500,50,0,[20,50,50,100]),o('pick_gifts',100,0,500),o('energy',1000,100),o('discount_card',1000,150),o('deal_day',500,50),o('coupon_pack',500,50),o('credit_progress',2000,100),o('invite_milestones',3,100)]}}
+function defaultPromotionSettings():PromotionSettings{const o=(type:OfferType,threshold:number,rewardAmount:number,rewardValue=0,prizes?:number[]):OfferConfig=>({type,enabled:false,threshold,rewardAmount,rewardValue,minOrder:500,expiryDays:30,cap:1000,prizes,prizeWeights:prizes?prizes.map(()=>1):undefined,guestEnabled:true,guestFreeClaim:false,perDeviceLimit:1,periodDays:0,energyPerReferral:20,spendPerEnergy:10,tokenDivisor:10,targetSegment:'all'});return{updatedAt:new Date().toISOString(),blockedDevices:[],couponsEnabled:false,couponsOffV1:true,offers:[{...o('gift_game',1000,0,500),coinTarget:1000,pickCount:5,coinsPerReferral:200,tkPerCoin:1,flipPrizes:[50,100,150,200],bonusCoins:100,rapidMultiplier:2},o('buy_free',1000,0,500),o('spin',500,50,0,[20,50,50,100]),o('pick_gifts',100,0,500),o('energy',1000,100),o('discount_card',1000,150),o('deal_day',500,50),o('coupon_pack',500,50),o('credit_progress',2000,100),o('invite_milestones',3,100)]}}
 interface UserNotification { id: string; userId: string; category: 'promotions' | 'orders' | 'credit'; titleBn: string; titleEn: string; bodyBn: string; bodyEn: string; refId?: string; createdAt: string; readAt?: string }
 function defaultReferralSettings(): ReferralSettings { return { enabled: false, rewardAmount: 50, minOrder: 500, expiryDays: 30, updatedAt: new Date().toISOString() }; }
 
@@ -110,7 +110,7 @@ function defaultSupportConfig(): SupportAgentConfig {
     greetingEn:
       'Hello! I am the Market places assistant. Ask me about products, prices, delivery, orders or refunds.',
     customInstructions:
-      'You are the customer support assistant for Market places online shop. Be polite, concise and honest; never invent offers, numbers or guarantees. Delivery nationwide in Bangladesh in 2-5 working days: inside Dhaka 60 BDT, Gazipur/Narayanganj 100 BDT, other districts 120 BDT; free on orders of 1500 BDT or more; charge shown at checkout. Reply fully in the language of the customer, naturally and professionally, without mixing languages (brand names bKash/Nagad/Cash on Delivery excepted). Cash on Delivery available. Refund: customer applies with order number and the problem; if approved, refund is product price minus 30% (70% back) to wallet. bKash/Nagad only to numbers shown at checkout; never ask for PIN/OTP. The coupon system is currently OFF: no coupon codes work and no coupon rewards are issued; gift/free-product offers may still run per the offers page. Always respond in the exact language the customer writes in.',
+      'You are the customer support assistant for Market places online shop. Be polite, concise and honest; never invent offers, numbers or guarantees. Delivery nationwide in Bangladesh in 2-5 working days: inside Dhaka 60 BDT, Gazipur/Narayanganj 100 BDT, other districts 120 BDT; free on orders of 1500 BDT or more; charge shown at checkout. Reply fully in the language of the customer, naturally and professionally, without mixing languages (brand names bKash/Nagad/Cash on Delivery excepted). Cash on Delivery available. Refund: customer applies with order number and the problem; if approved, refund is product price minus 30% (70% back) to wallet. bKash/Nagad only to numbers shown at checkout; never ask for PIN/OTP. There is no coupon or gift system: no coupon codes, gift game, coins, spin or invite rewards exist; never promise them. Always respond in the exact language the customer writes in.',
     supportPhone: '',
     supportWhatsapp: '',
     bkashNumber: '',
@@ -577,17 +577,30 @@ function loadStore(): StoreState {
           // One-time honest fixes for known seed products: replace only the
           // old mismatched stock photos / unsupported seller badges; never
           // overwrite an image or badge the admin changed themselves.
-          const FIX: Record<string, { old: string; img: string }> = {
-            'prod-tactical-jacket': { old: 'photo-1591047139829-d91aecb6caea', img: '/products/tactical-jacket.svg' },
-            'prod-safety-shoes': { old: 'photo-1542291026-7eec264c27ff', img: '/products/safety-shoes.svg' },
-            'prod-leather-bag-01': { old: 'photo-1548036328-c9fa89d128fa', img: '/products/leather-bag.svg' },
-            'prod-kids-cotton-dress': { old: 'photo-1622290291468-a28f7a7dc6a8', img: '/products/kids-two-piece.svg' },
+          // Real photos (owner instruction 2026-12-26): replace seed
+          // illustrations / old mismatched or hotlinked seed photos with
+          // repo-committed real photos. Admin-changed custom images stay.
+          const FIX: Record<string, { olds: string[]; img: string }> = {
+            'prod-acer-earbuds': { olds: ['photo-1590658268037'], img: '/products/earbuds.jpg' },
+            'prod-tactical-jacket': { olds: ['photo-1591047139829','/products/tactical-jacket.svg'], img: '/products/tactical-jacket.jpg' },
+            'prod-side-table': { olds: ['photo-1586023492125'], img: '/products/side-table.jpg' },
+            'prod-smartwatch-touch': { olds: ['photo-1508685096489'], img: '/products/smartwatch.jpg' },
+            'prod-safety-shoes': { olds: ['photo-1542291026','/products/safety-shoes.svg'], img: '/products/safety-shoes.jpg' },
+            'prod-honey-raw': { olds: ['photo-1471943311424'], img: '/products/honey.jpg' },
+            'prod-leather-bag-01': { olds: ['photo-1548036328','/products/leather-bag.svg'], img: '/products/leather-bag.jpg' },
+            'prod-baggy-cargo': { olds: ['photo-1624378439575'], img: '/products/cargo-pants.jpg' },
+            'prod-mens-tshirt-pack': { olds: ['photo-1521572163474'], img: '/products/tshirt.jpg' },
+            'prod-women-kurti-set': { olds: ['photo-1610030469983'], img: '/products/kurti-set.jpg' },
+            'prod-school-bagpack': { olds: ['photo-1553062407'], img: '/products/backpack.jpg' },
+            'prod-bracelet-mens': { olds: ['photo-1602173574767'], img: '/products/bracelet.jpg' },
+            'prod-kids-cotton-dress': { olds: ['photo-1622290291468','/products/kids-two-piece.svg'], img: '/products/kids-two-piece.jpg' },
           };
           const fix = FIX[prod.id];
-          const image = fix && String(prod.image || '').includes(fix.old) ? fix.img : prod.image;
+          const image = fix && fix.olds.some((o) => String(prod.image || '').includes(o)) ? fix.img : prod.image;
           const badge = ['Best Seller', 'Hot Seller'].includes(prod.badge) ? 'New' : prod.badge;
-          const images = prod.id === 'prod-acer-earbuds' && !(Array.isArray(prod.images) && prod.images.length > 1)
-            ? [prod.image, '/products/earbuds-case.svg'] : prod.images;
+          const images = prod.id === 'prod-acer-earbuds'
+            ? [image, '/products/earbuds-case.jpg']
+            : (Array.isArray(prod.images) ? prod.images.map((im: string) => fix && fix.olds.some((o) => String(im || '').includes(o)) ? fix.img : im) : prod.images);
           return { ...prod, image, badge, images,
             sellerPhone: cleanConfigNumber(prod.sellerPhone),
             whatsappNumber: cleanConfigNumber(prod.whatsappNumber) };
@@ -649,14 +662,14 @@ let store: StoreState = loadStore();
 // existing data: disable coupon offers + referral coupon rewards. Historical
 // coupon records are kept. Admin can re-enable later from the admin panel;
 // the marker stops this migration from overriding that choice on restart.
-if (!store.promotionSettings.couponsOffV1) {
-  store.promotionSettings.couponsEnabled = false;
-  store.promotionSettings.couponsOffV1 = true;
-  store.promotionSettings.offers = (store.promotionSettings.offers || []).map((o) =>
-    COUPON_OFFER_TYPES.includes(o.type) ? { ...o, enabled: false, guestFreeClaim: false } : o);
-  store.referralSettings.enabled = false;
-  saveStore(store);
-}
+// Coupon + gift removed completely (owner instruction 2026-12-26:
+// "কোনো কুপন বা গিফ্ট থাকবে না"). Historical records are kept, but no
+// coupon/gift/spin/coin/invite reward can be issued or claimed again.
+store.promotionSettings.couponsEnabled = false;
+store.promotionSettings.couponsOffV1 = true;
+store.promotionSettings.offers = (store.promotionSettings.offers || []).map((o) => ({ ...o, enabled: false, guestFreeClaim: false }));
+store.referralSettings.enabled = false;
+saveStore(store);
 
 // --- Referral / personal coupons / Messages notifications ---
 function notifyUser(userId: string | undefined, category: UserNotification['category'], titleBn: string, titleEn: string, bodyBn: string, bodyEn: string, refId?: string) {
@@ -772,6 +785,7 @@ const sseClients = new Map<Response, Request>();
 function ssePayloadFor(req: Request, eventName: string, payload: unknown): unknown | null {
   const u = sessionDbUser(req);
   if (eventName === 'products:updated') return visibleProducts(req);
+  if (eventName === 'product:views') return isAdminUser(u) ? payload : null;
   if (eventName === 'sellers:updated' || eventName === 'support:config') return payload;
   if (eventName === 'agents:updated') return isAdminUser(u) ? payload : null;
   if (eventName === 'order:created' || eventName === 'order:updated') {
@@ -1340,7 +1354,7 @@ function seoPage(reqPath: string) {
   if (cm && !category) return { kind: 'missing' as const };
   if (product) return { kind: 'product' as const, product };
   if (category) return { kind: 'category' as const, category };
-  if (clean === '/offers') return { kind: 'offers' as const };
+  if (clean === '/offers') return { kind: 'missing' as const };
   if (clean === '/privacy-policy') return { kind: 'privacy' as const };
   if (clean === '/terms') return { kind: 'terms' as const };
   if (clean === '/') return { kind: 'home' as const };
@@ -1354,9 +1368,8 @@ function seoSnapshotHtml(reqPath: string) {
     : seoProducts();
   const heading = page.kind === 'product' ? page.product.title
     : page.kind === 'category' ? `${page.category} — Market places`
-    : page.kind === 'offers' ? 'অফার — Market places'
     : 'Market places — অনলাইন দোকান বাংলাদেশ';
-  const nav = `<nav><a href="/">হোম</a> · <a href="/offers">অফার</a> · ` +
+  const nav = `<nav><a href="/">হোম</a> · ` +
     seoCategories().map((c) => `<a href="/c/${encodeURIComponent(c)}">${escHtml(c)}</a>`).join(' · ') +
     ` · <a href="/privacy-policy">গোপনীয়তা নীতি</a> · <a href="/terms">শর্তাবলী</a></nav>`;
   const list = prods.map((pr: any) =>
@@ -1365,8 +1378,7 @@ function seoSnapshotHtml(reqPath: string) {
     `<p>${escHtml(pr.description || '')}</p><p>দাম: ৳${escHtml(pr.price)}` +
     (Number(pr.oldPrice) > Number(pr.price) ? ` (আগের দাম ৳${escHtml(pr.oldPrice)})` : '') +
     ` · ক্যাশ অন ডেলিভারি</p></article>`).join('\n');
-  const offers = page.kind === 'offers'
-    ? `<section><h2>গিফট অফার</h2><p>কয়েন জমিয়ে ফ্রি পণ্য বেছে নিন। এডমিন অনুমোদনের পর পরের অর্ডারের সাথে ফ্রি পণ্য পাঠানো হবে। এক ফোনে একবার, লগইন লাগবে না।</p></section>` : '';
+  const offers = '';
   return `<main>${nav}<h1>${escHtml(heading)}</h1>` +
     `<p>ক্যাশ অন ডেলিভারিতে সারা দেশে হোম ডেলিভারি। Online shop in Bangladesh with cash on delivery.</p>` +
     `${offers}${list}<section><h2>ডেলিভারি ও রিফান্ড</h2><p>${DELIVERY_TEXT}</p><p>${REFUND_TEXT}</p></section></main>`;
@@ -1390,10 +1402,6 @@ function injectSeo(html: string, reqPath: string, isBot: boolean): { html: strin
     desc = `${page.category} — Market places অনলাইন দোকানে ক্যাশ অন ডেলিভারিতে সারা বাংলাদেশে হোম ডেলিভারি।`;
     lds.push(itemListJsonLd(seoProducts().filter((pr: any) => pr.category === page.category)),
       breadcrumbJsonLd([['Market places', `${SITE_URL}/`], [page.category, url]]));
-  } else if (page.kind === 'offers') {
-    title = 'অফার — Market places | Online Shop Bangladesh';
-    desc = 'Market places অফার: কয়েন জমিয়ে ফ্রি পণ্য বেছে নিন, এডমিন অনুমোদনের পর পরের অর্ডারের সাথে পাঠানো হবে।';
-    lds.push(breadcrumbJsonLd([['Market places', `${SITE_URL}/`], ['অফার', url]]), faqJsonLd());
   } else if (page.kind === 'privacy' || page.kind === 'terms') {
     title = page.kind === 'privacy' ? 'গোপনীয়তা নীতি — Market places' : 'শর্তাবলী — Market places';
     desc = page.kind === 'privacy' ? 'Market places গোপনীয়তা নীতি।' : `Market places শর্তাবলী। ${REFUND_TEXT}`;
@@ -1486,6 +1494,16 @@ async function startServer() {
   });
 
 
+  // Coupon/gift system removed completely: old links/clients get a clear
+  // refusal, nothing is issued or claimed. Historical data stays in store.
+  app.use((req: Request, res: Response, next) => {
+    if (/^\/api\/(promotions|referral|admin\/promotions|admin\/referral)(\/|$)/.test(req.path) || req.path === '/api/wallet/claim') {
+      res.status(410).json({ ok: false, error: 'কুপন ও গিফ্ট সিস্টেম বন্ধ করে দেওয়া হয়েছে। / The coupon and gift system has been removed.' });
+      return;
+    }
+    next();
+  });
+
   // SEO endpoints (dynamic sitemap from real approved products)
   app.get('/robots.txt', (_req: Request, res: Response) => {
     res.type('text/plain').setHeader('Cache-Control', 'public, max-age=86400');
@@ -1494,7 +1512,6 @@ async function startServer() {
   app.get('/sitemap.xml', (_req: Request, res: Response) => {
     const urls = [
       { loc: `${SITE_URL}/`, freq: 'daily', pri: '1.0' },
-      { loc: `${SITE_URL}/offers`, freq: 'daily', pri: '0.9' },
       ...seoCategories().map((c) => ({ loc: `${SITE_URL}/c/${encodeURIComponent(c)}`, freq: 'weekly', pri: '0.7' })),
       ...seoProducts().map((pr: any) => ({ loc: `${SITE_URL}/p/${encodeURIComponent(pr.id)}`, freq: 'weekly', pri: '0.8' })),
       { loc: `${SITE_URL}/privacy-policy`, freq: 'monthly', pri: '0.3' },
@@ -1503,6 +1520,25 @@ async function startServer() {
     res.type('application/xml').setHeader('Cache-Control', 'public, max-age=3600');
     res.send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       urls.map((u) => `  <url><loc>${escHtml(u.loc)}</loc><changefreq>${u.freq}</changefreq><priority>${u.pri}</priority></url>`).join('\n') + '\n</urlset>\n');
+  });
+
+  // Real product photos are committed as base64 text (GitHub connector
+  // cannot push binary); serve them as JPEG at their /products/*.jpg URL.
+  const photoCache = new Map<string, Buffer>();
+  app.get('/products/:file', (req: Request, res: Response, next) => {
+    const file = String(req.params.file || '');
+    if (!/^[a-z0-9-]+\.jpg$/.test(file)) { next(); return; }
+    let buf = photoCache.get(file);
+    if (!buf) {
+      for (const dir of ['public/products', 'dist/products']) {
+        const fp = path.resolve(process.cwd(), dir, file + '.b64.txt');
+        if (fs.existsSync(fp)) { buf = Buffer.from(fs.readFileSync(fp, 'utf8').trim(), 'base64'); break; }
+      }
+      if (!buf) { next(); return; }
+      photoCache.set(file, buf);
+    }
+    res.type('image/jpeg').setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(buf);
   });
 
   // Health Check
@@ -2062,10 +2098,21 @@ async function startServer() {
       quality: cleanStr(r.quality ?? base?.quality, 500) || undefined,
       whatsIncluded: cleanStr(r.whatsIncluded ?? base?.whatsIncluded, 1000) || undefined,
       benefits: cleanStr(r.benefits ?? base?.benefits, 1000) || undefined,
-      giftEligible: Boolean(r.giftEligible ?? (base as any)?.giftEligible),
-      giftPrice: Math.round(cleanNum(r.giftPrice ?? (base as any)?.giftPrice, 0, 1000000)) || undefined
+      viewCount: Math.max(0, Math.round(Number((base as any)?.viewCount) || 0)) || undefined
     };
   };
+
+  // Real product view counting for admin market section (once per call;
+  // client sends once per product per session). Admin gets it live via SSE.
+  app.post('/api/products/:id/view', (req: Request, res: Response) => {
+    const prod = store.products.find((p) => p.id === req.params.id);
+    if (!prod || (prod.approvalStatus && prod.approvalStatus !== 'approved')) { res.status(404).json({ error: 'পণ্য পাওয়া যায়নি।' }); return; }
+    if (rateLimited(`pview:${clientIp(req)}:${prod.id}`, 20, 60_000)) { res.json({ ok: true, viewCount: prod.viewCount || 0 }); return; }
+    prod.viewCount = (Number(prod.viewCount) || 0) + 1;
+    saveStore(store);
+    broadcastSSE('product:views', { id: prod.id, viewCount: prod.viewCount });
+    res.json({ ok: true, viewCount: prod.viewCount });
+  });
 
   // --- PRODUCTS API ---
   app.post('/api/products', (req: Request, res: Response) => {
@@ -3907,11 +3954,10 @@ const guestRef=(store.guestReferrals||{})[refCode];
           ?`হ্যাঁ স্যার, ${name}ে পেমেন্ট করা যাবে।${isRealBdNumber(num)?`\nদোকানের ${name} নম্বর: ${num}`:''}\nঅর্ডারের সময় চেকআউটে ${name} বেছে নিলে কোন নম্বরে কত টাকা পাঠাতে হবে দেখানো হবে। টাকা পাঠিয়ে আপনার নম্বর ও TrxID দিলেই হবে। PIN বা OTP কাউকে দিবেন না। ক্যাশ অন ডেলিভারিও আছে — পণ্য হাতে পেয়ে টাকা দিতে পারবেন।`
           :`Yes sir, you can pay with ${name==='নগদ'?'Nagad':'bKash'}.${isRealBdNumber(num)?`\nShop number: ${num}`:''}\nAt checkout, choose ${name==='নগদ'?'Nagad':'bKash'} and you will see which number to send how much to. Then enter your sender number and TrxID. Never share PIN or OTP. Cash on Delivery is also available.`;
       }
-      if(has('অফার','offer','স্পিন','spin','ফ্রি পণ্য','free product','টোকেন','token','পাওয়ার','energy','গিফট','gift')){
-        const pr=offerProgress(chatUser);
+      if(has('অফার','offer','স্পিন','spin','ফ্রি পণ্য','free product','টোকেন','token','পাওয়ার','energy','গিফট','gift','কুপন','coupon','promo','প্রোমো','রেফারেল','referral','invite','ইনভাইট')){
         return replyLang==='bn'
-          ?`জি স্যার, অনেকগুলো অফার আছে — Messages → Promotions-এ সব দেখতে পাবেন:\n• ১০০০৳ কেনাকাটায় ফ্রি পণ্য বেছে নেওয়ার অফার\n• স্পিন করে কুপন জেতা\n• গিফট প্যাক ও পাওয়ার/টোকেন ধাপ\n• ডিসকাউন্ট কার্ড, কুপন প্যাক, ক্রেডিট ধাপ\n• বন্ধু invite-এর ধাপে ধাপে পুরস্কার\nআপনার এখন পাওয়ার ${pr.energy}, টোকেন ${pr.tokens}। আর একটু হলেই পরের ধাপের পুরস্কার পাবেন। প্রতিটা অফারের Rules ওই পেজেই লেখা আছে।`
-          :`Yes sir, there are many offers in Messages → Promotions: free product on 1000৳ shopping, spin for coupons, gift pack with power/token steps, discount card, coupon pack, credit steps and invite milestones. Your power is ${pr.energy}, tokens ${pr.tokens}. Rules are written on that page.`;
+          ?'জি স্যার, আমাদের দোকানে কুপন বা গিফ্টের কোনো সিস্টেম নেই। পণ্যের দাম যেটা দেখানো আছে সেটাই, আর ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি।'
+          :'Sir, our shop has no coupon or gift system. Product prices are as shown, and delivery is free on orders of 1500৳ or more.';
       }
       // Specific order number lookup
       const idTokens = rawMsg.toUpperCase().match(/[A-Z]{2,}[-_]?\d{3,}|\b\d{5,}\b/g) || [];
@@ -3934,21 +3980,6 @@ const guestRef=(store.guestReferrals||{})[refCode];
         return replyLang === 'bn'
           ? `📦 আপনার সাম্প্রতিক অর্ডার (${myOrders.length}টি):\n${list}\nকোনো অর্ডারের বিস্তারিত জানতে অর্ডার নম্বর লিখুন।`
           : `📦 Your recent orders (${myOrders.length}):\n${list}\nWrite an order number for full details.`;
-      }
-      // Referral / invite
-      if (has('রেফারেল','referral','invite','ইনভাইট','বন্ধুকে','বন্ধু invite','refer')) {
-        const rs = store.referralSettings;
-        const myCode = ensureReferralCode(chatUser);
-        if (!(store.promotionSettings?.couponsEnabled && rs.enabled)) return replyLang === 'bn' ? `👥 বন্ধু invite:\n• আপনার কোড: ${myCode} — প্রোফাইল → "বন্ধু invite" থেকে লিংক পাঠান।\n• বন্ধু যোগ দিলে গিফট গেমে আপনার কয়েন বাড়বে। কুপন সিস্টেম এখন বন্ধ আছে।` : `👥 Invite friends:\n• Your code: ${myCode} — share your link from Profile → Invite friends.\n• Friend joins add gift-game coins. The coupon system is currently off.`;
-        return replyLang === 'bn'
-          ? `🎁 বন্ধু আমন্ত্রণ:\n• আপনার কোড: ${myCode} — প্রোফাইল → "বন্ধু আমন্ত্রণ" থেকে লিংকটি বন্ধুকে পাঠান।\n• নতুন বন্ধু আপনার লিংক বা কোড দিয়ে সাইন আপ করলে দুজনেই ${rs.rewardAmount}৳ ছাড়ের কুপন পাবেন (কমপক্ষে ${rs.minOrder}৳ অর্ডারে, মেয়াদ ${rs.expiryDays} দিন, একবার ব্যবহার করা যাবে)।\n• আগে থেকে অ্যাকাউন্ট থাকলে বন্ধু "বন্ধু আমন্ত্রণ" পেজে আপনার কোড বসিয়ে একবার যোগ দিতে পারবেন।\n• নিজের কোড নিজে ব্যবহার করা যাবে না, একই বন্ধুর জন্য একবারই পুরস্কার পাওয়া যাবে। এটি ফ্রি উপহার নয়, শুধু ছাড়ের কুপন।\n• পুরস্কারের খবর বার্তা অংশে জানিয়ে দেওয়া হবে।`
-          : `🎁 Invite friends (referral):\n• Your code: ${myCode} — share your link from Profile → Invite friends.\n• When a new friend signs up with your link/code, you both get a ${rs.rewardAmount}৳ off coupon (min ${rs.minOrder}৳ order, valid ${rs.expiryDays} days, one-time use).\n• Existing users can enter your code once on the Invite friends page.\n• Your own code will not work for yourself; one reward per friend. Coupons only, no free gifts.\n• Reward notices appear in Messages → Promotions and Credit balance.`;
-      }
-      // Coupons
-      if (has('কুপন','coupon','promo','প্রোমো')) {
-        return replyLang === 'bn'
-          ? '🎟️ কুপন সিস্টেম এখন বন্ধ আছে — কোনো কুপন কোডে ছাড় হবে না। তবে গিফট গেমে কয়েন জমিয়ে ফ্রি পণ্য বেছে নিতে পারবেন, অফার পেজে দেখুন।'
-          : '🎟️ The coupon system is currently off — no coupon code gives a discount. You can still collect gift-game coins for free products on the Offers page.';
       }
       // Account / settings help
       if (has('পাসওয়ার্ড','password','সেটিং','settings','ভাষা বদল','language change','প্রোফাইল','profile','অ্যাকাউন্ট','account','লগইন','login','সাইন আপ','sign up')) {
@@ -3994,8 +4025,8 @@ const guestRef=(store.guestReferrals||{})[refCode];
       // Offers
       if (has('অফার','offer','promotion','discount','ছাড়')) {
         return isBn
-          ? '🏷️ অফারগুলো হোমপেজ ও পণ্যের উপরে দেখানো আছে। ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি। কি লাগবে বলুন, ভালো দাম খুঁজে দিচ্ছি।'
-          : '🏷️ Current offers are shown on the homepage and on products. Delivery is free on orders of 1500৳ or more. Tell me what you need and I will find the best price.';
+          ? '🏷️ কুপন বা গিফ্টের কোনো সিস্টেম নেই। পণ্যের ছাড়ের দাম পণ্যের উপরেই দেখানো আছে, আর ১৫০০৳ বা তার বেশি অর্ডারে ডেলিভারি ফ্রি।'
+          : '🏷️ There is no coupon or gift system. Discounted prices are shown on the products, and delivery is free on orders of 1500৳ or more.';
       }
       // COD
       if (has('ক্যাশ অন','cash on','cod','হাতে পেয়ে','পরে টাকা')) {
@@ -4207,7 +4238,7 @@ ${catalogDigest}`;
     </ul>
     <h2>2. How We Use Data</h2>
     <ul>
-      <li>Processing Cash-on-Delivery (COD) and promotional coupon orders.</li>
+      <li>Processing Cash-on-Delivery (COD) orders.</li>
       <li>Order status, refund applications with order number, and customer support.</li>
       <li>Preventing fraud and unauthorized access. We never sell personal data to third-party ad brokers.</li>
       <li>Order records (order number, items, amount, payment method, delivery name/phone/address, status and refund history) are kept for order service, dispute handling and legal purposes. Only the shop admin can view/export the full customer history; agents see only their own orders, with customer details masked unless the admin grants permission.</li>
@@ -4255,9 +4286,9 @@ ${catalogDigest}`;
       <li>Orders typically arrive within 2–5 working days nationwide. Delivery fee: inside Dhaka ৳60; Gazipur/Narayanganj ৳100; other districts ৳120. Orders of ৳1,500+ qualify for free delivery.</li>
       <li>Customers may inspect package integrity upon delivery under Cash on Delivery rules.</li>
     </ul>
-    <h2>2. Coupons, Wallet Credits &amp; Returns</h2>
+    <h2>2. Wallet Credits &amp; Returns</h2>
     <ul>
-      <li>The coupon system is currently off; no coupon code gives a discount. Gift/free-product offers follow the rules on the Offers page.</li>
+      <li>There is no coupon or gift system in this shop.</li>
       <li>If there is a problem with an order, apply for a refund with the order number and the issue. If approved, the refund is the product price minus 30% (70% back), credited to the wallet.</li>
     </ul>
     <h2>3. Seller Portal</h2>

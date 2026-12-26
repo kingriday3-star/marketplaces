@@ -47,7 +47,7 @@ const TOPICS: Topic[] = [
     bodyBn: 'একবার সাইন আপ করলেই প্রোফাইল তৈরি হবে, তারপর জিমেইল/মোবাইল আর পাসওয়ার্ড দিয়ে লগইন করুন। সেটিংস থেকে পাসওয়ার্ড বদলাতে পারবেন। পাসওয়ার্ড, PIN বা OTP কাউকে দেবেন না।'
   },
   {
-    titleEn: 'Payment & promos', titleBn: 'পেমেন্ট ও অফার',
+    titleEn: 'Payment help', titleBn: 'পেমেন্ট সাহায্য',
     bodyEn: 'Pay Cash on Delivery, or by bKash/Nagad to the number shown at checkout (the product owner\'s number). Keep your Transaction ID. Never share your bKash/Nagad PIN or OTP — shop staff will never ask for it.',
     bodyBn: 'ক্যাশ অন ডেলিভারিতে, অথবা চেকআউটে দেখানো নম্বরে বিকাশ/নগদে পেমেন্ট করুন (পণ্যের মালিকের নম্বর)। Transaction ID রেখে দিন। বিকাশ/নগদ PIN বা OTP কাউকে দেবেন না — দোকানের কেউ কখনো চাইবে না।'
   },

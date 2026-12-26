@@ -58,7 +58,7 @@ export const localizedTemplates = (cfg: { bkashNumber?: string; nagadNumber?: st
     cod: '✅ نعم، الدفع عند الاستلام متاح. ادفع بعد استلام الطرد وفحصه.',
     delivery: '🚚 نعم، نوصل إلى جميع أنحاء بنغلاديش خلال 2–5 أيام عمل. داخل دكا 60৳، غازيبور/نارايانغانج 100৳، وبقية المناطق 120৳. التوصيل مجاني للطلبات 1500৳ أو أكثر، وتظهر الرسوم عند إتمام الطلب.',
     payment: `💳 نقبل bKash وNagad. عند الدفع سترى بالضبط إلى أي رقم وكم ترسل — تذهب الأموال إلى bKash صاحب المنتج، وتظهر نسبة الإدارة بشكل منفصل. ثم أدخل رقمك وTrxID.\nمتجر bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ العروض الحالية تظهر على الصفحة الرئيسية وعلى المنتجات. التوصيل مجاني للطلبات 1500৳ أو أكثر. أخبرني ما الذي تبحث عنه وسأجد لك أفضل سعر.',
+    offers: '🏷️ لا يوجد نظام كوبونات أو هدايا. الأسعار المخفضة تظهر على المنتجات، والتوصيل مجاني للطلبات 1500৳ أو أكثر.',
     greeting: 'مرحبًا! 👋 أهلًا بك في Market places. أخبرني ما المنتج الذي تبحث عنه، أو اسأل عن التوصيل أو الدفع أو الاسترداد.',
     fallback: `عذرًا، لا أعرف ذلك / لا أستطيع الإجابة. لن أخمن. 🙏\nيمكنك السؤال عن منتج بالاسم، أو عن التوصيل والدفع عند الاستلام وbKash/Nagad والاسترداد.\nللتحدث مع إنسان: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
   },
@@ -67,7 +67,7 @@ export const localizedTemplates = (cfg: { bkashNumber?: string; nagadNumber?: st
     cod: '✅ हाँ, कैश ऑन डिलीवरी उपलब्ध है। पार्सल मिलने और जाँचने के बाद भुगतान करें।',
     delivery: '🚚 हाँ, पूरे बांग्लादेश में 2–5 कार्यदिवस में डिलीवरी होती है। ढाका के अंदर 60৳, गाज़ीपुर/नारायणगंज 100৳, अन्य जिलों में 120৳। 1500৳ या अधिक के ऑर्डर पर डिलीवरी मुफ़्त है; चार्ज चेकआउट पर दिखेगा।',
     payment: `💳 bKash और Nagad स्वीकार हैं। चेकआउट पर दिखेगा किस नंबर पर कितना भेजना है — पैसा प्रोडक्ट मालिक के अपने bKash में जाएगा, एडमिन प्रतिशत अलग दिखेगा। फिर अपना नंबर और TrxID दें।\nदुकान bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ मौजूदा ऑफ़र होमपेज और प्रोडक्ट पर दिखते हैं। 1500৳ या अधिक के ऑर्डर पर डिलीवरी मुफ़्त है। बताइए क्या चाहिए, मैं सबसे अच्छा दाम खोज दूँगा।',
+    offers: '🏷️ कूपन या गिफ्ट सिस्टम नहीं है। छूट वाली कीमत प्रोडक्ट पर दिखती है, 1500৳ या अधिक के ऑर्डर पर डिलीवरी मुफ़्त है।',
     greeting: 'नमस्ते! 👋 Market places में स्वागत है। बताइए कौन सा प्रोडक्ट चाहिए, या डिलीवरी, पेमेंट या रिफंड के बारे में पूछें।',
     fallback: `माफ़ कीजिए, यह मैं नहीं जानता / नहीं कर सकता। मैं अनुमान नहीं लगाऊँगा। 🙏\nप्रोडक्ट का नाम लिखकर पूछें, या डिलीवरी, कैश ऑन डिलीवरी, bKash/Nagad पेमेंट और रिफंड के बारे में पूछें।\nइंसान से बात के लिए: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
   },
@@ -76,7 +76,7 @@ export const localizedTemplates = (cfg: { bkashNumber?: string; nagadNumber?: st
     cod: '✅ جی ہاں، کیش آن ڈیلیوری دستیاب ہے۔ پارسل ملنے اور چیک کرنے کے بعد ادائیگی کریں۔',
     delivery: '🚚 جی ہاں، پورے بنگلہ دیش میں 2–5 کاروباری دنوں میں ڈیلیوری ہوتی ہے۔ ڈھاکا کے اندر 60৳، غازی پور/نارائن گنج 100৳، دیگر اضلاع میں 120৳۔ 1500৳ یا زیادہ کے آرڈر پر ڈیلیوری مفت ہے؛ چارج چیک آؤٹ پر نظر آئے گا۔',
     payment: `💳 bKash اور Nagad قبول ہیں۔ چیک آؤٹ پر نظر آئے گا کس نمبر پر کتنا بھیجنا ہے — رقم پروڈکٹ مالک کے اپنے bKash میں جائے گی، ایڈمن فیصد الگ نظر آئے گا۔ پھر اپنا نمبر اور TrxID دیں۔\nدکان bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ موجودہ آفرز ہوم پیج اور پروڈکٹس پر نظر آتی ہیں۔ 1500৳ یا زیادہ کے آرڈر پر ڈیلیوری مفت ہے۔ بتائیں کیا چاہیے، میں بہترین قیمت تلاش کروں گا۔',
+    offers: '🏷️ کوپن یا گفٹ سسٹم نہیں ہے۔ رعایت والی قیمت پروڈکٹ پر نظر آتی ہے، 1500৳ یا زیادہ کے آرڈر پر ڈیلیوری مفت ہے۔',
     greeting: 'السلام علیکم! 👋 Market places میں خوش آمدید۔ بتائیں کون سا پروڈکٹ چاہیے، یا ڈیلیوری، ادائیگی یا رقم واپسی کے بارے میں پوچھیں۔',
     fallback: `معذرت، یہ میں نہیں جانتا / نہیں کر سکتا۔ میں اندازہ نہیں لگاؤں گا۔ 🙏\nپروڈکٹ کا نام لکھ کر پوچھیں، یا ڈیلیوری، کیش آن ڈیلیوری، bKash/Nagad ادائیگی اور رقم واپسی کے بارے میں پوچھیں۔\nانسان سے بات کے لیے: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
   },
@@ -85,7 +85,7 @@ export const localizedTemplates = (cfg: { bkashNumber?: string; nagadNumber?: st
     cod: '✅ Ha, Cash on Delivery ache. Age taka dite hobe na — product hate peye dekhe tarpor taka dilei hobe.',
     delivery: '🚚 Ha, saradesh e delivery deya hoy, 2-5 kormodibos lage. Dhakar vitore delivery charge 60 taka, Gazipur/Narayanganj e 100 taka, onno jelay 120 taka. 1500 taka ba tar beshi ordere delivery free. Order er somoy charge ta dekhano hobe.',
     payment: `💳 bKash o Nagad e payment kora jabe. Checkout e dekhano hobe kon number e koto taka pathate hobe — jar product, taka tar-i bKash e jabe, admin er percentage thakle alada dekhano hobe. Taka pathiye apnar number o TrxID din.\nDokaner bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ Offer gulo homepage o product er upore dekhano ache. 1500 taka ba tar beshi ordere delivery free. Ki lagbe bolen, ami valo dam khuje dicchi.',
+    offers: '🏷️ Coupon ba gift er kono system nai. Charer dam product er uporei dekhano ache, 1500 taka ba beshi ordere delivery free.',
     greeting: 'Assalamu alaikum! 👋 Market places e sagotom. Kon product khujchen, naki delivery/payment/refund niye jante chan? Likhen, ami sahajjo korchi.',
     fallback: `Dukkho, ei bishoye amar kache sothik tottho nei. Onuman kore bhul tottho dite chai na. 🙏
 Product er naam likhe dam o bistarito jante paren, othoba delivery, Cash on Delivery, bKash/Nagad payment o refund niye jiggasa korte paren.${cfg.supportPhone || cfg.supportWhatsapp ? `
@@ -95,7 +95,7 @@ Sorashori kotha bolte helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.su
     cod: '✅ Sí, pago contra entrega disponible. Pague al recibir y revisar el paquete.',
     delivery: '🚚 Sí, entregamos en todo Bangladés en 2–5 días laborables. Dentro de Daca 60৳, Gazipur/Narayanganj 100৳, otros distritos 120৳; gratis desde 1500৳.',
     payment: `💳 Aceptamos bKash y Nagad. Al pagar verá a qué número enviar cuánto. Tienda bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ Las ofertas están en la página principal y en los productos. Entrega gratis desde 1500৳.',
+    offers: '🏷️ No hay sistema de cupones ni regalos. Los precios con descuento están en los productos y la entrega es gratis desde 1500৳.',
     greeting: '¡Hola! 👋 Bienvenido a Market places. ¿Qué producto busca, o pregunta sobre entrega, pago o reembolso?',
     fallback: `Lo siento, no lo sé / no puedo responder eso. No voy a adivinar. 🙏\nHelpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
   },
@@ -104,7 +104,7 @@ Sorashori kotha bolte helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.su
     cod: '✅ Oui, paiement à la livraison disponible. Payez après réception et vérification.',
     delivery: '🚚 Oui, nous livrons dans tout le Bangladesh en 2–5 jours ouvrables. Dans Dacca 60৳, Gazipur/Narayanganj 100৳, autres districts 120৳ ; gratuite dès 1500৳.',
     payment: `💳 bKash et Nagad acceptés. Au paiement, vous verrez à quel numéro envoyer combien. Boutique bKash : ${cfg.bkashNumber || '-'} · Nagad : ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ Les offres sont sur la page d’accueil et les produits. Livraison gratuite dès 1500৳.',
+    offers: '🏷️ Il n\'y a ni coupons ni cadeaux. Les prix réduits sont sur les produits, livraison gratuite dès 1500৳.',
     greeting: 'Bonjour ! 👋 Bienvenue chez Market places. Quel produit cherchez-vous ?',
     fallback: `Désolé, je ne sais pas / je ne peux pas répondre à cela. Je ne vais pas deviner. 🙏\nHelpline : ${cfg.supportPhone} · WhatsApp : ${cfg.supportWhatsapp}`
   },
@@ -113,7 +113,7 @@ Sorashori kotha bolte helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.su
     cod: '✅ Ja, Zahlung bei Lieferung verfügbar. Zahlen Sie nach Erhalt und Prüfung.',
     delivery: '🚚 Ja, wir liefern landesweit in Bangladesch in 2–5 Werktagen. Innerhalb von Dhaka 60৳, Gazipur/Narayanganj 100৳, andere Bezirke 120৳; kostenlos ab 1500৳.',
     payment: `💳 bKash und Nagad akzeptiert. An der Kasse sehen Sie, an welche Nummer wie viel zu senden ist. Shop bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ Angebote auf der Startseite und bei Produkten. Kostenlose Lieferung ab 1500৳.',
+    offers: '🏷️ Es gibt keine Coupons oder Geschenke. Rabattpreise stehen bei den Produkten, kostenloser Versand ab 1500৳.',
     greeting: 'Hallo! 👋 Willkommen bei Market places. Welches Produkt suchen Sie?',
     fallback: `Entschuldigung, das weiß ich nicht / das kann ich nicht beantworten. Ich rate nicht. 🙏\nHelpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
   },
@@ -122,7 +122,7 @@ Sorashori kotha bolte helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.su
     cod: '✅ Да, оплата при получении доступна. Платите после получения и проверки.',
     delivery: '🚚 Да, доставляем по всему Бангладеш за 2–5 рабочих дней. В Дакке 60৳, Газипур/Нараянгандж 100৳, другие районы 120৳; бесплатно от 1500৳.',
     payment: `💳 Принимаем bKash и Nagad. При оплате вы увидите, на какой номер и сколько отправить. Магазин bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ Предложения на главной странице и у товаров. Бесплатная доставка от 1500৳.',
+    offers: '🏷️ Купонов и подарков нет. Скидочные цены указаны у товаров, бесплатная доставка от 1500৳.',
     greeting: 'Здравствуйте! 👋 Добро пожаловать в Market places. Какой товар вы ищете?',
     fallback: `Извините, я не знаю / не могу на это ответить. Я не буду гадать. 🙏\nHelpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
   },
@@ -131,7 +131,7 @@ Sorashori kotha bolte helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.su
     cod: '✅ 是的，支持货到付款。收到并检查包裹后再付款。',
     delivery: '🚚 是的，孟加拉国全国配送，2–5个工作日。达卡市内60৳，加济布尔/纳拉扬甘杰100৳，其他地区120৳；1500৳及以上免运费。',
     payment: `💳 接受 bKash 和 Nagad。结账时会显示汇到哪个号码、汇多少。商店 bKash：${cfg.bkashNumber || '-'} · Nagad：${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ 优惠在首页和商品上。1500৳及以上免运费。',
+    offers: '🏷️ 没有优惠券或礼品系统。折扣价显示在商品上，1500৳及以上免运费。',
     greeting: '您好！👋 欢迎来到 Market places。您在找什么商品？',
     fallback: `抱歉，我不知道 / 无法回答。我不会猜测。🙏\nHelpline：${cfg.supportPhone} · WhatsApp：${cfg.supportWhatsapp}`
   },
@@ -140,7 +140,7 @@ Sorashori kotha bolte helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.su
     cod: '✅ はい、代金引換が利用できます。受け取り・確認後に支払ってください。',
     delivery: '🚚 はい、バングラデシュ全国へ2〜5営業日で配送します。ダッカ市内60৳、ガジプール/ナラヤンガンジ100৳、他地区120৳。1500৳以上で送料無料。',
     payment: `💳 bKashとNagadが使えます。チェックアウトで送金先と金額が表示されます。店舗 bKash：${cfg.bkashNumber || '-'} · Nagad：${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ オファーはトップページと商品に表示されています。1500৳以上で送料無料。',
+    offers: '🏷️ クーポンやギフトの仕組みはありません。割引価格は商品に表示され、1500৳以上で送料無料です。',
     greeting: 'こんにちは！👋 Market placesへようこそ。どの商品をお探しですか？',
     fallback: `すみません、それは分かりません／お答えできません。推測はしません。🙏\nHelpline：${cfg.supportPhone} · WhatsApp：${cfg.supportWhatsapp}`
   },
@@ -149,7 +149,7 @@ Sorashori kotha bolte helpline: ${cfg.supportPhone || '-'} · WhatsApp: ${cfg.su
     cod: '✅ 네, 착불(수령 후 결제)이 가능합니다. 받고 확인한 뒤 결제하세요.',
     delivery: '🚚 네, 방글라데시 전역에 2–5 영업일 내 배송합니다. 다카 시내 60৳, 가지푸르/나라양간지 100৳, 기타 지역 120৳. 1500৳ 이상 무료 배송.',
     payment: `💳 bKash와 Nagad를 받습니다. 결제 시 어느 번호로 얼마를 보낼지 표시됩니다. 상점 bKash: ${cfg.bkashNumber || '-'} · Nagad: ${cfg.nagadNumber || '-'}`,
-    offers: '🏷️ 혜택은 홈페이지와 상품에 표시됩니다. 1500৳ 이상 무료 배송.',
+    offers: '🏷️ 쿠폰이나 선물 시스템은 없습니다. 할인 가격은 상품에 표시되며 1500৳ 이상 무료 배송입니다.',
     greeting: '안녕하세요! 👋 Market places에 오신 것을 환영합니다. 어떤 상품을 찾으세요?',
     fallback: `죄송합니다. 그것은 모르겠습니다 / 답할 수 없습니다. 추측하지 않겠습니다. 🙏\nHelpline: ${cfg.supportPhone} · WhatsApp: ${cfg.supportWhatsapp}`
   }

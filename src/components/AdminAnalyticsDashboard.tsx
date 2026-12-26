@@ -1,1100 +1,147 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  TrendingUp,
-  ShoppingBag,
-  Package,
-  Users,
-  FileSpreadsheet,
-  Plus,
-  BarChart3,
-  Award,
-  ArrowUpRight,
-  Layers,
-  CheckCircle2,
-  Clock
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Package, Clock, Truck, RefreshCw, Users, AlertTriangle, Edit3, TrendingUp, TrendingDown, Plus, ShoppingBag, Wallet, Activity, Trash2 } from 'lucide-react';
 import { Product, Order, AgentApplication, RefundClaim } from '../types';
-import { formatTaka, formatTakaSymbol, toBengaliNumber } from '../utils/bengali';
-import { getProductTitle, getCategoryName, getLocalizedStoredProductTitle } from '../utils/i18n';
-import { useSavedLanguage } from '../hooks/useSavedLanguage';
+import { formatTaka, toBengaliNumber } from '../utils/bengali';
+import { referralFetch } from '../utils/referral';
 
-interface AdminAnalyticsDashboardProps {
-  orders: Order[];
-  products: Product[];
-  agentApplications: AgentApplication[];
-  refundClaims: RefundClaim[];
-  onExportCSV: (targetOrders?: Order[], filterName?: string) => void;
-  onAddProduct: () => void;
-  onSwitchTab: (tab: 'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds') => void;
+type Tab = 'analytics'|'products'|'orders'|'agents'|'approvals'|'refunds'|'history'|'damage';
+interface Props {
+  orders: Order[]; products: Product[]; agentApplications: AgentApplication[]; refundClaims: RefundClaim[];
+  onExportCSV: (o?: Order[], f?: string) => void; onAddProduct: () => void;
+  onSwitchTab: (t: Tab) => void; onEditProduct?: (p: Product) => void; onDeleteProduct?: (id: string) => void;
 }
+const bn = (n: number) => toBengaliNumber(Math.round(n));
+const Section: React.FC<{icon: React.ReactNode; title: string; sub?: string; action?: React.ReactNode; children: React.ReactNode}> = ({icon,title,sub,action,children}) => (
+  <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span className="w-9 h-9 rounded-xl bg-violet-100 dark:bg-violet-950 text-violet-700 dark:text-violet-300 flex items-center justify-center shrink-0">{icon}</span>
+        <div className="min-w-0"><h4 className="font-black text-slate-900 dark:text-white truncate">{title}</h4>{sub && <p className="text-[11px] text-slate-500 truncate">{sub}</p>}</div>
+      </div>{action}
+    </div>
+    <div className="p-4 sm:p-5">{children}</div>
+  </section>
+);
+const Empty = ({text}:{text:string}) => <p className="text-sm text-slate-500 py-3 text-center">{text}</p>;
+const Row: React.FC<{img?:string; title:string; sub?:string; right?:React.ReactNode}> = ({img,title,sub,right}) => (
+  <div className="flex items-center gap-3 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
+    {img ? <img src={img} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" /> : <span className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0"><Package className="w-5 h-5 text-slate-400"/></span>}
+    <div className="flex-1 min-w-0"><div className="text-sm font-bold truncate">{title}</div>{sub && <div className="text-[11px] text-slate-500 truncate">{sub}</div>}</div>
+    {right}
+  </div>
+);
+const btn = "px-3 py-1.5 rounded-full bg-violet-600 text-white text-xs font-black cursor-pointer shrink-0";
+const ghost = "px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-black cursor-pointer shrink-0";
 
-type RevenueChartMode = 'daily' | 'category' | 'status';
-type RevenueScope = 'valid' | 'delivered';
-type TopProductSource = 'orders' | 'catalog';
-type TopProductSort = 'revenue' | 'units';
-
-interface RevenuePoint {
-  key: string;
-  label: string;
-  fullLabel: string;
-  revenue: number;
-  orderCount: number;
-  units: number;
-  colorClass?: string;
-}
-
-interface TopProductItem {
-  id: string;
-  title: string;
-  category: string;
-  image?: string;
-  units: number;
-  revenue: number;
-  orderCount: number;
-  price: number;
-  rating?: number;
-  stockLeft?: number;
-  sharePct: number;
-}
-
-function parseSoldCount(raw?: string): number {
-  if (!raw) return 0;
-  const cleaned = raw.toUpperCase().replace(/[^0-9.KM]/g, '');
-  const match = cleaned.match(/([0-9]+(?:\.[0-9]+)?)\s*([KM]?)/);
-  if (!match) return 0;
-  const val = parseFloat(match[1]);
-  if (Number.isNaN(val)) return 0;
-  if (match[2] === 'K') return Math.round(val * 1000);
-  if (match[2] === 'M') return Math.round(val * 1000000);
-  return Math.round(val);
-}
-
-function formatShortDateBn(isoOrDateKey: string): string {
-  const d = new Date(isoOrDateKey);
-  if (Number.isNaN(d.getTime())) return isoOrDateKey;
-  const day = toBengaliNumber(d.getDate());
-  const months = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
-  return `${day} ${months[d.getMonth()] || ''}`;
-}
-
-function formatCompactTaka(amount: number): string {
-  if (amount >= 100000) {
-    return `৳${toBengaliNumber((amount / 100000).toFixed(1))}L`;
-  }
-  if (amount >= 1000) {
-    return `৳${toBengaliNumber((amount / 1000).toFixed(1))}K`;
-  }
-  return `৳${toBengaliNumber(Math.round(amount))}`;
-}
-
-export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = ({
-  orders,
-  products,
-  agentApplications,
-  refundClaims,
-  onExportCSV,
-  onAddProduct,
-  onSwitchTab
-}) => {
-  const language = useSavedLanguage();
-  const hasLiveOrders = orders.length > 0;
-
-  const [revenueMode, setRevenueMode] = useState<RevenueChartMode>('daily');
-  const [revenueScope, setRevenueScope] = useState<RevenueScope>('valid');
-  const [selectedRevenueIndex, setSelectedRevenueIndex] = useState<number | null>(null);
-
-  const [topSource, setTopSource] = useState<TopProductSource>(hasLiveOrders ? 'orders' : 'catalog');
-  const userToggledSourceRef = useRef(false);
-  const [topSort, setTopSort] = useState<TopProductSort>('revenue');
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (hasLiveOrders && !userToggledSourceRef.current) {
-      setTopSource('orders');
-    }
-  }, [hasLiveOrders]);
-
-  const productById = useMemo(() => {
-    const map = new Map<string, Product>();
-    products.forEach((p) => map.set(p.id, p));
-    return map;
-  }, [products]);
-
-  const metrics = useMemo(() => {
-    const validOrders = orders.filter((o) => o.status !== 'cancelled');
-    const deliveredOrders = orders.filter((o) => o.status === 'delivered');
-    const activePipelineOrders = orders.filter(
-      (o) => o.status === 'pending' || o.status === 'confirmed'
-    );
-    const cancelledOrders = orders.filter((o) => o.status === 'cancelled');
-
-    const totalValidRevenue = validOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-    const deliveredRevenue = deliveredOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-    const pipelineRevenue = activePipelineOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-    const cancelledRevenue = cancelledOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-
-    const totalUnitsSold = validOrders.reduce((sum, o) => sum + (Number(o.quantity) || 1), 0);
-    const avgOrderValue = validOrders.length > 0 ? Math.round(totalValidRevenue / validOrders.length) : 0;
-    const deliveryRate =
-      validOrders.length > 0 ? Math.round((deliveredOrders.length / validOrders.length) * 100) : 0;
-
-    const pendingAgents = agentApplications.filter((a) => a.status === 'pending').length;
-    const pendingProducts = products.filter((p) => p.approvalStatus === 'pending').length;
-    const pendingRefunds = refundClaims.filter((r) => r.status === 'pending').length;
-    const liveProducts = products.filter((p) => p.approvalStatus !== 'rejected').length;
-
-    return {
-      validOrders,
-      deliveredOrders,
-      activePipelineOrders,
-      cancelledOrders,
-      totalValidRevenue,
-      deliveredRevenue,
-      pipelineRevenue,
-      cancelledRevenue,
-      totalUnitsSold,
-      avgOrderValue,
-      deliveryRate,
-      pendingAgents,
-      pendingProducts,
-      pendingRefunds,
-      liveProducts
-    };
-  }, [orders, products, agentApplications, refundClaims]);
-
-  const couponStats = useMemo(() => {
-    const defs = [
-      { code: 'WELCOME10', rule: '১০% ছাড় (সর্বোচ্চ ৩০০৳)' },
-      { code: 'MEGA100', rule: '১০০০৳+ অর্ডারে ১০০৳ ছাড়' },
-      { code: 'FREESHIP', rule: 'ডেলিভারি ফ্রি' }
-    ];
-    return defs.map((d) => {
-      const used = orders.filter(
-        (o) => o.status !== 'cancelled' && (o.couponCode || '').toUpperCase() === d.code
-      );
-      return {
-        ...d,
-        count: used.length,
-        discount: used.reduce((s, o) => s + (Number(o.couponDiscount) || 0), 0)
-      };
-    });
-  }, [orders]);
-
-  const scopedOrders = useMemo(() => {
-    return revenueScope === 'delivered' ? metrics.deliveredOrders : metrics.validOrders;
-  }, [revenueScope, metrics.deliveredOrders, metrics.validOrders]);
-
-  const revenueSeries: RevenuePoint[] = useMemo(() => {
-    if (revenueMode === 'status') {
-      const statusDefs: Array<{
-        status: Order['status'];
-        label: string;
-        colorClass: string;
-      }> = [
-        { status: 'delivered', label: 'ডেলিভারড', colorClass: 'bg-emerald-500' },
-        { status: 'confirmed', label: 'অনুমোদিত / পথে', colorClass: 'bg-blue-500' },
-        { status: 'pending', label: 'অপেক্ষমাণ', colorClass: 'bg-amber-500' },
-        { status: 'cancelled', label: 'বাতিলকৃত', colorClass: 'bg-rose-500' }
-      ];
-
-      return statusDefs.map((def) => {
-        const subset = orders.filter((o) => o.status === def.status);
-        return {
-          key: def.status,
-          label: def.label,
-          fullLabel: `${def.label} অর্ডার`,
-          revenue: subset.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0),
-          orderCount: subset.length,
-          units: subset.reduce((s, o) => s + (Number(o.quantity) || 1), 0),
-          colorClass: def.colorClass
-        };
-      });
-    }
-
-    if (revenueMode === 'category') {
-      const catMap = new Map<string, RevenuePoint>();
-      scopedOrders.forEach((order) => {
-        const prod = productById.get(order.productId);
-        const category = prod ? getCategoryName(prod.category, language) : getCategoryName('অন্যান্য পণ্য', language);
-        const existing = catMap.get(category) || {
-          key: category,
-          label: category.length > 14 ? `${category.slice(0, 14)}…` : category,
-          fullLabel: category,
-          revenue: 0,
-          orderCount: 0,
-          units: 0
-        };
-        existing.revenue += Number(order.totalAmount) || 0;
-        existing.orderCount += 1;
-        existing.units += Number(order.quantity) || 1;
-        catMap.set(category, existing);
-      });
-
-      return Array.from(catMap.values())
-        .sort((a, b) => b.revenue - a.revenue)
-        .slice(0, 6);
-    }
-
-    // Daily trend: group scopedOrders by YYYY-MM-DD, ensure at least 7-day window ending today (or latest order date)
-    const dayTotals = new Map<string, { revenue: number; orderCount: number; units: number }>();
-    let latestMs = Date.now();
-
-    scopedOrders.forEach((order) => {
-      const parsed = new Date(order.createdAt);
-      const ms = Number.isNaN(parsed.getTime()) ? Date.now() : parsed.getTime();
-      if (ms > latestMs) latestMs = ms;
-      const dayKey = new Date(ms).toISOString().slice(0, 10);
-      const prev = dayTotals.get(dayKey) || { revenue: 0, orderCount: 0, units: 0 };
-      prev.revenue += Number(order.totalAmount) || 0;
-      prev.orderCount += 1;
-      prev.units += Number(order.quantity) || 1;
-      dayTotals.set(dayKey, prev);
-    });
-
-    const points: RevenuePoint[] = [];
-    for (let offset = 6; offset >= 0; offset -= 1) {
-      const dateObj = new Date(latestMs - offset * 24 * 60 * 60 * 1000);
-      const dayKey = dateObj.toISOString().slice(0, 10);
-      const stats = dayTotals.get(dayKey) || { revenue: 0, orderCount: 0, units: 0 };
-      points.push({
-        key: dayKey,
-        label: formatShortDateBn(dayKey),
-        fullLabel: dateObj.toLocaleDateString('bn-BD', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric'
-        }),
-        revenue: stats.revenue,
-        orderCount: stats.orderCount,
-        units: stats.units
-      });
-    }
-    return points;
-  }, [revenueMode, scopedOrders, orders, productById]);
-
-  const maxRevenueValue = useMemo(() => {
-    const rawMax = Math.max(...revenueSeries.map((p) => p.revenue), 0);
-    return rawMax > 0 ? rawMax : 1000;
-  }, [revenueSeries]);
-
-  const activeRevenuePoint =
-    selectedRevenueIndex !== null && revenueSeries[selectedRevenueIndex]
-      ? revenueSeries[selectedRevenueIndex]
-      : revenueSeries.reduce<RevenuePoint | null>(
-          (best, cur) => (!best || cur.revenue > best.revenue ? cur : best),
-          null
-        );
-
-  const topProductsFromOrders: TopProductItem[] = useMemo(() => {
-    const map = new Map<string, Omit<TopProductItem, 'sharePct'>>();
-    metrics.validOrders.forEach((order) => {
-      const prod = productById.get(order.productId);
-      const key = order.productId || order.productTitle;
-      const current = map.get(key) || {
-        id: key,
-        title: prod ? getProductTitle(prod, language) : getLocalizedStoredProductTitle(order.productId, order.productTitle || 'পণ্য', language, products),
-        category: prod ? getCategoryName(prod.category, language) : getCategoryName('মার্কেটপ্লেস', language),
-        image: prod?.image,
-        units: 0,
-        revenue: 0,
-        orderCount: 0,
-        price: prod?.price || order.productPrice || 0,
-        rating: prod?.rating,
-        stockLeft: prod?.stockLeft
-      };
-      current.units += Number(order.quantity) || 1;
-      current.revenue += Number(order.totalAmount) || 0;
-      current.orderCount += 1;
-      map.set(key, current);
-    });
-
-    const list = Array.from(map.values()).sort((a, b) =>
-      topSort === 'units' ? b.units - a.units || b.revenue - a.revenue : b.revenue - a.revenue || b.units - a.units
-    );
-    const totalMetric = list.reduce((s, item) => s + (topSort === 'units' ? item.units : item.revenue), 0);
-
-    return list.slice(0, 6).map((item) => {
-      const val = topSort === 'units' ? item.units : item.revenue;
-      return {
-        ...item,
-        sharePct: totalMetric > 0 ? Math.round((val / totalMetric) * 100) : 0
-      };
-    });
-  }, [metrics.validOrders, productById, topSort, language, products]);
-
-  const topProductsFromCatalog: TopProductItem[] = useMemo(() => {
-    const list = products
-      .filter((p) => p.approvalStatus !== 'rejected')
-      .map((p) => {
-        const units = parseSoldCount(p.soldCount);
-        const estRevenue = units * (Number(p.price) || 0);
-        return {
-          id: p.id,
-          title: getProductTitle(p, language),
-          category: getCategoryName(p.category, language),
-          image: p.image,
-          units,
-          revenue: estRevenue,
-          orderCount: p.reviewCount || 0,
-          price: Number(p.price) || 0,
-          rating: p.rating,
-          stockLeft: p.stockLeft
-        };
-      })
-      .sort((a, b) =>
-        topSort === 'units' ? b.units - a.units || b.revenue - a.revenue : b.revenue - a.revenue || b.units - a.units
-      )
-      .slice(0, 6);
-
-    const totalMetric = list.reduce((s, item) => s + (topSort === 'units' ? item.units : item.revenue), 0);
-    return list.map((item) => {
-      const val = topSort === 'units' ? item.units : item.revenue;
-      return {
-        ...item,
-        sharePct: totalMetric > 0 ? Math.round((val / totalMetric) * 100) : 0
-      };
-    });
-  }, [products, topSort, language]);
-
-  const activeTopProducts =
-    topSource === 'orders' ? topProductsFromOrders : topProductsFromCatalog;
-
-  const maxTopMetric = useMemo(() => {
-    const raw = Math.max(
-      ...activeTopProducts.map((p) => (topSort === 'units' ? p.units : p.revenue)),
-      0
-    );
-    return raw > 0 ? raw : 1;
-  }, [activeTopProducts, topSort]);
-
-  const spotlightProduct =
-    topProductsFromOrders[0] || topProductsFromCatalog[0] || null;
-
-  const selectedProduct =
-    activeTopProducts.find((p) => p.id === selectedProductId) || activeTopProducts[0] || null;
-
-  // SVG Dimensions for Revenue Area/Bar Chart
-  const chartW = 640;
-  const chartH = 220;
-  const padL = 56;
-  const padR = 16;
-  const padT = 18;
-  const padB = 34;
-  const innerW = chartW - padL - padR;
-  const innerH = chartH - padT - padB;
-
-  const barCoords = revenueSeries.map((pt, idx) => {
-    const slotW = innerW / Math.max(revenueSeries.length, 1);
-    const barW = Math.min(44, Math.max(20, slotW * 0.52));
-    const x = padL + idx * slotW + (slotW - barW) / 2;
-    const cx = padL + idx * slotW + slotW / 2;
-    const h = Math.max(pt.revenue > 0 ? 6 : 2, (pt.revenue / maxRevenueValue) * innerH);
-    const y = padT + innerH - h;
-    return { ...pt, idx, x, y, barW, h, cx, slotW };
-  });
-
-  const linePath =
-    revenueMode === 'daily' && barCoords.length > 1
-      ? barCoords
-          .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.cx.toFixed(1)} ${pt.y.toFixed(1)}`)
-          .join(' ')
-      : '';
-
-  const areaPath =
-    revenueMode === 'daily' && barCoords.length > 1
-      ? `${linePath} L ${barCoords[barCoords.length - 1].cx.toFixed(1)} ${(padT + innerH).toFixed(1)} L ${barCoords[0].cx.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`
-      : '';
-
+export const AdminAnalyticsDashboard: React.FC<Props> = ({orders,products,agentApplications,refundClaims,onAddProduct,onSwitchTab,onEditProduct,onDeleteProduct}) => {
+  const [tickets,setTickets] = useState<any[]>([]);
+  useEffect(()=>{ let alive=true; const load=()=>referralFetch('/api/support/tickets').then(r=>{if(alive&&r.ok)setTickets(r.tickets||[])}).catch(()=>{});
+    load(); const id=setInterval(load,30000); return ()=>{alive=false;clearInterval(id)}; },[]);
+  const valid = orders.filter(o=>o.status!=='cancelled');
+  const revenue = valid.reduce((s,o)=>s+(o.totalAmount||0),0);
+  const pendingOrders = orders.filter(o=>o.status==='pending');
+  const deliveryOrders = orders.filter(o=>o.status==='confirmed'||o.status==='delivered');
+  const pendingProducts = products.filter(p=>p.approvalStatus==='pending');
+  const pendingAgents = agentApplications.filter(a=>a.status==='pending');
+  const damageTickets = tickets.filter(t=>t.type==='damage');
+  const damagedRefunds = refundClaims.filter(r=>r.issueType==='damaged');
+  const days = useMemo(()=>{ const out:{label:string;value:number}[]=[];
+    for(let i=6;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); const key=d.toDateString();
+      out.push({label:`${d.getDate()}/${d.getMonth()+1}`, value: valid.filter(o=>new Date(o.createdAt).toDateString()===key).reduce((s,o)=>s+(o.totalAmount||0),0)}); }
+    return out; },[orders]);
+  const maxDay = Math.max(1,...days.map(d=>d.value));
+  const market = useMemo(()=> products.map(p=>{
+    let units=0, rev=0, count=0;
+    valid.forEach(o=>{ const items=o.items?.length?o.items:[{productId:o.productId,quantity:o.quantity,unitPrice:o.productPrice}];
+      items.forEach(it=>{ if(it.productId===p.id){units+=it.quantity||0; rev+=(it.unitPrice||0)*(it.quantity||0); count++;} }); });
+    return {p, views:p.viewCount||0, units, rev, count, score:(p.viewCount||0)+units*10};
+  }).sort((a,b)=>b.score-a.score),[products,orders]);
+  const down = [...market].sort((a,b)=>a.score-b.score).slice(0,5);
+  const activity = [
+    ...orders.slice(0,5).map(o=>({at:o.createdAt,text:`অর্ডার ${o.id} — ${o.productTitle}`,sub:`${o.status} · ${formatTaka(o.totalAmount)}`})),
+    ...refundClaims.slice(0,3).map(r=>({at:r.createdAt,text:`রিফান্ড আবেদন — ${r.orderId}`,sub:r.status})),
+    ...damageTickets.slice(0,3).map((t:any)=>({at:t.createdAt,text:`ড্যামেজ রিপোর্ট — ${t.orderId||''}`,sub:t.status||''})),
+  ].sort((a,b)=>new Date(b.at).getTime()-new Date(a.at).getTime()).slice(0,6);
+  const stats = [
+    {label:'মোট বিক্রি (বাতিল ছাড়া)', value:formatTaka(revenue), icon:<Wallet className="w-5 h-5"/>},
+    {label:'মোট অর্ডার', value:bn(orders.length), icon:<ShoppingBag className="w-5 h-5"/>},
+    {label:'প্রোডাক্ট', value:bn(products.length), icon:<Package className="w-5 h-5"/>},
+    {label:'পেন্ডিং অর্ডার', value:bn(pendingOrders.length), icon:<Clock className="w-5 h-5"/>},
+  ];
   return (
     <div className="space-y-4">
-      {/* Top KPI Summary Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* KPI 1: Total Revenue */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              মোট আয় (Total Revenue)
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="mt-2">
-            <h4 className="text-2xl font-black text-slate-900 dark:text-white tabular-nums tracking-tight">
-              {formatTakaSymbol(metrics.totalValidRevenue)}
-            </h4>
-            <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              <span>ডেলিভারড: {formatTakaSymbol(metrics.deliveredRevenue)}</span>
-              <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                চলমান: {formatTakaSymbol(metrics.pipelineRevenue)}
-              </span>
-            </div>
+      <div className="rounded-3xl bg-gradient-to-r from-violet-700 via-indigo-600 to-blue-600 text-white p-5 sm:p-6 shadow-lg">
+        <p className="text-xs font-bold opacity-80">Market places · এডমিন ড্যাশবোর্ড</p>
+        <h3 className="text-xl sm:text-2xl font-black mt-1">আসসালামু আলাইকুম, আপনার দোকানের আজকের হিসাব</h3>
+        <p className="text-sm opacity-90 mt-1">রিয়েল টাইম আপডেট চালু আছে — প্রোডাক্ট বদলালে কাস্টমার সাথে সাথে দেখবে।</p>
+        <button onClick={onAddProduct} className="mt-4 px-4 py-2 rounded-full bg-white text-indigo-700 text-sm font-black inline-flex items-center gap-1.5 cursor-pointer"><Plus className="w-4 h-4"/> নতুন প্রোডাক্ট যোগ করুন</button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {stats.map(s=>(<div key={s.label} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <span className="w-10 h-10 rounded-2xl bg-violet-100 dark:bg-violet-950 text-violet-700 dark:text-violet-300 flex items-center justify-center">{s.icon}</span>
+          <div className="text-xl font-black mt-3 tabular-nums">{s.value}</div><div className="text-[11px] text-slate-500 font-bold mt-0.5">{s.label}</div>
+        </div>))}
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+          <h4 className="font-black">শেষ ৭ দিনের বিক্রি</h4><p className="text-[11px] text-slate-500">আসল অর্ডার থেকে, বাতিল অর্ডার বাদে</p>
+          <div className="flex items-end gap-2 h-36 mt-4">
+            {days.map(d=>(<div key={d.label} className="flex-1 flex flex-col items-center gap-1.5 min-w-0">
+              <span className="text-[10px] font-bold text-slate-500 tabular-nums">{d.value?formatTaka(d.value):'০'}</span>
+              <div className="w-full max-w-10 rounded-t-xl bg-gradient-to-t from-violet-600 to-blue-500" style={{height:`${Math.max(4,(d.value/maxDay)*100)}%`}}/>
+              <span className="text-[10px] text-slate-500">{d.label}</span></div>))}
           </div>
         </div>
-
-        {/* KPI 2: Orders & Average Value */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              মোট অর্ডার ও গড় মূল্য
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-orange-50 dark:bg-orange-950/60 text-[#fb7701] flex items-center justify-center shrink-0">
-              <ShoppingBag className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="mt-2">
-            <div className="flex items-baseline gap-2">
-              <h4 className="text-2xl font-black text-slate-900 dark:text-white tabular-nums tracking-tight">
-                {toBengaliNumber(metrics.validOrders.length)} টি
-              </h4>
-              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {toBengaliNumber(metrics.deliveryRate)}% ডেলিভারি
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              <span>গড় অর্ডার: {formatTakaSymbol(metrics.avgOrderValue)}</span>
-              <span>বিক্রিত পিস: {toBengaliNumber(metrics.totalUnitsSold)}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 3: Top-Selling Product Spotlight */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              সেরা বিক্রিত পণ্য
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Award className="w-4 h-4" />
-            </span>
-          </div>
-          {spotlightProduct ? (
-            <div className="mt-2">
-              <h4
-                className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1"
-                title={spotlightProduct.title}
-              >
-                {spotlightProduct.title}
-              </h4>
-              <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                <span className="font-bold text-[#fb7701]">
-                  {formatTakaSymbol(spotlightProduct.revenue)}
-                </span>
-                <span>
-                  {toBengaliNumber(spotlightProduct.units)} পিস{' '}
-                  {topProductsFromOrders.length > 0 ? '(লাইভ)' : '(ক্যাটালগ)'}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <p className="mt-2 text-xs text-slate-400">কোনো পণ্য ডাটা নেই</p>
-          )}
-        </div>
-
-        {/* KPI 4: Catalog & Operations */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              স্টোর ও পেন্ডিং কাজ
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Package className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="mt-2">
-            <div className="flex items-baseline gap-2">
-              <h4 className="text-2xl font-black text-slate-900 dark:text-white tabular-nums tracking-tight">
-                {toBengaliNumber(metrics.liveProducts)} পণ্য
-              </h4>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                {toBengaliNumber(agentApplications.length)} এজেন্ট
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              <span>পেন্ডিং অনুমোদন: {toBengaliNumber(metrics.pendingProducts + metrics.pendingAgents)}</span>
-              <span>রিফান্ড: {toBengaliNumber(metrics.pendingRefunds)}</span>
-            </div>
-          </div>
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+          <h4 className="font-black flex items-center gap-2"><Activity className="w-4 h-4 text-violet-600"/> সাম্প্রতিক কাজ</h4>
+          {activity.length?activity.map((a,i)=>(<div key={i} className="py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
+            <div className="text-xs font-bold truncate">{a.text}</div><div className="text-[11px] text-slate-500">{a.sub} · {new Date(a.at).toLocaleString('bn-BD')}</div></div>)):<Empty text="এখনো কোনো কাজ নেই"/>}
         </div>
       </div>
 
-      {/* Coupon usage */}
-      <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
-        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
-          কুপন চালু আছে — ব্যবহারের হিসাব
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {couponStats.map((c) => (
-            <div key={c.code} className="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2">
-              <div className="font-black text-sm text-slate-900 dark:text-white">{c.code}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{c.rule}</div>
-              <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                ব্যবহার: {toBengaliNumber(c.count)} বার
-                {c.discount > 0 ? ` • মোট ছাড়: ${formatTakaSymbol(c.discount)}` : ''}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <Section icon={<Package className="w-5 h-5"/>} title="১. প্রোডাক্ট" sub={`মোট ${bn(products.length)}টি প্রোডাক্ট`} action={<button className={btn} onClick={()=>onSwitchTab('products')}>সব দেখুন</button>}>
+        {products.length?products.slice(0,8).map(p=>(<Row key={p.id} img={p.image} title={p.title} sub={`${p.category} · স্টক ${bn(p.stockLeft??0)}`} right={<span className="font-black text-sm">{formatTaka(p.price)}</span>}/>)):<Empty text="কোনো প্রোডাক্ট নেই"/>}
+      </Section>
 
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* CHART 1: Total Revenue Chart (7 cols on lg) */}
-        <section
-          aria-label="Total Revenue Performance Chart"
-          className="lg:col-span-7 p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-[#fb7701]" />
-                <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  মোট আয় বিশ্লেষণ (Revenue Chart)
-                </h5>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                {revenueScope === 'delivered' ? 'ডেলিভারড আয়:' : 'সকল বৈধ অর্ডার আয়:'}{' '}
-                <span className="font-bold text-slate-800 dark:text-slate-200">
-                  {formatTaka(
-                    revenueScope === 'delivered'
-                      ? metrics.deliveredRevenue
-                      : metrics.totalValidRevenue
-                  )}
-                </span>
-              </p>
-            </div>
+      <Section icon={<Clock className="w-5 h-5"/>} title="২. পেন্ডিং" sub={`অর্ডার ${bn(pendingOrders.length)} · প্রোডাক্ট অনুমোদন ${bn(pendingProducts.length)} · এজেন্ট ${bn(pendingAgents.length)}`} action={<button className={btn} onClick={()=>onSwitchTab('orders')}>অর্ডার দেখুন</button>}>
+        {pendingOrders.length?pendingOrders.slice(0,8).map(o=>(<Row key={o.id} title={`${o.id} — ${o.productTitle}`} sub={`${o.customerName} · ${o.district}`} right={<span className="font-black text-sm">{formatTaka(o.totalAmount)}</span>}/>)):<Empty text="পেন্ডিং অর্ডার নেই"/>}
+        {pendingProducts.length>0 && <button className={`${ghost} mt-2`} onClick={()=>onSwitchTab('approvals')}>পণ্য অনুমোদন ({bn(pendingProducts.length)})</button>}
+      </Section>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/* Breakdown mode selector */}
-              <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-semibold">
-                {(
-                  [
-                    { id: 'daily', label: 'দৈনিক' },
-                    { id: 'category', label: 'ক্যাটাগরি' },
-                    { id: 'status', label: 'স্ট্যাটাস' }
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setRevenueMode(tab.id);
-                      setSelectedRevenueIndex(null);
-                    }}
-                    className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer min-h-[34px] ${
-                      revenueMode === tab.id
-                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+      <Section icon={<Truck className="w-5 h-5"/>} title="৩. ডেলিভারি" sub={`নিশ্চিত/ডেলিভারি হয়েছে ${bn(deliveryOrders.length)}টি`} action={<button className={btn} onClick={()=>onSwitchTab('orders')}>সব অর্ডার</button>}>
+        {deliveryOrders.length?deliveryOrders.slice(0,8).map(o=>(<Row key={o.id} title={`${o.id} — ${o.productTitle}`} sub={`${o.customerName} · ${o.status==='delivered'?'ডেলিভারি হয়েছে':'নিশ্চিত হয়েছে'}`} right={<span className="font-black text-sm">{formatTaka(o.totalAmount)}</span>}/>)):<Empty text="ডেলিভারির অর্ডার নেই"/>}
+      </Section>
 
-              {revenueMode !== 'status' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRevenueScope((prev) => (prev === 'valid' ? 'delivered' : 'valid'))
-                  }
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer min-h-[34px] whitespace-nowrap"
-                >
-                  {revenueScope === 'valid' ? 'ফিল্টার: সব বৈধ' : 'ফিল্টার: ডেলিভারড'}
-                </button>
-              )}
-            </div>
-          </div>
+      <Section icon={<RefreshCw className="w-5 h-5"/>} title="৪. রিফান্ড" sub={`মোট আবেদন ${bn(refundClaims.length)}টি`} action={<button className={btn} onClick={()=>onSwitchTab('refunds')}>রিফান্ড দেখুন</button>}>
+        {refundClaims.length?refundClaims.slice(0,8).map(r=>(<Row key={r.id} title={`${r.orderId} — ${r.customerName}`} sub={`${r.issueType} · ${r.status}`} right={<span className="font-black text-sm">{formatTaka(r.refundAmount??r.requestedAmount)}</span>}/>)):<Empty text="রিফান্ড আবেদন নেই"/>}
+      </Section>
 
-          {/* Interactive Readout Bar */}
-          {scopedOrders.length > 0 || (revenueMode === 'status' && orders.length > 0) ? (
-            <>
-              <div className="mt-3 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs">
-                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#fb7701] shrink-0" />
-                  <span>{activeRevenuePoint?.fullLabel || 'তথ্য'}</span>
-                </div>
-                <div className="flex items-center gap-4 tabular-nums">
-                  <span className="font-black text-slate-900 dark:text-white">
-                    {formatTakaSymbol(activeRevenuePoint?.revenue || 0)}
-                  </span>
-                  <span className="text-slate-500 dark:text-slate-400">
-                    {toBengaliNumber(activeRevenuePoint?.orderCount || 0)} অর্ডার •{' '}
-                    {toBengaliNumber(activeRevenuePoint?.units || 0)} পিস
-                  </span>
-                </div>
-              </div>
+      <Section icon={<Users className="w-5 h-5"/>} title="৫. এজেন্ট" sub={`আবেদন ${bn(agentApplications.length)}টি · পেন্ডিং ${bn(pendingAgents.length)}টি`} action={<button className={btn} onClick={()=>onSwitchTab('agents')}>এজেন্ট দেখুন</button>}>
+        {agentApplications.length?agentApplications.slice(0,8).map(a=>(<Row key={a.id} title={`${a.shopName} — ${a.userName}`} sub={`${a.shopCategory} · ${a.status}`}/>)):<Empty text="এজেন্ট আবেদন নেই"/>}
+      </Section>
 
-              {/* Responsive Interactive SVG Chart */}
-              <div className="mt-3 w-full">
-                <svg
-                  viewBox={`0 0 ${chartW} ${chartH}`}
-                  className="w-full h-auto select-none overflow-visible"
-                  role="img"
-                  aria-label="Revenue performance bar and trend chart"
-                >
-                  <defs>
-                    <linearGradient id="revenueAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#fb7701" stopOpacity="0.24" />
-                      <stop offset="100%" stopColor="#fb7701" stopOpacity="0.01" />
-                    </linearGradient>
-                    <linearGradient id="revenueBarGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#fb7701" />
-                      <stop offset="100%" stopColor="#ea580c" />
-                    </linearGradient>
-                  </defs>
+      <Section icon={<AlertTriangle className="w-5 h-5"/>} title="৬. ড্যামেজ রিপোর্ট" sub={`টিকেট ${bn(damageTickets.length)}টি · ড্যামেজ রিফান্ড ${bn(damagedRefunds.length)}টি`} action={<button className={btn} onClick={()=>onSwitchTab('damage')}>সব টিকেট</button>}>
+        {(damageTickets.length||damagedRefunds.length)?<>
+          {damageTickets.slice(0,6).map((t:any)=>(<Row key={t.id} title={`অর্ডার ${t.orderId||'-'}`} sub={`${t.message||t.description||''} · ${t.status||''}`}/>))}
+          {damagedRefunds.slice(0,6).map(r=>(<Row key={r.id} title={`রিফান্ড ${r.orderId} — ${r.customerName}`} sub={r.description} right={<span className="font-black text-sm">{formatTaka(r.refundAmount??r.requestedAmount)}</span>}/>))}
+        </>:<Empty text="ড্যামেজ রিপোর্ট নেই"/>}
+      </Section>
 
-                  {/* Horizontal Y-Axis Gridlines */}
-                  {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                    const y = padT + innerH * (1 - ratio);
-                    const tickVal = maxRevenueValue * ratio;
-                    return (
-                      <g key={ratio}>
-                        <line
-                          x1={padL}
-                          y1={y}
-                          x2={chartW - padR}
-                          y2={y}
-                          stroke="currentColor"
-                          className="text-slate-200 dark:text-slate-800"
-                          strokeDasharray={ratio === 0 ? undefined : '3 3'}
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={padL - 8}
-                          y={y + 4}
-                          textAnchor="end"
-                          className="fill-slate-400 dark:fill-slate-500 text-[10px] font-medium tabular-nums"
-                        >
-                          {formatCompactTaka(tickVal)}
-                        </text>
-                      </g>
-                    );
-                  })}
+      <Section icon={<Edit3 className="w-5 h-5"/>} title="৭. প্রোডাক্ট চেঞ্জ/এডিটিং" sub="দাম, ছবি, স্টক বদলালে কাস্টমার রিয়েল টাইমে দেখবে" action={<button className={btn} onClick={onAddProduct}>+ নতুন প্রোডাক্ট</button>}>
+        {products.length?products.map(p=>(<Row key={p.id} img={p.image} title={p.title} sub={`${formatTaka(p.price)} · স্টক ${bn(p.stockLeft??0)}`} right={<span className="flex gap-1.5">
+          <button className={ghost} onClick={()=>onEditProduct?.(p)}>এডিট</button>
+          <button className="px-2.5 py-1.5 rounded-full bg-rose-50 text-rose-600 cursor-pointer" aria-label="মুছুন" onClick={()=>{if(confirm('এই প্রোডাক্ট মুছে ফেলবেন?'))onDeleteProduct?.(p.id)}}><Trash2 className="w-4 h-4"/></button>
+        </span>}/>)):<Empty text="কোনো প্রোডাক্ট নেই"/>}
+      </Section>
 
-                  {/* Optional Trend Area in Daily Mode */}
-                  {areaPath && <path d={areaPath} fill="url(#revenueAreaGrad)" />}
-
-                  {/* Bars */}
-                  {barCoords.map((bar) => {
-                    const isActive =
-                      selectedRevenueIndex === bar.idx ||
-                      (selectedRevenueIndex === null &&
-                        activeRevenuePoint?.key === bar.key);
-                    const barFill =
-                      revenueMode === 'status'
-                        ? bar.key === 'delivered'
-                          ? '#16a34a'
-                          : bar.key === 'confirmed'
-                          ? '#2563eb'
-                          : bar.key === 'pending'
-                          ? '#d97706'
-                          : '#dc2626'
-                        : 'url(#revenueBarGrad)';
-
-                    return (
-                      <g
-                        key={bar.key}
-                        className="cursor-pointer"
-                        onMouseEnter={() => setSelectedRevenueIndex(bar.idx)}
-                        onClick={() => setSelectedRevenueIndex(bar.idx)}
-                      >
-                        {/* Invisible larger hit target for touch */}
-                        <rect
-                          x={bar.cx - bar.slotW / 2}
-                          y={padT}
-                          width={bar.slotW}
-                          height={innerH + padB}
-                          fill="transparent"
-                        />
-                        {/* Highlight Column Backdrop */}
-                        {isActive && (
-                          <rect
-                            x={bar.x - 4}
-                            y={padT}
-                            width={bar.barW + 8}
-                            height={innerH}
-                            rx={8}
-                            className="fill-slate-100/80 dark:fill-slate-800/50"
-                          />
-                        )}
-                        {/* Actual Data Bar */}
-                        <rect
-                          x={bar.x}
-                          y={bar.y}
-                          width={bar.barW}
-                          height={bar.h}
-                          rx={6}
-                          fill={barFill}
-                          opacity={isActive ? 1 : 0.78}
-                        />
-                        {/* Value Label Above Active Bar */}
-                        {bar.revenue > 0 && isActive && (
-                          <text
-                            x={bar.cx}
-                            y={Math.max(padT + 10, bar.y - 6)}
-                            textAnchor="middle"
-                            className="fill-slate-900 dark:fill-white text-[10px] font-bold tabular-nums"
-                          >
-                            {formatCompactTaka(bar.revenue)}
-                          </text>
-                        )}
-                        {/* X-Axis Label */}
-                        <text
-                          x={bar.cx}
-                          y={chartH - 10}
-                          textAnchor="middle"
-                          className={`text-[10px] font-semibold ${
-                            isActive
-                              ? 'fill-slate-900 dark:fill-white'
-                              : 'fill-slate-500 dark:fill-slate-400'
-                          }`}
-                        >
-                          {bar.label}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* Trend Line Overlay in Daily Mode */}
-                  {linePath && (
-                    <path
-                      d={linePath}
-                      fill="none"
-                      stroke="#fb7701"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  )}
-                  {revenueMode === 'daily' &&
-                    barCoords.map((pt) => (
-                      <circle
-                        key={`dot-${pt.key}`}
-                        cx={pt.cx}
-                        cy={pt.y}
-                        r={selectedRevenueIndex === pt.idx ? 4.5 : 3}
-                        fill="#ffffff"
-                        stroke="#fb7701"
-                        strokeWidth="2"
-                        className="pointer-events-none"
-                      />
-                    ))}
-                </svg>
-              </div>
-            </>
-          ) : (
-            /* Empty Revenue State */
-            <div className="my-4 py-10 px-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 text-center">
-              <div className="w-11 h-11 rounded-2xl bg-orange-50 dark:bg-orange-950/50 text-[#fb7701] flex items-center justify-center mx-auto mb-3">
-                <TrendingUp className="w-5 h-5" />
-              </div>
-              <h6 className="text-sm font-bold text-slate-900 dark:text-white">
-                এখনও কোনো কাস্টমার অর্ডারের আয় রেকর্ড হয়নি
-              </h6>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
-                ক্রেতারা চেকআউট থেকে অর্ডার করলেই এখানে দৈনিক, ক্যাটাগরি ও স্ট্যাটাস ভিত্তিক আয়ের চার্ট স্বয়ংক্রিয়ভাবে দেখাবে।
-              </p>
-              <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onSwitchTab('orders')}
-                  className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer hover:opacity-90 transition-opacity min-h-[40px]"
-                >
-                  অর্ডার ট্যাব দেখুন
-                </button>
-                <button
-                  type="button"
-                  onClick={onAddProduct}
-                  className="px-4 py-2 rounded-xl bg-[#fb7701] text-white text-xs font-bold cursor-pointer hover:bg-[#e65100] transition-colors min-h-[40px]"
-                >
-                  নতুন পণ্য যোগ করুন
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Bottom Summary Strip inside Revenue Card */}
-          <div className="mt-2 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-center sm:text-left">
-            <div className="px-2 py-1">
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-center sm:justify-start gap-1">
-                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                ডেলিভারড
-              </span>
-              <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
-                {formatTakaSymbol(metrics.deliveredRevenue)}
-              </p>
-            </div>
-            <div className="px-2 py-1 border-x border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-center sm:justify-start gap-1">
-                <Clock className="w-3 h-3 text-amber-500" />
-                চলমান পাইপলাইন
-              </span>
-              <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
-                {formatTakaSymbol(metrics.pipelineRevenue)}
-              </p>
-            </div>
-            <div className="px-2 py-1">
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-center sm:justify-start gap-1">
-                <Layers className="w-3 h-3 text-rose-500" />
-                বাতিলকৃত
-              </span>
-              <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
-                {formatTakaSymbol(metrics.cancelledRevenue)}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* CHART 2: Top-Selling Products Horizontal Ranked Chart (5 cols on lg) */}
-        <section
-          aria-label="Top Selling Products Chart"
-          className="lg:col-span-5 p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between"
-        >
-          <div className="flex flex-col gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Award className="w-4 h-4 text-[#fb7701]" />
-                  <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    সেরা বিক্রিত পণ্য (Top Sellers)
-                  </h5>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {topSource === 'orders'
-                    ? 'কাস্টমারদের লাইভ অর্ডার অনুযায়ী শীর্ষ পণ্য'
-                    : 'ক্যাটালগ বিক্রয় ও জনপ্রিয়তা অনুযায়ী শীর্ষ পণ্য'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onSwitchTab('products')}
-                className="text-[11px] font-bold text-[#fb7701] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0 py-1"
-              >
-                <span>সব পণ্য</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              {/* Source Switch: Live Orders vs Catalog Bestsellers */}
-              <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-semibold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    userToggledSourceRef.current = true;
-                    setTopSource('orders');
-                    setSelectedProductId(null);
-                  }}
-                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer min-h-[32px] ${
-                    topSource === 'orders'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  লাইভ অর্ডার ({toBengaliNumber(topProductsFromOrders.length)})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    userToggledSourceRef.current = true;
-                    setTopSource('catalog');
-                    setSelectedProductId(null);
-                  }}
-                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer min-h-[32px] ${
-                    topSource === 'catalog'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  ক্যাটালগ সেরা
-                </button>
-              </div>
-
-              {/* Metric Sort Toggle: Revenue vs Units */}
-              <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setTopSort('revenue')}
-                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer min-h-[32px] ${
-                    topSort === 'revenue'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  আয় (৳)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTopSort('units')}
-                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer min-h-[32px] ${
-                    topSort === 'units'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  বিক্রয় সংখ্যা
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Horizontal Bar Chart List */}
-          {activeTopProducts.length > 0 ? (
-            <div className="mt-3 space-y-2.5 flex-1">
-              {activeTopProducts.map((item, idx) => {
-                const metricVal = topSort === 'units' ? item.units : item.revenue;
-                const widthPct = Math.max(8, Math.round((metricVal / maxTopMetric) * 100));
-                const isSelected = selectedProduct?.id === item.id;
-
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedProductId(item.id)}
-                    onMouseEnter={() => setSelectedProductId(item.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-orange-50/60 dark:bg-orange-950/20 border-orange-200 dark:border-orange-900/50'
-                        : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`w-5 h-5 rounded-md text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums ${
-                          idx === 0
-                            ? 'bg-[#fb7701] text-white'
-                            : idx === 1
-                            ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {toBengaliNumber(idx + 1)}
-                      </span>
-
-                      {item.image ? (
-                        <img
-                          src={item.image}
-                          alt={item.title}
-                          referrerPolicy="no-referrer"
-                          className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                          <Package className="w-4 h-4 text-slate-400" />
-                        </div>
-                      )}
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {item.title}
-                          </p>
-                          <span className="text-xs font-black text-slate-900 dark:text-white tabular-nums shrink-0">
-                            {topSort === 'units'
-                              ? `${toBengaliNumber(item.units)} পিস`
-                              : formatCompactTaka(item.revenue)}
-                          </span>
-                        </div>
-
-                        {/* Horizontal Bar */}
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <div className="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                idx === 0
-                                  ? 'bg-[#fb7701]'
-                                  : idx === 1
-                                  ? 'bg-emerald-500'
-                                  : 'bg-slate-500 dark:bg-slate-400'
-                              }`}
-                              style={{ width: `${widthPct}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums w-9 text-right">
-                            {toBengaliNumber(item.sharePct)}%
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-
-              {/* Selected Product Detail Bar */}
-              {selectedProduct && (
-                <div className="mt-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
-                  <span className="truncate font-semibold">
-                    একক দাম: {formatTakaSymbol(selectedProduct.price)}
-                  </span>
-                  <span className="shrink-0">
-                    বিক্রয়: {toBengaliNumber(selectedProduct.units)} পিস • আয়:{' '}
-                    <strong className="text-slate-900 dark:text-white">
-                      {formatTakaSymbol(selectedProduct.revenue)}
-                    </strong>
-                  </span>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="my-4 py-10 px-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 text-center">
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                লাইভ অর্ডার থেকে কোনো বিক্রয় ডাটা এখনও জমা হয়নি
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                বর্তমান পণ্যের জনপ্রিয়তা দেখতে উপরের &ldquo;ক্যাটালগ সেরা&rdquo; অপশন চাপুন।
-              </p>
-              <button
-                type="button"
-                onClick={() => setTopSource('catalog')}
-                className="mt-3 px-4 py-2 rounded-xl bg-[#fb7701] text-white text-xs font-bold cursor-pointer hover:bg-[#e65100] min-h-[38px]"
-              >
-                ক্যাটালগ সেরা পণ্য দেখুন
-              </button>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Quick Actions Toolbar */}
-      <div className="p-4 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h5 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
-            সুপার এডমিন কুইক অ্যাকশন
-          </h5>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            সরাসরি নতুন পণ্য যোগ করুন, অর্ডার CSV এক্সপোর্ট করুন অথবা এজেন্ট অনুমোদন দিন।
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => onExportCSV(orders, 'all')}
-            disabled={orders.length === 0}
-            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all min-h-[42px]"
-            title="বুককিপিং এর জন্য সকল কাস্টমার অর্ডার CSV ডাউনলোড করুন"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Export CSV ({toBengaliNumber(orders.length)})</span>
-          </button>
-          <button
-            type="button"
-            onClick={onAddProduct}
-            className="px-4 py-2.5 bg-[#fb7701] hover:bg-[#e65100] text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer min-h-[42px]"
-          >
-            <Plus className="w-4 h-4" />
-            <span>নতুন পণ্য যোগ করুন</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSwitchTab('agents')}
-            className="px-4 py-2.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer min-h-[42px]"
-          >
-            <Users className="w-4 h-4" />
-            <span>এজেন্ট অনুমোদন</span>
-          </button>
-        </div>
-      </div>
+      <Section icon={<TrendingUp className="w-5 h-5"/>} title="৮. কোন প্রোডাক্ট কত মার্কেট পাইছে / কোনটা ডাউনে আছে" sub="আসল হিসাব: প্রোডাক্ট দেখা (view) + অর্ডারের পরিমাণ ও বিক্রি">
+        <h5 className="text-sm font-black text-emerald-600 flex items-center gap-1.5"><TrendingUp className="w-4 h-4"/> বেশি মার্কেট পাইছে</h5>
+        {market.slice(0,8).map(m=>(<Row key={m.p.id} img={m.p.image} title={m.p.title} sub={`দেখেছে ${bn(m.views)} বার · অর্ডার ${bn(m.count)}টি · বিক্রি ${bn(m.units)}টি`} right={<span className="font-black text-sm">{formatTaka(m.rev)}</span>}/>))}
+        <h5 className="text-sm font-black text-rose-600 flex items-center gap-1.5 mt-5"><TrendingDown className="w-4 h-4"/> ডাউনে আছে (কম দেখা/কম বিক্রি)</h5>
+        {down.map(m=>(<Row key={m.p.id} img={m.p.image} title={m.p.title} sub={`দেখেছে ${bn(m.views)} বার · বিক্রি ${bn(m.units)}টি · স্টক ${bn(m.p.stockLeft??0)}`} right={<button className={ghost} onClick={()=>onEditProduct?.(m.p)}>এডিট</button>}/>))}
+      </Section>
     </div>
   );
 };

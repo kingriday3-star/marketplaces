@@ -372,7 +372,7 @@ export const TrustProtectionModal: React.FC<TrustProtectionModalProps> = ({
                     }
                   },
                   {
-                    labelBn: 'প্রমোশনাল ডিসকাউন্ট ও ফ্ল্যাশ অফার নোটিফিকেশন',
+                    labelBn: 'ছাড়ের পণ্যের নোটিফিকেশন',
                     labelEn: 'Promotional Deals & Bonus Notifications',
                     checked: promoAlertsOptIn,
                     onToggle: () => {

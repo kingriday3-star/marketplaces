@@ -230,13 +230,12 @@ export async function registerWithOtpServer(
 password: string,
   channel: 'gmail' | 'phone',
   verificationToken: string,
-  referralCode?: string
-): Promise<{ user?: User; error?: string; referral?: { ok: boolean; error?: string; coupon?: string } }> {
+): Promise<{ user?: User; error?: string }> {
   try {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, identifier, password, channel, verificationToken, referralCode: referralCode?.trim().toUpperCase() || undefined })
+      body: JSON.stringify({ name, identifier, password, channel, verificationToken })
     });
     const data = await res.json();
     if (!res.ok || !data.user) {
@@ -253,7 +252,7 @@ password: string,
       saveStoredUsers(users);
     }
     setCurrentUser(user);
-    return { user, referral: data.referral };
+    return { user };
   } catch {
     return { error: 'Network error during registration' };
   }

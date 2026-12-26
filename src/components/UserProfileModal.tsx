@@ -90,7 +90,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const { isInstalled, isIframe, install } = usePWAInstall();
   const [installing, setInstalling] = useState(false);
   const [installSuccessToast, setInstallSuccessToast] = useState(false);
-  const [showGiftAlert, setShowGiftAlert] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
@@ -325,22 +324,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
           </div>
 
-          {/* Balance & Coupons Strip */}
-          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 text-center divide-x divide-slate-200 dark:divide-slate-800">
+          {/* Balance Strip */}
+          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 text-center">
             <div>
               <div className="text-base font-black text-slate-950 dark:text-white">
                 ৳ {toBengaliNumber(walletBalance.toFixed(2), language)}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                 {baseLang === 'bn' ? 'ক্রেডিট ব্যালেন্স' : baseLang === 'ar' ? 'رصيد الائتمان' : 'Credit balance'}
-              </div>
-            </div>
-            <div>
-              <div className="text-base font-black text-slate-950 dark:text-white">
-                {toBengaliNumber(3, language)}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                {baseLang === 'bn' ? 'অফার' : baseLang === 'ar' ? 'العروض' : 'Offers'}
               </div>
             </div>
           </div>
@@ -558,7 +549,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           </div>
         </div>
 
-        {/* Promotional Sliders */}
+        {/* Product Sliders */}
         <div className="mt-2.5 px-3 overflow-x-auto scrollbar-none flex items-center gap-2.5 pb-1">
           <div className="w-64 shrink-0 bg-gradient-to-r from-red-600 to-orange-500 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between">
             <div>
@@ -574,9 +565,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="w-64 shrink-0 bg-gradient-to-r from-orange-500 to-amber-500 rounded-2xl p-3 text-white shadow-sm flex items-center justify-between">
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-1.5 py-0.5 rounded">
-                {t('badgeOffers', language)}
+                {baseLang === 'bn' ? 'ছাড়' : 'Discount'}
               </span>
-              <h4 className="text-xs font-black mt-1">{t('badgeAmazingOffers', language)}</h4>
+              <h4 className="text-xs font-black mt-1">{baseLang === 'bn' ? 'ছাড়ের পণ্য' : 'Discounted products'}</h4>
               <span className="text-[10px] text-white/90">{t('badgeShopNow', language)}</span>
             </div>
             <span className="text-3xl">🛍️</span>
@@ -757,37 +748,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         </div>
       )}
 
-      {/* Gift Alert Popup */}
-      {showGiftAlert && (
-        <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-amber-400 rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl animate-in zoom-in-95">
-            <span className="text-5xl block">🎁</span>
-            <h4 className="text-base font-black text-slate-950 dark:text-white">
-              {baseLang === 'bn' ? 'উপহার ভাউচার অ্যাক্টিভ করা হয়েছে!' : 'Free Gift Voucher Claimed!'}
-            </h4>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {baseLang === 'bn'
-                ? 'পরবর্তী যেকোনো পণ্য অর্ডারে আপনার স্পেশাল ফ্রি গিফট যুক্ত হয়ে যাবে।'
-                : 'Your free bonus gift will be automatically included with your next order!'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowGiftAlert(false)}
-              className="w-full py-2.5 bg-[#fb7701] text-white font-bold text-xs rounded-xl shadow cursor-pointer"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      )}
 
-      {/* Toast Notification */}
-      {(installSuccessToast || toastMsg) && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 animate-in fade-in zoom-in-95 duration-200 pointer-events-none">
-          <Check className="w-4 h-4 text-white stroke-[3]" />
-          <span>{toastMsg || (baseLang === 'bn' ? 'অ্যাপ সফলভাবে ইনস্টল হয়েছে!' : 'App installed successfully!')}</span>
-        </div>
-      )}
     </div>
   );
 };

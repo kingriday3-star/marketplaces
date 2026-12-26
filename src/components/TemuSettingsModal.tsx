@@ -667,7 +667,7 @@ export const TemuSettingsModal: React.FC<TemuSettingsModalProps> = ({
                       ? 'লাইভ অর্ডার স্ট্যাটাস ও ডিসকাউন্ট নোটিফিকেশন চালু আছে।'
                       : isAr
                       ? 'إشعارات حالة الطلبات المباشرة والعروض مفعلة.'
-                      : 'Real-time order status and promotional alerts are enabled.')}
+                      : 'Real-time order status alerts are enabled.')}
                 </p>
 
                 {activeSubModal === 'accessibility' && (

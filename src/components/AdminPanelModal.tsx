@@ -46,8 +46,7 @@ import { exportOrdersToCSV } from '../utils/csvExport';
 import { AdminAnalyticsDashboard } from './AdminAnalyticsDashboard';
 import { AgentManagement } from './AgentManagement';
 const CustomerHistory = React.lazy(() => import('./CustomerHistory').then(m => ({ default: m.CustomerHistory })));
-import { AdminReferralDashboard } from './AdminReferralDashboard';
-const AdminPromotions = React.lazy(() => import('./AdminPromotions').then(m => ({ default: m.AdminPromotions })));
+import { SupportTicketsList } from './SupportTicketsList';
 import { getProductTitle, getCategoryName, getLocalizedStoredProductTitle } from '../utils/i18n';
 import { useSavedLanguage } from '../hooks/useSavedLanguage';
 import { submitRefundClaim } from '../utils/realtimeClient';
@@ -102,7 +101,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onUpdateRefundClaim,
   onOpenSupportAiSetup
 }) => {
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history' | 'referral' | 'promotions'>(initialTab as any);
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'agents' | 'approvals' | 'refunds' | 'history' | 'damage'>(initialTab as any);
   const language = useSavedLanguage();
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered' | 'cancelled'>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -402,7 +401,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   return (
     <div className="mp-modal-root fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-white dark:bg-slate-900 sm:bg-slate-950/70 sm:backdrop-blur-xs overflow-hidden">
-      <div className="relative w-full h-[100dvh] sm:h-auto sm:max-w-5xl sm:max-h-[92vh] bg-white dark:bg-slate-900 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 flex flex-col animate-in fade-in duration-200">
+      <div className="relative w-full h-[100dvh] sm:h-auto sm:max-w-6xl sm:max-h-[94vh] bg-slate-50 dark:bg-slate-950 rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 overflow-hidden sm:my-4 flex flex-col animate-in fade-in duration-200">
         
         {/* Admin Header with Back Button */}
         <div className="bg-slate-900 text-white px-4 sm:px-6 py-4 flex items-center justify-between border-b border-slate-800">
@@ -441,14 +440,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           </button>
         </div>
 
+        <div className="flex flex-col sm:flex-row flex-1 min-h-0">
         {/* Tab Navigation */}
-        <div className="bg-slate-100 dark:bg-slate-850 px-4 sm:px-6 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto scrollbar-none">
+        <div className="bg-slate-950 text-white px-3 sm:px-4 py-2 sm:py-4 border-b sm:border-b-0 sm:border-r border-slate-800 flex sm:flex-col items-center sm:items-stretch gap-2 overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto scrollbar-none sm:w-60 sm:shrink-0">
           <button
             onClick={() => setActiveTab('analytics')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
               activeTab === 'analytics'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5" />
@@ -457,10 +457,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('orders')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
               activeTab === 'orders'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <ShoppingBag className="w-3.5 h-3.5" />
@@ -469,10 +469,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('products')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
               activeTab === 'products'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <Package className="w-3.5 h-3.5" />
@@ -481,10 +481,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('agents')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full relative ${
               activeTab === 'agents'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <Store className="w-3.5 h-3.5" />
@@ -498,10 +498,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('approvals')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full relative ${
               activeTab === 'approvals'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <CheckCircle className="w-3.5 h-3.5" />
@@ -515,10 +515,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('refunds')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer relative ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full relative ${
               activeTab === 'refunds'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -532,39 +532,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           <button
             onClick={() => setActiveTab('history')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${
               activeTab === 'history'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm'
+                : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <span>🗂️ কাস্টমার হিস্ট্রি</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('referral')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'referral'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
-            }`}
-          >
-            <span>🎁 রেফারেল / Invite</span>
-          </button>
-<button
-            onClick={() => setActiveTab('promotions')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'promotions'
-                ? 'bg-[#fb7701] text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
-            }`}
-          >
-            <span>🎡 অফার / টিকেট</span>
+          <button onClick={() => setActiveTab('damage')} className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer sm:w-full ${activeTab === 'damage' ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-sm' : 'text-slate-300 hover:bg-white/10'}`}>
+            <span>⚠️ ড্যামেজ রিপোর্ট / টিকেট</span>
           </button>
         </div>
 
         {/* Tab Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-w-0 space-y-4">
           
           {/* TAB 1: Analytics Dashboard */}
           {activeTab === 'analytics' && (
@@ -620,13 +603,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               onExportCSV={handleExportCSV}
               onAddProduct={onAddProduct}
               onSwitchTab={setActiveTab}
+              onEditProduct={onEditProduct}
+              onDeleteProduct={onDeleteProduct}
             />
             </>
           )}
 
           {activeTab === 'history' && <React.Suspense fallback={<div className="p-4 text-sm">লোড হচ্ছে…</div>}><CustomerHistory /></React.Suspense>}
-          {activeTab === 'referral' && <AdminReferralDashboard />}
-          {activeTab === 'promotions' && <React.Suspense fallback={<div className="p-4 text-sm">লোড হচ্ছে…</div>}><AdminPromotions /></React.Suspense>}
+          {activeTab === 'damage' && <SupportTicketsList />}
 
           {/* TAB 2: Orders List with GPS Maps & Bookkeeping Export */}
           {activeTab === 'orders' && (
@@ -1520,6 +1504,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
           )}
 
+        </div>
         </div>
 
         {/* Footer */}

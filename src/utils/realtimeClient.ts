@@ -81,26 +81,6 @@ export async function fetchWallet(walletKey: string): Promise<WalletAccount | nu
   }
 }
 
-export async function claimPromoCredit(
-  walletKey: string,
-  promoId: 'PROMO_250' | 'FREE_GIFT_50' | 'WELCOME_100'
-): Promise<{ ok: boolean; wallet?: WalletAccount; creditedAmount?: number; error?: string }> {
-  try {
-    const res = await fetch('/api/wallet/claim', {
-      method: 'POST',
-      headers: authHeaders(),
-      credentials: 'same-origin',
-      body: JSON.stringify({ walletKey, promoId })
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      return { ok: false, wallet: data.wallet, error: data.error || 'Could not claim bonus' };
-    }
-    return { ok: true, wallet: data.wallet, creditedAmount: data.creditedAmount };
-  } catch {
-    return { ok: false, error: 'Network error while claiming credit' };
-  }
-}
 
 export async function adjustWalletCredit(
   walletKey: string,
@@ -407,6 +387,7 @@ export interface RealtimeHandlers {
   onOrderUpdated?: (order: Order) => void;
   onOrderDeleted?: (id: string) => void;
   onProductsUpdated?: (products: Product[]) => void;
+  onProductViews?: (id: string, viewCount: number) => void;
   onAgentsUpdated?: (agents: AgentApplication[]) => void;
   onSellersUpdated?: (sellers: SellerPaymentInfo[]) => void;
   onWalletUpdated?: (wallet: WalletAccount) => void;
@@ -459,6 +440,13 @@ export function connectRealtimeStream(handlers: RealtimeHandlers): () => void {
         try {
           const products = JSON.parse((e as MessageEvent).data) as Product[];
           if (Array.isArray(products)) handlers.onProductsUpdated?.(products);
+        } catch {}
+      });
+
+      es.addEventListener('product:views', (e) => {
+        try {
+          const p = JSON.parse((e as MessageEvent).data) as { id: string; viewCount: number };
+          if (p?.id) handlers.onProductViews?.(p.id, Number(p.viewCount) || 0);
         } catch {}
       });
 

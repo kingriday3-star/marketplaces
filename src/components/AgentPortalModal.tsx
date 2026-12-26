@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { SupportTicketsList } from './AdminPromotions';
+import { SupportTicketsList } from './SupportTicketsList';
 import { User, Product, AgentApplication, Order, DEFAULT_AGENT_PERMISSIONS } from '../types';
 import { formatTaka, toBengaliNumber } from '../utils/bengali';
 import {

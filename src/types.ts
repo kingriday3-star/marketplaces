@@ -34,8 +34,7 @@ export interface Product {
   qualityEn?: string;
   whatsIncludedEn?: string;
   benefitsEn?: string;
-  giftEligible?: boolean;
-  giftPrice?: number;
+  viewCount?: number; // real product-detail views (admin market section)
 }
 
 export interface OrderLocation {

@@ -11,7 +11,6 @@ import {
   isEmailAddress,
   normalizePhoneNumber
 } from '../utils/auth';
-import { getSavedRefCode } from '../utils/referral';
 import { SupportedLanguage, t, resolveBaseLang } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
 import { BrandLockup } from './BrandLockup';
@@ -74,7 +73,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [totpCode, setTotpCode] = useState('');
-  const [referralCodeInput, setReferralCodeInput] = useState(() => getSavedRefCode());
   const [needs2fa, setNeeds2fa] = useState(false);
 
   // OTP state
@@ -126,7 +124,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setResetCode('');
       setNewPassword('');
       setConfirmNewPassword('');
-      setReferralCodeInput((prev) => prev || getSavedRefCode());
       fetchResetOptions().then((o) => setSmsConfigured(o.smsConfigured)).catch(() => setSmsConfigured(false));
     }
   }, [isOpen, initialMode, initialMethod]);
@@ -335,7 +332,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       password,
       loginMethod,
       verificationToken,
-      referralCodeInput
     );
     setLoading(false);
 
@@ -1050,21 +1046,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                🎁 {baseLang === 'bn' ? 'বন্ধুর রেফারেল কোড (থাকলে)' : "Friend's referral code (optional)"}
-              </label>
-              <input
-                type="text"
-                placeholder={baseLang === 'bn' ? 'যেমন: MPABC123' : 'e.g. MPABC123'}
-                value={referralCodeInput}
-                onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
-                className="w-full px-3.5 py-2.5 text-base sm:text-sm font-bold uppercase text-slate-900 bg-white placeholder:text-slate-400 border-2 border-slate-300 rounded-xl focus:outline-none focus:border-[#fb7701] shadow-xs"
-              />
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                {baseLang === 'bn' ? 'কোড দিলে বন্ধুর গিফট গেমে কয়েন বাড়বে।' : "With a code, your friend's gift-game coins grow."}
-              </p>
-            </div>
 
             <button
               type="submit"

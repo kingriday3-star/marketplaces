@@ -46,8 +46,7 @@ import { TrustProtectionModal, TrustProtectionTab } from './components/TrustProt
 import { SupportCenterModal } from './components/SupportCenterModal';
 import { HelpArticlesModal } from './components/HelpArticlesModal';
 import { SafetyCenterModal } from './components/SafetyCenterModal';
-import { ReferralModal } from './components/ReferralModal';
-import { captureRefFromUrl, referralFetch } from './utils/referral';
+import { referralFetch } from './utils/referral';
 import { getCurrentUser, setCurrentUser, isAuthorizedAdminEmail } from './utils/auth';
 import { getCartItemKey } from './utils/checkout';
 import { parseDeepLinkFromLocation, productPath, categoryPath, OFFERS_PATH } from './utils/storeUrl';
@@ -59,7 +58,6 @@ import {
   fetchBootstrapState,
   getWalletKey,
   fetchWallet,
-  claimPromoCredit,
   updateRefundClaim,
   pushOrderToServer,
   cancelOrderByCustomer,
@@ -418,11 +416,6 @@ export default function App() {
       path = productPath(detailProduct.id);
       title = `${getProductTitle(detailProduct, language)} — ${formatTaka(detailProduct.price, language)} | Market places`;
       desc = (getProductDescription(detailProduct, language) || desc).slice(0, 155);
-    } else if (isMessagesOpen && messagesSection === 'promotions') {
-      path = OFFERS_PATH;
-      title = bn ? 'অফার — Market places' : 'Offers — Market places';
-      desc = bn ? 'Market places অফার: কয়েন জমিয়ে ফ্রি পণ্য বেছে নিন, এডমিন অনুমোদনের পর পরের অর্ডারের সাথে পাঠানো হবে।'
-        : 'Market places offers: collect coins, pick free products, sent with your next order after admin approval.';
     } else if (isCartOpen || activeNavTab === 'cart') {
       const checkingOut = typeof window !== 'undefined' && window.location.pathname === '/checkout';
       path = checkingOut ? '/checkout' : '/cart';
@@ -465,8 +458,6 @@ export default function App() {
   const [isSupportCenterOpen, setIsSupportCenterOpen] = useState(false);
   const [isHelpArticlesOpen, setIsHelpArticlesOpen] = useState(false);
   const [isSafetyCenterOpen, setIsSafetyCenterOpen] = useState(false);
-  const [isReferralOpen, setIsReferralOpen] = useState(false);
-  useEffect(() => { captureRefFromUrl(); }, []);
   const [settingsInitialSubModal, setSettingsInitialSubModal] = useState<string | null>(null);
 
   const isAnyModalOpen =
@@ -491,7 +482,6 @@ export default function App() {
     trustModalState.isOpen ||
     isSupportCenterOpen ||
     isSafetyCenterOpen ||
-    isReferralOpen ||
     isHelpArticlesOpen;
 
   // Dispatcher to close a modal by key (called on popstate / back button)
@@ -563,8 +553,6 @@ export default function App() {
       case 'safety_center':
         setIsSafetyCenterOpen(false);
         break;
-      case 'referral_modal':
-        setIsReferralOpen(false);
         break;
       case 'category_page':
         setSelectedCategory('সব পণ্য');
@@ -611,7 +599,6 @@ export default function App() {
     setTrustModalState((prev) => ({ ...prev, isOpen: false }));
     setIsSupportCenterOpen(false);
     setIsSafetyCenterOpen(false);
-    setIsReferralOpen(false);
     setIsHelpArticlesOpen(false);
     setAuthModalConfig((prev) => ({ ...prev, isOpen: false }));
     setProductModalState({ isOpen: false, product: null });
@@ -662,7 +649,6 @@ export default function App() {
       case 'support_center': setIsSupportCenterOpen(true); break;
       case 'help_articles': setIsHelpArticlesOpen(true); break;
       case 'safety_center': setIsSafetyCenterOpen(true); break;
-      case 'referral_modal': setIsReferralOpen(true); break;
     }
   }, [closeAllOverlays]);
 
@@ -700,7 +686,7 @@ export default function App() {
     closeAllOverlays();
     setMessagesSection(section);
     setIsMessagesOpen(true);
-    pushModal('messages_modal', undefined, section === 'promotions' ? OFFERS_PATH : undefined, section);
+    pushModal('messages_modal', undefined, undefined, section);
   };
   const closeMessages = () => {
     if (!popModal('messages_modal')) window.history.replaceState({}, '', '/');
@@ -756,14 +742,6 @@ export default function App() {
   };
   const closeSafetyCenter = () => {
     popModal('safety_center');
-  };
-  const openReferral = () => {
-    closeAllOverlays();
-    setIsReferralOpen(true);
-    pushModal('referral_modal');
-  };
-  const closeReferral = () => {
-    popModal('referral_modal');
   };
   const openAccountSecurity = () => {
     closeAllOverlays();
@@ -842,6 +820,13 @@ export default function App() {
     setRecentlyViewedIds((prev) => [prod.id, ...prev.filter((id) => id !== prod.id)].slice(0, 10));
     setDetailProduct(prod);
     pushModal('product_detail', undefined, productPath(prod.id), prod.id);
+    try {
+      const key = `mp-viewed-${prod.id}`;
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        fetch(`/api/products/${encodeURIComponent(prod.id)}/view`, { method: 'POST' }).catch(() => {});
+      }
+    } catch {}
   }, [closeAllOverlays, pushModal]);
   const closeProductDetail = () => {
     if (!popModal('product_detail')) window.history.replaceState({}, '', '/');
@@ -957,8 +942,7 @@ export default function App() {
       if (target) setDetailProduct(target);
       else setPendingDeepLinkProductId(parsed.productId);
     } else if (parsed.offers) {
-      setMessagesSection('promotions');
-      setIsMessagesOpen(true);
+      // /offers removed with coupon/gift system: stay on home.
     } else if (parsed.category) {
       setSelectedCategory(parsed.category);
       setActiveNavTab('home');
@@ -976,7 +960,6 @@ export default function App() {
 
     if (parsed.shouldCleanUrl) {
       const canonical = parsed.productId ? productPath(parsed.productId)
-        : parsed.offers ? OFFERS_PATH
         : parsed.category ? categoryPath(parsed.category) : '/';
       window.history.replaceState({}, '', canonical);
     }
@@ -1055,18 +1038,16 @@ export default function App() {
     const syncProductsIntoActiveViews = (incomingProducts: Product[]) => {
       setProducts(incomingProducts);
       const map = new Map(incomingProducts.map((p) => [p.id, p]));
-      setDetailProduct((prev) => (prev && map.has(prev.id) ? map.get(prev.id)! : prev));
-      setQuickOrderProduct((prev) => (prev && map.has(prev.id) ? map.get(prev.id)! : prev));
-      setVariantSheetProduct((prev) => (prev && map.has(prev.id) ? map.get(prev.id)! : prev));
-      setCartItems((prev) =>
-        prev.map((item) => (map.has(item.product.id) ? { ...item, product: map.get(item.product.id)! } : item))
-      );
+      setDetailProduct((prev) => (prev ? (map.get(prev.id) ?? null) : prev));
+      setQuickOrderProduct((prev) => (prev ? (map.get(prev.id) ?? null) : prev));
+      setVariantSheetProduct((prev) => (prev ? (map.get(prev.id) ?? null) : prev));
+      setCartItems((prev) => prev.filter((item) => map.has(item.product.id)).map((item) => ({ ...item, product: map.get(item.product.id)! })));
     };
 
     const hydrateFromServer = () => {
       fetchBootstrapState().then((data) => {
         if (!mounted || !data) return;
-        if (Array.isArray(data.products) && data.products.length > 0) {
+        if (Array.isArray(data.products)) {
           syncProductsIntoActiveViews(data.products);
         }
         if (Array.isArray(data.orders)) {
@@ -1128,9 +1109,10 @@ export default function App() {
         setOrders((prev) => prev.filter((o) => o.id !== orderId));
       },
       onProductsUpdated: (incomingProducts: Product[]) => {
-        if (Array.isArray(incomingProducts) && incomingProducts.length > 0) {
-          syncProductsIntoActiveViews(incomingProducts);
-        }
+        if (Array.isArray(incomingProducts)) syncProductsIntoActiveViews(incomingProducts);
+      },
+      onProductViews: (id: string, viewCount: number) => {
+        setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, viewCount } : p)));
       },
       onAgentsUpdated: (incomingAgents: AgentApplication[]) => {
         if (Array.isArray(incomingAgents)) {
@@ -1172,9 +1154,7 @@ export default function App() {
         setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)));
       },
       (incomingProducts: Product[]) => {
-        if (Array.isArray(incomingProducts) && incomingProducts.length > 0) {
-          syncProductsIntoActiveViews(incomingProducts);
-        }
+        if (Array.isArray(incomingProducts)) syncProductsIntoActiveViews(incomingProducts);
       }
     );
 
@@ -1456,7 +1436,7 @@ export default function App() {
   const handleEditAgentProduct = (product: Product) => {
     setProducts((prev) => prev.map((p) => (p.id === product.id ? product : p)));
     void updateProductOnServer(product.id, product).then((serverProducts) => {
-      if (serverProducts && serverProducts.length > 0) setProducts(serverProducts);
+      if (Array.isArray(serverProducts)) setProducts(serverProducts);
     });
   };
 
@@ -1590,7 +1570,7 @@ export default function App() {
   const knownPath = (() => {
     try {
       const path = window.location.pathname.replace(/\/+$/, '') || '/';
-      return ['/', '/offers', '/cart', '/checkout', '/orders', '/install', '/privacy-policy', '/terms', '/delete-account'].includes(path)
+      return ['/', '/cart', '/checkout', '/orders', '/install', '/privacy-policy', '/terms', '/delete-account'].includes(path)
         || path.startsWith('/p/') || path.startsWith('/c/');
     } catch { return true; }
   })();
@@ -1603,7 +1583,7 @@ export default function App() {
         <p className="text-sm text-slate-500">{bn404 ? 'লিংকটি ভুল হতে পারে। হোম পেজ থেকে আবার শুরু করুন।' : 'The link may be wrong. Start again from the home page.'}</p>
         <div className="flex gap-2">
           <a href="/" className="px-5 py-2.5 rounded-full bg-[#fb7701] text-white text-sm font-black">{bn404 ? 'হোম পেজ' : 'Home'}</a>
-          <a href="/offers" className="px-5 py-2.5 rounded-full bg-white dark:bg-slate-900 border text-sm font-black">{bn404 ? 'অফার দেখুন' : 'See offers'}</a>
+          <a href="/" className="px-5 py-2.5 rounded-full bg-white dark:bg-slate-900 border text-sm font-black">{bn404 ? 'হোমে যান' : 'Go home'}</a>
         </div>
       </div>
     );
@@ -1660,11 +1640,6 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4">
 
-        {selectedCategory==='সব পণ্য'&&<a href="/offers" onClick={(e) => { e.preventDefault(); openMessages('promotions'); }} className="block w-full mb-3.5 rounded-3xl bg-gradient-to-r from-[#7c2d12] via-[#fb7701] to-[#f59e0b] text-white p-4 text-left shadow-lg cursor-pointer active:scale-[0.99] overflow-hidden relative">
-          <div className="font-black text-base sm:text-lg">🎁 {language === 'bn' ? 'অফার ও পুরস্কার' : 'Offers & rewards'}</div>
-          <div className="text-xs sm:text-sm mt-1 opacity-95">{language === 'bn' ? '🪙 ১০০০ কয়েন জমালে ৫০০৳ পর্যন্ত ফ্রি পণ্য বেছে নিন · কেনাকাটা/invite/কার্ডে কয়েন · এডমিন অনুমোদনের পর পরের অর্ডারের সাথে' : '🪙 Collect 1,000 coins, pick up to ৳500 free products · Earn coins by shopping/invite/cards · Sent with next order after admin approval'}</div>
-          <div className="mt-2.5 flex items-center gap-2"><span className="bg-white text-orange-700 text-xs font-black px-3 py-1.5 rounded-full">{language === 'bn' ? 'সব অফার দেখুন ›' : 'See all offers ›'}</span><span className="text-[11px] font-bold opacity-90">{language === 'bn' ? 'লগইন ছাড়াই অফার নিন, এক ফোনে একবার' : 'Claim offers with no login, once per phone'}</span></div>
-        </a>}
         {selectedCategory!=='সব পণ্য'&&<div className="mb-3.5"><h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white">{getCategoryName(selectedCategory,language)}</h1><p className="text-xs text-slate-500 mt-1">{language==='bn'?'এই ক্যাটাগরির পণ্য · ক্যাশ অন ডেলিভারি সারা বাংলাদেশে':'Products in this category · Cash on Delivery across Bangladesh'}</p></div>}
         {/* 1B. Dual Hero Deal Cards: Clearance deals + Lightning deals (Screenshot 6) */}
         {selectedCategory==='সব পণ্য' && clearanceSpotlight && lightningSpotlight && (
@@ -1716,12 +1691,12 @@ export default function App() {
 
             {/* Right Warm Cream/Orange Card: Lightning deals */}
             <div
-              onClick={() => openMessages('promotions')}
+              onClick={() => { setActiveSubTab('deals'); document.getElementById('product-catalog-section')?.scrollIntoView({ behavior: 'smooth' }); }}
               className="rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-[#fef9c3] via-[#fef08a] to-[#fffbeb] dark:from-orange-950/60 dark:via-amber-900/30 dark:to-slate-900 border border-amber-200 dark:border-orange-800/60 cursor-pointer hover:shadow-md transition-all flex flex-col"
             >
               <div className="flex items-center justify-center gap-1 text-xs sm:text-sm font-black text-[#9a3412] dark:text-orange-300 mb-2">
                 <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
-                <span className="truncate">{language === 'bn' ? 'অফার দেখুন' : 'See offers'}</span>
+                <span className="truncate">{language === 'bn' ? 'ছাড়ের পণ্য' : 'Discounted'}</span>
                 <ChevronRight className="w-3.5 h-3.5 shrink-0" />
               </div>
 
@@ -2023,7 +1998,6 @@ export default function App() {
         products={approvedProducts}
         onSelectCategory={(category) => selectCategoryRoute(category)}
         onOpenSearch={openSearchModal}
-        onOpenPromotions={() => openMessages('promotions')}
         language={language}
       />
     </div>
@@ -2049,8 +2023,6 @@ export default function App() {
         onOpenDownload={openDownloadModal}
         onOpenWallet={() => openMessages('wallet')}
         onOpenSupportCenter={openSupportCenter}
-        onOpenReferral={openReferral}
-        onOpenPromotions={() => openMessages('promotions')}
         walletBalance={wallet?.balance || 0}
         wishlistCount={wishlistIds.length}
         wishlistIds={wishlistIds}
@@ -2320,7 +2292,7 @@ export default function App() {
         language={language}
       />
 
-      {/* Temu Messages, Promotions & Credit Balance Wallet Modal */}
+      {/* Temu Messages & Credit Balance Wallet Modal */}
       <TemuMessagesModal
         isOpen={isMessagesOpen}
         initialSection={messagesSection}
@@ -2336,19 +2308,11 @@ export default function App() {
         onOpenOrders={openCustomerOrders}
         onOpenSupportCenter={openSupportCenter}
         onOpenTrustTab={openTrustTab}
-        onOpenReferral={openReferral}
         onRequireLogin={() => openAuth('login', 'gmail')}
         currentUser={currentUser}
         language={language}
       />
 
-      <ReferralModal
-        isOpen={isReferralOpen}
-        onClose={closeReferral}
-        currentUser={currentUser}
-        onOpenLogin={() => { closeReferral(); openAuth('register', 'gmail'); }}
-        language={language}
-      />
 
       {/* Temu Settings Modal */}
       <TemuSettingsModal

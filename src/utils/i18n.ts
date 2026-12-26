@@ -172,7 +172,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     freeShipping: '৳১,৫০০+ অর্ডারে ফ্রি ডেলিভারি',
     deliveryGuarantee: 'ডেলিভারি তথ্য',
     securePrivacy: 'নিরাপদ ও বিশ্বস্ত',
-    specialForYou: 'আপনার জন্য স্পেশাল অফার',
+    specialForYou: 'আপনার জন্য ছাড়ের পণ্য',
     refundForIssue: 'অর্ডার নম্বর + সমস্যা দিলে রিফান্ড আবেদন',
     whyChoose: 'কেন Market places বেছে নেবেন?',
     lightningDeals: 'ছাড়ের পণ্য',
@@ -282,7 +282,7 @@ const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     freeShipping: 'Free delivery on ৳1,500+',
     deliveryGuarantee: 'Delivery info',
     securePrivacy: 'Secure privacy',
-    specialForYou: 'Special offers for you',
+    specialForYou: 'Discounted products for you',
     refundForIssue: 'Refund: order number + problem',
     whyChoose: 'Why choose Market places?',
     lightningDeals: 'Discounted products',
@@ -1180,7 +1180,7 @@ const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     catBadgeHot: 'হট',
     catBadgeNew: 'নতুন',
     catBadgeCute: 'কিউট',
-    catBadgeOffer: 'অফার',
+    catBadgeOffer: 'ছাড়',
     catBadgeBest: 'বেস্ট',
     catBadgePure: 'খাঁটি',
     catBadgeTrendy: 'ট্রেন্ডি',
@@ -1192,8 +1192,8 @@ const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     badgeHotDeals: 'ছাড়',
     badgeBestSellingDeals: 'ছাড়ের পণ্য দেখুন',
     badgeClickToGet: 'সংগ্রহ করুন >',
-    badgeOffers: 'অফার',
-    badgeAmazingOffers: 'দারুণ সব অফার',
+    badgeOffers: 'ছাড়',
+    badgeAmazingOffers: 'ছাড়ের পণ্য',
     badgeShopNow: 'এখনই কিনুন >',
     badgeTrending: 'ট্রেন্ডিং',
     badgePopularItems: 'জনপ্রিয় পণ্যসমূহ',
@@ -1248,8 +1248,8 @@ const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     badgeHotDeals: 'DISCOUNT',
     badgeBestSellingDeals: 'SEE DISCOUNTED PRODUCTS',
     badgeClickToGet: 'CLICK TO GET >',
-    badgeOffers: 'OFFERS',
-    badgeAmazingOffers: 'AMAZING OFFERS',
+    badgeOffers: 'DISCOUNT',
+    badgeAmazingOffers: 'DISCOUNTED PRODUCTS',
     badgeShopNow: 'SHOP NOW >',
     badgeTrending: 'TRENDING',
     badgePopularItems: 'POPULAR ITEMS',
@@ -2083,7 +2083,7 @@ export function getBadgeLabel(badge: string | undefined, lang: SupportedLanguage
   const baseLang = resolveBaseLang(lang);
   const badgeMap: Record<string, Partial<Record<SupportedLanguage, string>>> = {
     '11.11 SALE': {
-      bn: '১১.১১ ধামাকা অফার', en: '11.11 SALE', ar: 'تخفيضات 11.11', hi: '11.11 महा सेल', ur: '۱۱.۱۱ بڑی سیل', es: 'REBAJAS 11.11', fr: 'SOLDE 11.11', zh: '11.11 大促', de: '11.11 ANGEBOT'
+      bn: 'ছাড়ের পণ্য', en: '11.11 SALE', ar: 'تخفيضات 11.11', hi: '11.11 महा सेल', ur: '۱۱.۱۱ بڑی سیل', es: 'REBAJAS 11.11', fr: 'SOLDE 11.11', zh: '11.11 大促', de: '11.11 ANGEBOT'
     },
     'Best Seller': {
       bn: 'সেরা বিক্রয়', en: 'Best Seller', ar: 'الأكثر مبيعاً', hi: 'बेस्ट सेलर', ur: 'سب سے زیادہ فروخت', es: 'Más Vendido', fr: 'Meilleure Vente', zh: '热卖爆款', de: 'Bestseller'
@@ -2116,7 +2116,7 @@ export function getBadgeLabel(badge: string | undefined, lang: SupportedLanguage
       bn: 'নতুন আগমন', en: 'New Arrival', ar: 'جديد', hi: 'नया', ur: 'نیا', es: 'Nuevo', fr: 'Nouveau', zh: '新品上市', de: 'Neuheit'
     },
     'Hot Deal': {
-      bn: 'হট অফার', en: 'Hot Deal', ar: 'عرض ساخن', hi: 'हॉट डील', ur: 'ہاٹ ڈیل', es: 'Oferta Especial', fr: 'Offre Spéciale', zh: '热门优惠', de: 'Top-Angebot'
+      bn: 'ছাড়ের পণ্য', en: 'Hot Deal', ar: 'عرض ساخن', hi: 'हॉट डील', ur: 'ہاٹ ڈیل', es: 'Oferta Especial', fr: 'Offre Spéciale', zh: '热门优惠', de: 'Top-Angebot'
     }
   };
 

@@ -13,7 +13,6 @@ import {
   Check,
   Zap,
   CheckCircle2,
-  Gift,
   Sparkles,
   ArrowUpRight,
   ArrowDownLeft,
@@ -24,10 +23,8 @@ import {
 import { SupportedLanguage, formatMoney, resolveBaseLang, t } from '../utils/i18n';
 import { toBengaliNumber } from '../utils/bengali';
 import { ProductGridCard } from './ProductGridCard';
-import { claimPromoCredit } from '../utils/realtimeClient';
-const PromotionsHub = React.lazy(() => import('./PromotionsHub').then(m => ({ default: m.PromotionsHub })));
 
-export type MessagesSubSection = 'inbox' | 'promotions' | 'orders' | 'wallet';
+export type MessagesSubSection = 'inbox' | 'orders' | 'wallet';
 
 interface TemuMessagesModalProps {
   isOpen: boolean;
@@ -44,7 +41,6 @@ interface TemuMessagesModalProps {
   onOpenOrders?: () => void;
   onOpenSupportCenter?: () => void;
   onOpenTrustTab?: (tab: 'privacy' | 'refund' | 'delivery') => void;
-  onOpenReferral?: () => void;
   onRequireLogin?: () => void;
   currentUser?: User | null;
   language?: SupportedLanguage;
@@ -65,7 +61,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   onOpenOrders,
   onOpenSupportCenter,
   onOpenTrustTab,
-  onOpenReferral,
   onRequireLogin,
   currentUser,
   language = 'en'
@@ -75,8 +70,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [showWalletInfo, setShowWalletInfo] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [claimingPromoId, setClaimingPromoId] = useState<string | null>(null);
-  const [copiedCoupon, setCopiedCoupon] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   useEffect(() => {
     if (!isOpen || !currentUser) { setNotifications([]); return; }
@@ -128,15 +121,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
     }
   }, [isOpen, initialSection]);
 
-  const promoProducts = React.useMemo(() => {
-    const promos = products.filter(
-      (p) =>
-        p.lightningDeal ||
-        (p.originalPrice && p.originalPrice > p.price) ||
-        (p.badge && /sale|অফার|ফ্ল্যাশ|সেরা|পছন্দ/i.test(p.badge))
-    );
-    return promos.length > 0 ? promos : products;
-  }, [products]);
 
   if (!isOpen) return null;
 
@@ -145,7 +129,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
   const isAr = baseLang === 'ar';
 
   const balance = wallet?.balance ?? 0;
-  const claimedPromos = wallet?.claimedPromos ?? [];
   const transactions = wallet?.transactions ?? [];
   const visibleTransactions = showAllHistory ? transactions : transactions.slice(0, 4);
 
@@ -154,28 +137,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleClaimBonus = async (promoId: 'PROMO_250' | 'FREE_GIFT_50' | 'WELCOME_100') => {
-    if (claimedPromos.includes(promoId)) {
-      showToast(isBn ? 'এই বোনাস ক্রেডিট ইতিমধ্যে সংগ্রহ করা হয়েছে।' : 'This bonus is already claimed.');
-      return;
-    }
-    setClaimingPromoId(promoId);
-    const res = await claimPromoCredit(walletKey, promoId);
-    setClaimingPromoId(null);
-    if (res.ok && res.wallet) {
-      onWalletUpdated?.(res.wallet);
-      showToast(
-        isBn
-          ? `অভিনন্দন! আপনার ক্রেডিট ব্যালেন্সে ${formatMoney(res.creditedAmount || 0, language)} যোগ হয়েছে!`
-          : `Added ${formatMoney(res.creditedAmount || 0, language)} to your Credit balance!`
-      );
-    } else if (res.wallet) {
-      onWalletUpdated?.(res.wallet);
-      showToast(res.error || 'Already claimed');
-    } else {
-      showToast(res.error || 'Could not claim bonus');
-    }
-  };
 
   return (
     <div className="mp-modal-root fixed inset-0 z-50 bg-[#f4f4f4] dark:bg-slate-950 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 font-sans animate-in slide-in-from-right duration-200">
@@ -209,12 +170,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
               {section === 'orders'
                 ? isBn ? 'অর্ডার ও শিপিং' : 'Orders & Shipping'
-                : section === 'promotions'
-                ? isBn
-                  ? 'প্রমোশন ও ডিসকাউন্ট পণ্য'
-                  : isAr
-                  ? 'العروض والمنتجات المخفضة'
-                  : 'Promotions & Deals'
                 : isBn
                 ? 'মেসেজ ও নোটিফিকেশন'
                 : isAr
@@ -254,7 +209,7 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
           )}
         </div>
 
-        {/* Sub-Header Bar: Anti-Scam Green Bar in Wallet (Screenshot 4), Trust Bar in Inbox/Promotions */}
+        {/* Sub-Header Bar: Anti-Scam Green Bar in Wallet (Screenshot 4), Trust Bar in Inbox */}
         {section === 'wallet' ? (
           <div className="bg-[#007c3e] text-white px-4 py-2 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-2">
             <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-100" />
@@ -298,27 +253,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
         {section === 'inbox' && (
           <>
             <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
-              {/* Promotions Item */}
-              <div
-                onClick={() => setSection('promotions')}
-                className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-[#fb7701] to-amber-500 flex items-center justify-center text-white shrink-0 shadow-xs">
-                    <Tag className="w-5 h-5 stroke-[2.3]" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <span>{isBn ? 'প্রমোশন ও ডিসকাউন্ট' : isAr ? 'العروض والتخفيضات' : 'Promotions'}</span>
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
-                      {latestNotif('promotions') ? (isBn ? latestNotif('promotions')!.titleBn : latestNotif('promotions')!.titleEn) : (isBn ? '🎁 গিফট গেম ও ফ্রি পণ্যের অফার' : '🎁 Gift game & free-product offers')}</div>
-                  </div>
-                </div>
-
-                {rowMeta('promotions')}
-              </div>
-
               {/* Orders & Shipping Item */}
               <div
                 onClick={() => setSection('orders')}
@@ -383,13 +317,13 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
               </button>
               {showPreviousMessages && (
                 <div className="p-3 text-left space-y-2">
-                  {notifications.length === 0 ? (
+                  {notifications.filter((n) => n.category !== 'promotions').length === 0 ? (
                     <div className="text-xs text-slate-400 text-center">
                       {currentUser
-                        ? (isBn ? 'এখনো কোনো মেসেজ নেই। অফার, অর্ডার বা ক্রেডিটের খবর এলে এখানে দেখা যাবে।' : 'No messages yet. Offer, order and credit updates will appear here.')
-                        : (isBn ? 'লগইন করলে আপনার অফার, অর্ডার ও ক্রেডিটের মেসেজ এখানে দেখা যাবে। অফার দেখতে লগইন লাগবে না।' : 'Log in to see your offer, order and credit messages here. Viewing offers needs no login.')}
+                        ? (isBn ? 'এখনো কোনো মেসেজ নেই। অর্ডার বা ক্রেডিটের খবর এলে এখানে দেখা যাবে।' : 'No messages yet. Order and credit updates will appear here.')
+                        : (isBn ? 'লগইন করলে আপনার অর্ডার ও ক্রেডিটের মেসেজ এখানে দেখা যাবে।' : 'Log in to see your order and credit messages here.')}
                     </div>
-                  ) : notifications.slice(0, 20).map((n) => (
+                  ) : notifications.filter((n) => n.category !== 'promotions').slice(0, 20).map((n) => (
                     <div key={n.id} className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800 rounded-xl px-3 py-2">
                       <div className="min-w-0">
                         <div className="text-xs font-black truncate">{isBn ? n.titleBn : n.titleEn}</div>
@@ -443,23 +377,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
               </button>
             </div>
 
-            {/* Free item waiting -> gift game in Promotions (honest: condition + admin approval) */}
-            <div
-              onClick={() => setSection('promotions')}
-              className="p-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-emerald-600 flex items-center justify-center text-white shrink-0 shadow-xs">
-                  <Gift className="w-5 h-5 stroke-[2.3]" />
-                </div>
-                <div>
-                  <div className="text-sm font-black text-slate-900 dark:text-white">{isBn ? 'ফ্রি গিফট অপেক্ষা করছে' : 'Free gift waiting'}</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold">{isBn ? '৫টা গিফট বেছে কয়েন জমালেই আবেদন যাবে — লগইন লাগবে না' : 'Pick 5 gifts and collect coins to apply — no login needed'}</div>
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-            </div>
-
             {/* Recommended Feed underneath */}
             <div className="p-3 sm:p-4 space-y-3">
               <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -489,42 +406,6 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
           </>
         )}
 
-        {/* SUB-SECTION 1: PROMOTIONS PRODUCTS & BONUS SHOWCASE */}
-        {section === 'promotions' && (
-          <div className="p-3 sm:p-4 space-y-4">
-            {renderNotifs('promotions')}
-            <React.Suspense fallback={<div className="p-4 text-sm">{isBn?'অফার লোড হচ্ছে…':'Loading offers…'}</div>}><PromotionsHub isBn={isBn} currentUser={currentUser} onOpenReferral={onOpenReferral} onRequireLogin={onRequireLogin} /></React.Suspense>
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[#fb7701]" />
-                <span>
-                  {isBn ? 'প্রমোশন ও ডিসকাউন্টের সকল পণ্য' : isAr ? 'المنتجات الترويجية والعروض' : 'Promotional Sale Products'}
-                </span>
-              </h2>
-              <span className="text-xs font-bold text-slate-500 tabular-nums">
-                {toBengaliNumber(promoProducts.length, language)} {t('itemsCountLabel', language)}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
-              {promoProducts.map((prod) => (
-                <ProductGridCard
-                  key={prod.id}
-                  product={prod}
-                  language={language}
-                  onProductClick={onOpenProductDetail}
-                  onOrderClick={onQuickOrder || (() => {})}
-                  onAddToCart={onAddToCart}
-                  onEditClick={() => {}}
-                  onDeleteClick={() => {}}
-                  onReviewClick={onOpenReviews}
-                  isAdmin={false}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
         {section === 'orders' && (
           <div className="p-3 sm:p-4 space-y-3">
             {notifBy('orders').length === 0 && (
@@ -546,8 +427,8 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
             {showWalletInfo && (
               <div className="mx-4 mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 {isBn
-                  ? 'আপনার অর্ডারের রিফান্ড ও প্রমো বোনাস ক্রেডিট ব্যালেন্সে জমা হয়। যেকোনো অর্ডার চেকআউট করার সময় এটি ডিসকাউন্ট হিসেবে ব্যবহার করা যায়।'
-                  : 'Market places Credit does not expire. Approved refunds and bonus rewards are added here and can be applied directly at checkout.'}
+                  ? 'আপনার অর্ডারের অনুমোদিত রিফান্ড ক্রেডিট ব্যালেন্সে জমা হয়। যেকোনো অর্ডার চেকআউট করার সময় এটি ডিসকাউন্ট হিসেবে ব্যবহার করা যায়।'
+                  : 'Market places Credit does not expire. Approved refunds are added here and can be applied directly at checkout.'}
               </div>
             )}
 
@@ -577,8 +458,8 @@ export const TemuMessagesModal: React.FC<TemuMessagesModalProps> = ({
               {transactions.length === 0 ? (
                 <div className="py-5 text-center text-xs text-slate-500 dark:text-slate-400">
                   {isBn
-                    ? 'এখনো কোনো ক্রেডিট লেনদেন হয়নি। নিচে থেকে ফ্রি বোনাস ক্লেইম করুন।'
-                    : 'No credit transactions yet. Claim available bonus credits below.'}
+                    ? 'এখনো কোনো ক্রেডিট লেনদেন হয়নি। অনুমোদিত রিফান্ড এখানে দেখা যাবে।'
+                    : 'No credit transactions yet. Approved refunds will appear here.'}
                 </div>
               ) : (
                 <>
