@@ -410,15 +410,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         
         <div className="relative flex flex-row flex-1 min-h-0 w-full">
         {/* One page: sidebar + dashboard always together, phone too */}
-        <aside className="static w-[146px] sm:w-[220px] lg:w-[264px] shrink-0 bg-[#0e0e17] border-r border-white/10 flex flex-col min-h-0">
-          <div className="px-2.5 sm:px-4 pt-3 sm:pt-4 pb-2.5 sm:pb-3 flex items-center gap-2">
+        <aside className="static w-[68px] sm:w-[220px] lg:w-[264px] shrink-0 bg-[#0e0e17] border-r border-white/10 flex flex-col min-h-0">
+          <div className="px-2 sm:px-4 pt-3 sm:pt-4 pb-2.5 sm:pb-3 flex items-center justify-center sm:justify-start gap-2">
             <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-violet-500 to-blue-500 flex items-center justify-center shrink-0"><ShieldCheck className="w-4 h-4 text-white" /></span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 hidden sm:block">
               <div className="text-[12px] sm:text-sm font-black leading-tight truncate">Market places</div>
               <div className="text-[9px] tracking-[0.22em] text-slate-500 font-bold">ADMIN PANEL</div>
             </div>
           </div>
-          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 sm:px-3 pb-3 scrollbar-none">
+          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 sm:px-3 pb-3 scrollbar-none">
             {([
               ['OVERVIEW', [['analytics','Dashboard',LayoutDashboard,0]]],
               ['SHOP', [
@@ -437,24 +437,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               ]],
             ] as const).map(([group,items])=>(
               <div key={group} className="mt-4 first:mt-1">
-                <div className="px-1.5 sm:px-2 pb-1.5 text-[9px] sm:text-[10px] font-bold tracking-[0.14em] text-slate-500">{group}</div>
+                <div className="hidden sm:block px-2 pb-1.5 text-[10px] font-bold tracking-[0.14em] text-slate-500">{group}</div>
                 <div className="space-y-0.5">
                 {items.map(([tab,label,Icon,count])=>(
                   <button key={label} onClick={()=>{setActiveTab(tab as any); setNavKey(label);}}
-                    className={`relative w-full pl-2 sm:pl-3 pr-1.5 sm:pr-2.5 py-2 rounded-lg text-[11px] sm:text-[13px] font-semibold flex items-center gap-1.5 sm:gap-2.5 cursor-pointer ${navKey===label ? 'bg-white/10 text-violet-300' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
+                    className={`relative w-full px-1 sm:pl-3 sm:pr-2.5 py-2 rounded-lg text-[9px] leading-[1.15] sm:text-[13px] sm:leading-normal font-semibold flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2.5 cursor-pointer ${navKey===label ? 'bg-white/10 text-violet-300' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
                     {navKey===label && <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-violet-500" />}
-                    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                    <span className="flex-1 text-left truncate">{label}</span>
-                    {count>0 && <span className="min-w-5 h-5 px-1 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center">{String(count)}</span>}
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="sm:flex-1 text-center sm:text-left sm:truncate">{label}</span>
+                    {count>0 && <span className="absolute top-0.5 right-0.5 sm:static min-w-4 h-4 sm:min-w-5 sm:h-5 px-0.5 sm:px-1 rounded-full bg-blue-600 text-white text-[9px] sm:text-[10px] font-black flex items-center justify-center">{String(count)}</span>}
                   </button>
                 ))}
                 </div>
               </div>
             ))}
           </nav>
-          <div className="p-2 sm:p-3 border-t border-white/10 flex items-center gap-2">
+          <div className="p-2 sm:p-3 border-t border-white/10 flex flex-col sm:flex-row items-center gap-2">
             <span className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 text-white text-xs font-black flex items-center justify-center shrink-0">A</span>
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 hidden sm:block">
               <div className="text-xs font-bold truncate">Admin</div>
               <div className="text-[10px] text-slate-500">Verified Owner</div>
             </div>
