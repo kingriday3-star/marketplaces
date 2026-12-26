@@ -839,6 +839,12 @@ function cleanEnv(name: string): string {
   return v;
 }
 
+// Mailjet keys/emails never contain spaces; pasted values sometimes do
+// (line breaks from copying). Strip ALL whitespace for those.
+function cleanEnvNoSpaces(name: string): string {
+  return cleanEnv(name).replace(/\s+/g, '');
+}
+
 function categorizeEmailError(err: unknown): string {
   const e = err as { code?: string; responseCode?: number; message?: string };
   const code = String(e?.code || '');
@@ -861,7 +867,7 @@ function getEmailGatewayStatus(): {
     return { configured: true, provider: 'apps_script' };
   }
   // 2) Mailjet (free tier, single sender-email verification, no domain).
-  if (cleanEnv('MAILJET_API_KEY') && cleanEnv('MAILJET_SECRET_KEY') && cleanEnv('MAILJET_SENDER_EMAIL')) {
+  if (cleanEnvNoSpaces('MAILJET_API_KEY') && cleanEnvNoSpaces('MAILJET_SECRET_KEY') && cleanEnvNoSpaces('MAILJET_SENDER_EMAIL')) {
     return { configured: true, provider: 'mailjet' };
   }
   if (cleanEnv('BREVO_API_KEY')) {
@@ -1121,12 +1127,14 @@ async function dispatchExternalOtp(
 
     // 0b. Mailjet HTTPS API (free tier; verify one sender email, no domain).
     //     Env: MAILJET_API_KEY + MAILJET_SECRET_KEY + MAILJET_SENDER_EMAIL.
-    if (cleanEnv('MAILJET_API_KEY') && cleanEnv('MAILJET_SECRET_KEY') && cleanEnv('MAILJET_SENDER_EMAIL')) {
+    if (cleanEnvNoSpaces('MAILJET_API_KEY') && cleanEnvNoSpaces('MAILJET_SECRET_KEY') && cleanEnvNoSpaces('MAILJET_SENDER_EMAIL')) {
       anyEmailProviderTried = true;
-      const senderEmail = cleanEnv('MAILJET_SENDER_EMAIL');
+      const senderEmail = cleanEnvNoSpaces('MAILJET_SENDER_EMAIL');
       try {
-        const basic = Buffer.from(`${cleanEnv('MAILJET_API_KEY')}:${cleanEnv('MAILJET_SECRET_KEY')}`).toString('base64');
-        const res = await fetch('https://api.mailjet.com/v3.1/send', {
+        const basic = Buffer.from(`${cleanEnvNoSpaces('MAILJET_API_KEY')}:${cleanEnvNoSpaces('MAILJET_SECRET_KEY')}`).toString('base64');
+        const mailjetUrl = cleanEnv('MAILJET_API_URL') || 'https://api.mailjet.com/v3.1/send';
+        if (!/^https:\/\//i.test(mailjetUrl) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(mailjetUrl)) throw new Error('mailjet url must be https');
+        const res = await fetch(mailjetUrl, {
           method: 'POST',
           headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1140,17 +1148,25 @@ async function dispatchExternalOtp(
           }),
           signal: AbortSignal.timeout(15000)
         });
-        if (res.ok) {
+        // Mailjet can return HTTP 200 while the message itself failed
+        // (e.g. sender not validated in Mailjet). Only a per-message
+        // Status of "success" with no Errors counts as sent; anything
+        // else falls through to the next provider and the customer is
+        // told honestly instead of a false "Code Sent".
+        const body = await res.json().catch(() => null) as any;
+        const first = Array.isArray(body?.Messages) ? body.Messages[0] : null;
+        const errors = Array.isArray(first?.Errors) ? first.Errors : [];
+        if (res.ok && first && String(first.Status || '').toLowerCase() === 'success' && errors.length === 0) {
           recordSend('mailjet', true, undefined, senderEmail);
           return { deliveryChannel: 'email_gateway', deliveredTo: emailTarget };
         }
-        const errBody = await res.json().catch(() => ({})) as any;
-        const msg = JSON.stringify(errBody).toLowerCase();
-        console.error('Mailjet OTP delivery rejected:', res.status, msg.slice(0, 300));
-        recordSend('mailjet', false,
-          res.status === 401 || res.status === 403 ? 'auth_failed' :
-          msg.includes('sender') || msg.includes('not authorized') || msg.includes('mj-0004') ? 'sender_rejected' : 'send_failed',
-          senderEmail);
+        const msg = JSON.stringify(body || {}).toLowerCase();
+        const category =
+          res.status === 401 || res.status === 403 || msg.includes('unauthorized') && msg.includes('api') ? 'auth_failed' :
+          msg.includes('sender') || msg.includes('mj-0004') || msg.includes('not authorized') || msg.includes('not validated') || msg.includes('inactive') ? 'sender_rejected' :
+          'send_failed';
+        console.error('Mailjet OTP delivery rejected:', res.status, 'status:', first?.Status || 'none', 'category:', category);
+        recordSend('mailjet', false, category, senderEmail);
       } catch (err) {
         console.error('Mailjet OTP delivery error:', err instanceof Error ? err.message : err);
         recordSend('mailjet', false, categorizeEmailError(err), senderEmail);

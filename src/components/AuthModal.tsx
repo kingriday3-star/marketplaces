@@ -29,7 +29,6 @@ import {
   ShieldCheck,
   KeyRound,
   RefreshCw,
-  ExternalLink
 } from 'lucide-react';
 
 interface AuthModalProps {
@@ -1115,18 +1114,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   : 'Open your personal Gmail inbox (or Spam / All Mail), find the verification code email from Market places, and enter the 6-digit code below.'}
               </p>
 
-              {deliveryChannel !== 'sms_gateway' && (
-                <a
-                  href="https://mail.google.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2 px-3 bg-[#2979ff] hover:bg-blue-500 text-white font-black text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-sm"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>{baseLang === 'bn' ? 'পার্সোনাল Gmail ইনবক্স খুলুন' : 'Open Personal Gmail Inbox'}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
             </div>
 
             <div>
