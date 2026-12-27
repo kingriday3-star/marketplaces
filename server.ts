@@ -817,7 +817,7 @@ function broadcastSSE(eventName: string, payload: unknown) {
   }
 }
 
-type EmailProvider = 'apps_script' | 'mailjet' | 'brevo' | 'resend' | 'gmail_smtp' | 'smtp' | 'none';
+type EmailProvider = 'emailjs' | 'apps_script' | 'mailjet' | 'brevo' | 'resend' | 'gmail_smtp' | 'smtp' | 'none';
 
 // Last OTP email attempt (admin-only diagnostics; never contains secrets/codes).
 let lastOtpEmailSend: {
@@ -867,11 +867,15 @@ function getEmailGatewayStatus(): {
 } {
   // HTTPS providers first: Render free blocks outbound SMTP ports
   // 25/465/587, so Gmail SMTP cannot work there; HTTPS (443) can.
-  // 1) Owner's own Gmail via Google Apps Script webhook (free, no domain).
+  // 1) EmailJS (free 200/month) sending through the owner's connected Gmail.
+  if (cleanEnvNoSpaces('EMAILJS_SERVICE_ID') && cleanEnvNoSpaces('EMAILJS_TEMPLATE_ID') && cleanEnvNoSpaces('EMAILJS_PUBLIC_KEY')) {
+    return { configured: true, provider: 'emailjs' };
+  }
+  // 2) Owner's own Gmail via Google Apps Script webhook (free, no domain).
   if (cleanEnvNoSpaces('OTP_EMAIL_WEBHOOK_URL')) {
     return { configured: true, provider: 'apps_script' };
   }
-  // 2) Mailjet (free tier, single sender-email verification, no domain).
+  // 3) Mailjet (free tier, single sender-email verification, no domain).
   if (cleanEnvNoSpaces('MAILJET_API_KEY') && cleanEnvNoSpaces('MAILJET_SECRET_KEY') && cleanEnvNoSpaces('MAILJET_SENDER_EMAIL')) {
     return { configured: true, provider: 'mailjet' };
   }
@@ -1076,7 +1080,55 @@ async function dispatchExternalOtp(
       lastOtpEmailSend = { at: new Date().toISOString(), provider, ok, ...(errorCategory ? { errorCategory } : {}), ...(senderEmail ? { senderEmail } : {}), attempts: [...attempts] };
     };
 
-    // 0a. Owner's own Gmail via Google Apps Script webhook (PRIMARY, free,
+    // 0a. EmailJS HTTPS API (PRIMARY; free 200/month, sends through the
+    //     owner's connected Gmail, no domain needed).
+    //     Env: EMAILJS_SERVICE_ID + EMAILJS_TEMPLATE_ID +
+    //     EMAILJS_PUBLIC_KEY + EMAILJS_PRIVATE_KEY (private key sent as
+    //     accessToken; template uses {{to_email}} {{subject}} {{message}}).
+    //     Setup notes: docs/OTP_SETUP.md
+    if (cleanEnvNoSpaces('EMAILJS_SERVICE_ID') && cleanEnvNoSpaces('EMAILJS_TEMPLATE_ID') && cleanEnvNoSpaces('EMAILJS_PUBLIC_KEY')) {
+      anyEmailProviderTried = true;
+      try {
+        const emailjsUrl = cleanEnv('EMAILJS_API_URL') || 'https://api.emailjs.com/api/v1.0/email/send';
+        if (!/^https:\/\//i.test(emailjsUrl) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(emailjsUrl)) throw new Error('emailjs url must be https');
+        const privateKey = cleanEnvNoSpaces('EMAILJS_PRIVATE_KEY');
+        const res = await fetch(emailjsUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            service_id: cleanEnvNoSpaces('EMAILJS_SERVICE_ID'),
+            template_id: cleanEnvNoSpaces('EMAILJS_TEMPLATE_ID'),
+            user_id: cleanEnvNoSpaces('EMAILJS_PUBLIC_KEY'),
+            ...(privateKey ? { accessToken: privateKey } : {}),
+            template_params: {
+              to_email: emailTarget,
+              subject,
+              message: text,
+              code,
+              from_name: 'Hridoy from Market places'
+            }
+          }),
+          signal: AbortSignal.timeout(15000)
+        });
+        // Drain the body without logging it (never log secrets/codes).
+        await res.text().catch(() => '');
+        // EmailJS answers HTTP 200 "OK" on success; anything else is a
+        // failure and falls through instead of a false "Code Sent".
+        if (res.status === 200) {
+          recordSend('emailjs', true);
+          return { deliveryChannel: 'email_gateway', deliveredTo: emailTarget };
+        }
+        const category = res.status === 401 || res.status === 403 ? 'auth_failed' : 'send_failed';
+        console.error('EmailJS OTP delivery rejected:', res.status, 'category:', category);
+        recordSend('emailjs', false, category);
+      } catch (err) {
+        console.error('EmailJS OTP delivery error:', err instanceof Error ? err.message : err);
+        recordSend('emailjs', false, categorizeEmailError(err));
+      }
+      // Fall through to next provider.
+    }
+
+    // 0b. Owner's own Gmail via Google Apps Script webhook (free,
     //     no domain needed; Brevo rejects onrender.com sending domains).
     //     Env: OTP_EMAIL_WEBHOOK_URL (Apps Script /exec URL) +
     //     OTP_EMAIL_WEBHOOK_SECRET (same secret inside the script).
@@ -1121,7 +1173,7 @@ async function dispatchExternalOtp(
       // Fall through to next provider.
     }
 
-    // 0b. Mailjet HTTPS API (free tier; verify one sender email, no domain).
+    // 0c. Mailjet HTTPS API (free tier; verify one sender email, no domain).
     //     Env: MAILJET_API_KEY + MAILJET_SECRET_KEY + MAILJET_SENDER_EMAIL.
     if (cleanEnvNoSpaces('MAILJET_API_KEY') && cleanEnvNoSpaces('MAILJET_SECRET_KEY') && cleanEnvNoSpaces('MAILJET_SENDER_EMAIL')) {
       anyEmailProviderTried = true;
@@ -1344,7 +1396,7 @@ async function dispatchExternalOtp(
   if (emailTarget && anyEmailProviderTried) {
     return { deliveryChannel: 'failed', error: friendlyError };
   }
-  console.error('OTP delivery not configured: set OTP_EMAIL_WEBHOOK_URL + OTP_EMAIL_WEBHOOK_SECRET (Apps Script, free, no domain) or MAILJET_* or BREVO_API_KEY in Render Environment.');
+  console.error('OTP delivery not configured: set EMAILJS_* (EmailJS, free, no domain) or OTP_EMAIL_WEBHOOK_URL + OTP_EMAIL_WEBHOOK_SECRET (Apps Script) or MAILJET_* or BREVO_API_KEY in Render Environment.');
   lastOtpEmailSend = { at: new Date().toISOString(), provider: 'none', ok: false, errorCategory: 'not_configured' };
   return {
     deliveryChannel: 'not_configured',
