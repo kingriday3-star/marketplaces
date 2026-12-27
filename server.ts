@@ -826,6 +826,7 @@ let lastOtpEmailSend: {
   ok: boolean;
   errorCategory?: string;
   senderEmail?: string;
+  attempts?: Array<{ provider: EmailProvider; ok: boolean; errorCategory?: string; senderEmail?: string }>;
 } | null = null;
 
 // Env values pasted into Render sometimes keep surrounding quotes/spaces
@@ -842,7 +843,11 @@ function cleanEnv(name: string): string {
 // Mailjet keys/emails never contain spaces; pasted values sometimes do
 // (line breaks from copying). Strip ALL whitespace for those.
 function cleanEnvNoSpaces(name: string): string {
-  return cleanEnv(name).replace(/\s+/g, '');
+  let v = cleanEnv(name).replace(/\s+/g, '').replace(/;+$/, '');
+  if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) {
+    v = v.slice(1, -1).replace(/;+$/, '');
+  }
+  return v;
 }
 
 function categorizeEmailError(err: unknown): string {
@@ -863,7 +868,7 @@ function getEmailGatewayStatus(): {
   // HTTPS providers first: Render free blocks outbound SMTP ports
   // 25/465/587, so Gmail SMTP cannot work there; HTTPS (443) can.
   // 1) Owner's own Gmail via Google Apps Script webhook (free, no domain).
-  if (cleanEnv('OTP_EMAIL_WEBHOOK_URL')) {
+  if (cleanEnvNoSpaces('OTP_EMAIL_WEBHOOK_URL')) {
     return { configured: true, provider: 'apps_script' };
   }
   // 2) Mailjet (free tier, single sender-email verification, no domain).
@@ -1070,11 +1075,12 @@ async function dispatchExternalOtp(
   deliveredTo?: string;
   error?: string;
 }> {
+  const cleanEmail = (v: string) => v.replace(/\s+/g, '');
   const emailTarget =
     channel === 'gmail'
-      ? rawTarget.trim()
-      : fallbackEmail && isEmailAddress(fallbackEmail)
-      ? fallbackEmail.trim()
+      ? cleanEmail(rawTarget)
+      : fallbackEmail && isEmailAddress(cleanEmail(fallbackEmail))
+      ? cleanEmail(fallbackEmail)
       : '';
 
   let anyEmailProviderTried = false;
@@ -1087,8 +1093,10 @@ async function dispatchExternalOtp(
       : `Market places Verification Code: ${spaced}\nThis code expires in 5 minutes. Never share it with anyone.`;
     const subject = purpose === 'reset' ? `Market places password reset code: ${spaced}` : `Market places Verification Code: ${spaced}`;
 
+    const attempts: Array<{ provider: EmailProvider; ok: boolean; errorCategory?: string; senderEmail?: string }> = [];
     const recordSend = (provider: EmailProvider, ok: boolean, errorCategory?: string, senderEmail?: string) => {
-      lastOtpEmailSend = { at: new Date().toISOString(), provider, ok, ...(errorCategory ? { errorCategory } : {}), ...(senderEmail ? { senderEmail } : {}) };
+      attempts.push({ provider, ok, ...(errorCategory ? { errorCategory } : {}), ...(senderEmail ? { senderEmail } : {}) });
+      lastOtpEmailSend = { at: new Date().toISOString(), provider, ok, ...(errorCategory ? { errorCategory } : {}), ...(senderEmail ? { senderEmail } : {}), attempts: [...attempts] };
     };
 
     // 0a. Owner's own Gmail via Google Apps Script webhook (PRIMARY, free,
@@ -1096,12 +1104,12 @@ async function dispatchExternalOtp(
     //     Env: OTP_EMAIL_WEBHOOK_URL (Apps Script /exec URL) +
     //     OTP_EMAIL_WEBHOOK_SECRET (same secret inside the script).
     //     Setup file: docs/otp-email-apps-script.gs
-    const webhookUrl = cleanEnv('OTP_EMAIL_WEBHOOK_URL');
+    const webhookUrl = cleanEnvNoSpaces('OTP_EMAIL_WEBHOOK_URL');
     if (webhookUrl) {
       anyEmailProviderTried = true;
       try {
         if (!/^https:\/\//i.test(webhookUrl) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(webhookUrl)) throw new Error('webhook url must be https');
-        const secret = cleanEnv('OTP_EMAIL_WEBHOOK_SECRET');
+        const secret = cleanEnvNoSpaces('OTP_EMAIL_WEBHOOK_SECRET');
         const res = await fetch(webhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(secret ? { 'x-otp-secret': secret } : {}) },
@@ -1110,14 +1118,25 @@ async function dispatchExternalOtp(
           redirect: 'follow'
         });
         const bodyText = await res.text().catch(() => '');
-        let okFlag = res.ok;
-        try { const j = JSON.parse(bodyText); if (j && j.ok === false) okFlag = false; } catch { /* plain-text ok */ }
-        if (okFlag) {
+        let parsed: any = null;
+        try { parsed = JSON.parse(bodyText); } catch { parsed = null; }
+        // Only an explicit JSON {ok:true} from the script counts as sent.
+        // A 200 HTML page (Google sign-in / authorization / error page
+        // after redirect) must NOT produce a false "Code Sent".
+        if (res.ok && parsed && parsed.ok === true) {
           recordSend('apps_script', true);
           return { deliveryChannel: 'email_gateway', deliveredTo: emailTarget };
         }
-        console.error('Apps Script OTP webhook rejected:', res.status, bodyText.slice(0, 200));
-        recordSend('apps_script', false, res.status === 401 || res.status === 403 ? 'auth_failed' : 'send_failed');
+        const finalUrl = String((res as any).url || '');
+        const scriptError = String(parsed?.error || '').toLowerCase();
+        const category =
+          finalUrl.includes('accounts.google.com') ? 'webhook_auth_required' :
+          scriptError.includes('bad secret') || scriptError.includes('secret') ? 'webhook_secret_mismatch' :
+          !parsed ? 'webhook_bad_response' :
+          res.status === 401 || res.status === 403 ? 'auth_failed' :
+          'send_failed';
+        console.error('Apps Script OTP webhook rejected:', res.status, 'category:', category);
+        recordSend('apps_script', false, category);
       } catch (err) {
         console.error('Apps Script OTP webhook error:', err instanceof Error ? err.message : err);
         recordSend('apps_script', false, categorizeEmailError(err));
