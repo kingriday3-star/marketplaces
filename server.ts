@@ -1025,43 +1025,20 @@ function formatOtpTimestamp(): string {
 }
 
 function buildOtpEmailHtml(code: string, purpose: 'register' | 'reset' = 'register'): string {
-  const spacedCode = formatSpacedOtp(code);
-  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#0d0e11;padding:28px 16px;color:#ffffff">
-    <div style="max-width:440px;margin:0 auto;background:#141519;border-radius:20px;padding:28px 22px;border:1px solid #262830">
-      <div style="text-align:center;font-size:28px;font-weight:800;letter-spacing:-0.3px;color:#e5e7eb;margin-bottom:22px">verification code</div>
-      <div style="background:#202229;border-radius:16px;padding:16px 18px;margin-bottom:24px;border:1px solid #2d3039">
-        <table role="presentation" style="width:100%;border-collapse:collapse">
-          <tr>
-            <td style="padding-bottom:14px;border-bottom:1px solid #2f323c">
-              <div style="font-size:12px;color:#9ca3af;margin-bottom:3px">Registering for</div>
-              <div style="font-size:16px;font-weight:700;color:#ffffff">Market places ID</div>
-            </td>
-            <td style="padding-bottom:14px;border-bottom:1px solid #2f323c;text-align:right;vertical-align:middle">
-              <div style="display:inline-block;width:40px;height:40px;line-height:40px;text-align:center;background:#fb7701;border-radius:10px;font-size:20px;font-weight:900;color:#ffffff">M</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding-top:14px">
-              <div style="font-size:12px;color:#9ca3af;margin-bottom:3px">From</div>
-              <div style="font-size:15px;font-weight:700;color:#ffffff">Market places Store</div>
-            </td>
-            <td style="padding-top:14px;text-align:right;vertical-align:middle">
-              <span style="display:inline-block;padding:5px 10px;background:#059669;border-radius:6px;font-size:11px;font-weight:700;color:#ffffff">VERIFIED</span>
-            </td>
-          </tr>
-        </table>
-      </div>
-      <p style="text-align:center;color:#e5e7eb;font-size:16px;line-height:1.5;margin:0 0 8px">${purpose === 'reset' ? 'You asked to reset your Market places password. Use the code below to set a new password.' : 'If you requested to register a Market places ID, use the code below.'}</p>
-      <p style="text-align:center;color:#9ca3af;font-size:13px;line-height:1.5;margin:0 0 22px">${purpose === 'reset' ? 'পাসওয়ার্ড বদলাতে নিচের ৬-ডিজিটের কোডটি ব্যবহার করুন। কোডটি কাউকে দেবেন না।' : 'নতুন Market places একাউন্ট ভেরিফাই করতে নিচের ৬-ডিজিটের কোডটি ব্যবহার করুন।'}</p>
-      <div style="text-align:center;margin:0 0 22px">
-        <span style="display:inline-block;background:#2979ff;color:#ffffff;font-size:32px;font-weight:800;letter-spacing:2px;padding:14px 36px;border-radius:14px">${spacedCode}</span>
-      </div>
-      <p style="text-align:center;color:#9ca3af;font-size:13px;line-height:1.6;margin:0 0 22px">${purpose === 'reset' ? "If you didn't ask to reset your password, ignore this email — your password stays unchanged. Valid for 5 minutes." : "If you didn't request to create a new Market places ID, you can safely ignore this email. Valid for 5 minutes."}</p>
-      <div style="border-top:1px solid #262830;padding-top:14px;font-size:12px;color:#9ca3af;text-align:center">
-        Terms of Service &nbsp;·&nbsp; Privacy Policy
-      </div>
-    </div>
-  </div>`;
+  // Plain, personal wording on purpose: heavy HTML, badges and the code
+  // in the subject line made Gmail file these codes under Spam.
+  const intro = purpose === 'reset'
+    ? 'You asked to reset your Market places password. Your code is:'
+    : 'Thanks for signing up for Market places. Your code is:';
+  const ignore = purpose === 'reset'
+    ? "If you did not ask for this, please ignore this email. Your password will not change."
+    : "If you did not sign up, please ignore this email. No account will be created.";
+  return `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#222">`
+    + `<p>Hello,</p><p>${intro}</p>`
+    + `<p style="font-size:24px"><strong>${code}</strong></p>`
+    + `<p>The code works for the next 5 minutes. Please do not share it with anyone.</p>`
+    + `<p>${ignore}</p>`
+    + `<p>Thanks,<br>Hridoy<br>Market places</p></div>`;
 }
 
 async function dispatchExternalOtp(
@@ -1087,11 +1064,11 @@ async function dispatchExternalOtp(
   const friendlyError = 'code পাঠাতে সমস্যা হচ্ছে, একটু পরে আবার চেষ্টা করুন';
   if (emailTarget) {
     const html = buildOtpEmailHtml(code, purpose);
-    const spaced = formatSpacedOtp(code);
     const text = purpose === 'reset'
-      ? `Market places password reset code: ${spaced}\nUse it within 5 minutes to set a new password. Never share it with anyone.`
-      : `Market places Verification Code: ${spaced}\nThis code expires in 5 minutes. Never share it with anyone.`;
-    const subject = purpose === 'reset' ? `Market places password reset code: ${spaced}` : `Market places Verification Code: ${spaced}`;
+      ? `Hello,\n\nYou asked to reset your Market places password. Your code is:\n\n${code}\n\nThe code works for the next 5 minutes. Please do not share it with anyone.\n\nIf you did not ask for this, please ignore this email. Your password will not change.\n\nThanks,\nHridoy\nMarket places`
+      : `Hello,\n\nThanks for signing up for Market places. Your code is:\n\n${code}\n\nThe code works for the next 5 minutes. Please do not share it with anyone.\n\nIf you did not sign up, please ignore this email. No account will be created.\n\nThanks,\nHridoy\nMarket places`;
+    // No code in the subject: Gmail treated code-in-subject mail as Spam.
+    const subject = purpose === 'reset' ? 'Your password reset code for Market places' : 'Your sign-up code for Market places';
 
     const attempts: Array<{ provider: EmailProvider; ok: boolean; errorCategory?: string; senderEmail?: string }> = [];
     const recordSend = (provider: EmailProvider, ok: boolean, errorCategory?: string, senderEmail?: string) => {

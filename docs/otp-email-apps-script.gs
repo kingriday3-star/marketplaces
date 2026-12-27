@@ -30,12 +30,13 @@ function doPost(e) {
     if (!data.to || !data.subject) {
       return jsonOut({ ok: false, error: 'missing to/subject' });
     }
+    // Plain text only, personal sender name: heavy HTML made Gmail
+    // file these codes under Spam.
     MailApp.sendEmail({
       to: String(data.to),
       subject: String(data.subject),
       body: String(data.text || ''),
-      htmlBody: String(data.html || data.text || ''),
-      name: 'Market places'
+      name: 'Hridoy from Market places'
     });
     return jsonOut({ ok: true });
   } catch (err) {
